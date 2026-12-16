@@ -74,7 +74,7 @@ jobs:
           New-Item -ItemType Directory -Force package/data | Out-Null
           Copy-Item data/models.json package/data/models.json
           Compress-Archive -Path package/* -DestinationPath rust-api-gateway-${{ matrix.target }}.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: rust-api-gateway-${{ matrix.target }}
           path: |
