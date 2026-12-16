@@ -1,0 +1,10 @@
+/target/
+/data/runtime/
+/data/admin.token
+/data/admin.token.tmp
+/data/gateway-store.json
+.env
+*.log
+*.db
+*.sqlite*
+*.bak-*

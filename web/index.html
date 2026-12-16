@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Rust Gateway · AI API 网关</title>
+<style>
+:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#192230;background:#f5f7fb;font-synthesis:none;text-rendering:optimizeLegibility}*{box-sizing:border-box}body{margin:0}
+.topbar{height:60px;position:fixed;inset:0 0 auto;z-index:5;background:#fff;border-bottom:1px solid #e5eaf0;display:flex;align-items:center;padding:0 28px;gap:28px}
+.brand{font-weight:750;letter-spacing:-.03em;color:#202b3c;font-size:16px}.brand i{color:#3867e8;font-style:normal;margin-right:8px}
+.top-links{display:flex;gap:22px;font-size:14px}.top-links a{color:#566274;text-decoration:none}.top-links a:hover{color:#315fdb}
+.top-actions{margin-left:auto;display:flex;gap:10px;align-items:center}
+.btn{background:#3867e8;color:#fff;border:1px solid #3867e8;border-radius:7px;padding:9px 14px;font:inherit;font-size:13px;cursor:pointer;min-height:36px}
+.btn.secondary{background:#fff;color:#445268;border-color:#dce2ea}
+.btn.danger{background:#fff;color:#bd4551;border-color:#efd5d8}
+.btn.ghost{background:transparent;border-color:transparent;color:#3867e8}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #3867e8;outline-offset:2px}
+.username{font-size:13px;color:#617084;margin-right:6px}
+.hero{padding:120px 28px 64px;text-align:center;max-width:860px;margin:0 auto}
+.hero h1{font-size:40px;letter-spacing:-.04em;margin:0 0 16px}.hero h1 b{color:#3867e8}
+.hero p{font-size:16px;color:#64748b;line-height:1.7;margin:0 auto 28px;max-width:560px}
+.hero-actions{display:flex;gap:12px;justify-content:center}
+.features{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;max-width:1000px;margin:0 auto;padding:0 28px 56px}
+.feature{background:#fff;border:1px solid #e4e9ef;border-radius:12px;padding:22px}
+.feature h3{margin:0 0 8px;font-size:15px}.feature p{margin:0;color:#748093;font-size:13px;line-height:1.6}
+.pricing-public{max-width:1000px;margin:0 auto;padding:0 28px 80px}
+.pricing-public h2{font-size:22px;letter-spacing:-.03em}
+.table-wrap{background:#fff;border:1px solid #e4e8ee;border-radius:12px;overflow:auto;margin-top:16px}
+.table{width:100%;border-collapse:collapse;min-width:620px}
+.table th{text-align:left;padding:12px 16px;background:#fafbfc;color:#788597;font-weight:550;font-size:12px;border-bottom:1px solid #e8ecf1}
+.table td{padding:14px 16px;border-bottom:1px solid #edf0f4;font-size:14px}.table tr:last-child td{border-bottom:0}
+.model-name{font-weight:650;color:#2b3749}.muted{color:#8490a0;font-size:11px;margin-top:4px}
+.price{font-variant-numeric:tabular-nums;white-space:nowrap}.badge{display:inline-flex;align-items:center;gap:5px;border-radius:20px;padding:4px 9px;font-size:11px;color:#18824b;background:#eaf7ef;white-space:nowrap}.badge.off{background:#f1f3f5;color:#778292}
+.empty{padding:36px;text-align:center;color:#7d8998;font-size:13px}
+.auth-wrap{min-height:100vh;display:grid;place-items:center;padding-top:60px}
+.auth-card{background:#fff;border:1px solid #e4e9ef;border-radius:14px;padding:36px;width:min(400px,92vw)}
+.auth-card h2{margin:0 0 6px;font-size:22px;letter-spacing:-.03em}
+.auth-card .sub{color:#748093;font-size:13px;margin:0 0 24px}
+.field{margin-bottom:16px}.field label{display:block;font-size:12px;color:#647184;margin-bottom:7px}
+.input{width:100%;height:40px;border:1px solid #dce2ea;border-radius:7px;background:#fff;padding:0 12px;color:#273449;font:inherit;font-size:14px}
+.auth-alt{margin-top:18px;font-size:13px;color:#748093;text-align:center}.auth-alt a{color:#3867e8;cursor:pointer;text-decoration:none}
+.auth-error{background:#fdecec;color:#b3424c;border-radius:7px;padding:10px 12px;font-size:13px;margin-bottom:16px;display:none}
+.console{display:flex;padding-top:60px;min-height:100vh}
+.sidebar{position:fixed;top:60px;bottom:0;left:0;width:230px;background:#fff;border-right:1px solid #e5eaf0;padding:18px 12px;overflow:auto}
+.side-label{font-size:11px;color:#9aa4b2;padding:14px 12px 6px;text-transform:uppercase;letter-spacing:.08em}
+.nav-item{width:100%;text-align:left;display:flex;align-items:center;gap:12px;color:#566274;background:none;border:0;border-radius:7px;padding:10px 12px;font:inherit;font-size:13px;cursor:pointer}
+.nav-item:hover{background:#f4f6fa}.nav-item.active{background:#edf2ff;color:#315fdb;font-weight:650}
+.ico{width:18px;text-align:center;color:#8a97a8}
+.content{margin-left:230px;width:calc(100% - 230px);max-width:1200px;padding:28px 36px 60px}
+.crumb{color:#8a95a4;font-size:12px;margin-bottom:10px}
+.heading{display:flex;align-items:flex-start;gap:16px;justify-content:space-between;flex-wrap:wrap}
+.heading h1{margin:0;font-size:24px;letter-spacing:-.035em}.lead{font-size:13px;color:#7b8797;margin:8px 0 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin:22px 0}
+.card{background:#fff;border:1px solid #e5eaf0;border-radius:10px;padding:17px 18px}
+.card-label{font-size:12px;color:#7d8999}.card-value{font-size:22px;font-weight:700;letter-spacing:-.03em;margin-top:9px;font-variant-numeric:tabular-nums}.card-note{font-size:11px;color:#97a1ae;margin-top:6px}
+.panel{background:#fff;border:1px solid #e4e9ef;border-radius:10px;margin-top:16px}
+.panel-head{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid #edf0f4;gap:12px;flex-wrap:wrap}
+.panel-head h2{font-size:15px;margin:0}
+.tools{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.select{height:36px;border:1px solid #dce2ea;border-radius:7px;background:#fff;padding:0 11px;color:#273449;font:inherit;font-size:13px}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;padding:18px}
+.field.full{grid-column:1/-1}
+.notice{background:#eef3ff;color:#536581;border-radius:8px;padding:12px 14px;font-size:12px;margin:17px 0}
+.helper{font-size:11px;color:#8a95a4;margin-top:6px}
+.section{display:none}.section.active{display:block}
+.toast{position:fixed;right:22px;bottom:22px;padding:12px 16px;border-radius:8px;background:#172233;color:#fff;font-size:13px;box-shadow:0 8px 24px #15223826;display:none;z-index:20}
+.foot{font-size:11px;color:#8b96a4;margin-top:14px}
+footer.site{border-top:1px solid #e5eaf0;padding:28px;text-align:center;color:#8b96a4;font-size:12px}
+@media(max-width:760px){.topbar{padding:0 14px;gap:12px}.top-links{display:none}.hero{padding-top:90px}.hero h1{font-size:28px}.sidebar{display:none}.console{padding-top:60px}.content{margin:0;width:100%;padding:20px 14px 44px}.side-open .sidebar{display:block;z-index:8;box-shadow:8px 10px 24px #1722331c}}
+@media(prefers-color-scheme:dark){:root{color:#e4eaf2;background:#111722}.topbar,.sidebar,.card,.panel,.auth-card,.feature{background:#18212e;border-color:#2a3545}.brand{color:#e4eaf2}.top-links a,.nav-item{color:#aab5c5}.nav-item:hover{background:#202c3c}.nav-item.active{background:#24385f;color:#aec2ff}.hero p,.lead,.sub,.muted,.card-note,.helper,.foot,.crumb,.field label,.card-label{color:#9aa6b8}.table th{background:#1c2634;color:#aab5c5;border-color:#2a3545}.table td{border-color:#273241}.model-name,.price{color:#e0e6ef}.notice{background:#1d2d4a;color:#c6d7ff}.input,.select{background:#18212e;color:#e0e6ef}.btn.secondary{background:#18212e}.badge.off{background:#202c3c;color:#8894a6}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="brand"><i>◆</i> Rust Gateway</div>
+  <nav class="top-links" id="top-links"><a data-page="pricing-public">模型广场</a><a data-page="features-public">功能</a></nav>
+  <div class="top-actions" id="top-actions"></div>
+</div>
+
+<!-- 公开首页 -->
+<div id="view-public">
+  <div class="hero" id="hero">
+    <h1>一个 Key，<b>接通全部模型</b></h1>
+    <p>轻量高性能的 AI API 网关。注册账号、创建令牌，即可用 OpenAI 兼容接口调用已接入的模型；管理员在控制台管理渠道、用户与计费。</p>
+    <div class="hero-actions"><button class="btn" id="hero-login">登录</button><button class="btn secondary" id="hero-register">注册账号</button></div>
+  </div>
+  <div class="features" id="features-public">
+    <div class="feature"><h3>⚡ 高性能</h3><p>Rust 实现，单二进制部署，内存占用低，模型目录缓存毫秒响应。</p></div>
+    <div class="feature"><h3>🔑 令牌管理</h3><p>每个用户独立创建与撤销 API Key，密钥只显示一次，服务端仅存摘要。</p></div>
+    <div class="feature"><h3>🧾 用量账单</h3><p>按模型与时间范围查看用量明细与费用，价格按币种精度展示。</p></div>
+    <div class="feature"><h3>🛡️ 隐私优先</h3><p>不记录请求正文；无余额长期不活跃账号自动纳入隐私清理。</p></div>
+  </div>
+  <div class="pricing-public" id="pricing-public">
+    <h2>模型广场</h2>
+    <div class="table-wrap"><table class="table"><thead><tr><th>模型</th><th>输入 / 百万 Token</th><th>输出 / 百万 Token</th><th>币种</th><th>状态</th></tr></thead><tbody id="public-model-rows"><tr><td colspan="5" class="empty">加载中…</td></tr></tbody></table></div>
+  </div>
+  <footer class="site">Rust Gateway · 本地预览 · AGPL-3.0（正文待补充）</footer>
+</div>
+
+<!-- 认证 -->
+<div id="view-auth" hidden><div class="auth-wrap"><div class="auth-card">
+  <h2 id="auth-title">登录</h2>
+  <p class="sub" id="auth-sub">使用你的账号登录控制台</p>
+  <div class="auth-error" id="auth-error" role="alert"></div>
+  <div id="auth-fields">
+    <div class="field"><label for="auth-username">用户名</label><input id="auth-username" class="input" autocomplete="username"></div>
+    <div class="field"><label for="auth-password">密码</label><input id="auth-password" class="input" type="password" autocomplete="current-password"></div>
+    <div class="field" id="auth-email-field" hidden><label for="auth-email">邮箱（可留空）</label><input id="auth-email" class="input" type="email" autocomplete="email"></div>
+    <button class="btn" id="auth-submit" style="width:100%">登录</button>
+  </div>
+  <div class="auth-alt" id="auth-alt"></div>
+</div></div></div>
+
+<!-- 控制台 -->
+<div id="view-console" hidden><div class="console">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="content">
+    <section class="section active" id="sec-overview"><div class="crumb">总览</div><div class="heading"><div><h1>数据概览</h1><p class="lead">查看账户状态与近期用量。</p></div><button class="btn secondary" id="refresh-overview">↻ 刷新</button></div>
+      <div class="cards">
+        <article class="card"><div class="card-label">账户余额</div><div class="card-value" id="stat-quota">—</div><div class="card-note" id="stat-quota-note">最小货币单位</div></article>
+        <article class="card"><div class="card-label">我的令牌</div><div class="card-value" id="stat-keys">—</div><div class="card-note">启用中的 API Key</div></article>
+        <article class="card"><div class="card-label">近 7 天账单</div><div class="card-value" id="stat-bills">—</div><div class="card-note">条记录</div></article>
+        <article class="card"><div class="card-label">可用模型</div><div class="card-value" id="stat-models">—</div><div class="card-note">目录中已启用</div></article>
+      </div>
+      <p class="foot" id="overview-foot"></p>
+    </section>
+    <section class="section" id="sec-mykeys"><div class="crumb">个人 / 令牌</div><div class="heading"><div><h1>我的令牌</h1><p class="lead">创建用于调用 API 的 Key；明文只在创建时显示一次。</p></div></div>
+      <div class="notice"><strong>凭据原则：</strong>令牌随机生成，仅创建时返回一次；服务端只保存 SHA-256 摘要与前缀。</div>
+      <div class="panel"><div class="panel-head"><h2>创建令牌</h2></div><div class="form-grid"><div class="field"><label for="mykey-name">令牌名称</label><input id="mykey-name" class="input" placeholder="我的客户端"></div><div class="field full"><button class="btn" id="mykey-create">创建令牌</button></div><div class="field full helper" id="mykey-secret" aria-live="polite"></div></div></div>
+      <div class="panel"><div class="panel-head"><h2>已有令牌</h2><button class="btn secondary" id="mykey-refresh">刷新</button></div><div class="table-wrap"><table class="table"><thead><tr><th>名称</th><th>前缀</th><th>创建时间</th><th>状态</th><th></th></tr></thead><tbody id="mykey-rows"><tr><td colspan="5" class="empty">加载中</td></tr></tbody></table></div></div>
+    </section>
+    <section class="section" id="sec-mybills"><div class="crumb">个人 / 账单</div><div class="heading"><div><h1>我的账单</h1><p class="lead">按时间范围查看自己的用量与费用。</p></div><div class="tools"><select id="mybill-days" class="select"><option value="1">近 24 小时</option><option value="7" selected>近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option></select><button class="btn secondary" id="mybill-refresh">查询</button></div></div>
+      <div class="panel"><div class="table-wrap"><table class="table"><thead><tr><th>时间</th><th>模型</th><th>输入 Token</th><th>输出 Token</th><th>费用</th><th>状态</th></tr></thead><tbody id="mybill-rows"><tr><td colspan="6" class="empty">加载中</td></tr></tbody></table></div></div>
+    </section>
+    <section class="section" id="sec-models"><div class="crumb">模型 / 广场</div><div class="heading"><div><h1>模型广场</h1><p class="lead">可用模型与单价；价格以百万 Token 计。</p></div></div>
+      <div class="panel"><div class="table-wrap"><table class="table"><thead><tr><th>模型</th><th>输入价格 / 百万 Token</th><th>输出价格 / 百万 Token</th><th>币种</th><th>状态</th></tr></thead><tbody id="model-rows"><tr><td colspan="5" class="empty">加载中</td></tr></tbody></table></div></div>
+      <div class="panel" id="admin-model-editor"><div class="panel-head"><h2>模型目录编辑（管理员）</h2></div><div class="form-grid">
+        <div class="field"><label for="new-model-id">模型 ID</label><input id="new-model-id" class="input" placeholder="vendor/model-name"></div>
+        <div class="field"><label for="new-model-name">显示名称</label><input id="new-model-name" class="input"></div>
+        <div class="field"><label for="new-model-input">输入价（最小货币单位）</label><input id="new-model-input" class="input" type="number" min="0" step="1" value="0"></div>
+        <div class="field"><label for="new-model-output">输出价（最小货币单位）</label><input id="new-model-output" class="input" type="number" min="0" step="1" value="0"></div>
+        <div class="field"><label for="new-model-currency">币种</label><select id="new-model-currency" class="select"><option value="CNY">CNY · 2 位</option><option value="USD">USD · 2 位</option><option value="EUR">EUR · 2 位</option><option value="JPY">JPY · 0 位</option><option value="KWD">KWD · 3 位</option></select></div>
+        <div class="field"><label for="new-model-description">说明</label><input id="new-model-description" class="input"></div>
+        <div class="field full"><button class="btn" id="save-model">保存到目录</button><span class="helper">新增或替换同 ID 模型；保存完整目录，不会丢失禁用项。</span></div>
+      </div></div>
+    </section>
+    <section class="section" id="sec-channels"><div class="crumb">管理 / 渠道</div><div class="heading"><div><h1>上游渠道</h1><p class="lead">渠道元数据；不保存上游密钥，不发出模型请求。</p></div></div>
+      <div class="panel"><div class="panel-head"><h2>新增渠道</h2></div><div class="form-grid">
+        <div class="field"><label for="channel-name">渠道名称</label><input id="channel-name" class="input"></div>
+        <div class="field"><label for="channel-provider">提供方</label><input id="channel-provider" class="input"></div>
+        <div class="field full"><label for="channel-url">Base URL（HTTPS 或 loopback）</label><input id="channel-url" class="input" placeholder="https://api.example.com/v1"></div>
+        <div class="field full"><label for="channel-map">模型映射 JSON</label><input id="channel-map" class="input" placeholder='{"local-model":"upstream-model"}'></div>
+        <div class="field full"><button class="btn" id="save-channel">保存渠道元数据</button></div>
+      </div></div>
+      <div class="panel"><div class="panel-head"><h2>已配置渠道</h2><button class="btn secondary" id="refresh-channels">刷新</button></div><div class="table-wrap"><table class="table"><thead><tr><th>名称</th><th>提供方</th><th>Base URL</th><th>映射</th><th>状态</th></tr></thead><tbody id="channel-rows"><tr><td colspan="5" class="empty">加载中</td></tr></tbody></table></div></div>
+    </section>
+    <section class="section" id="sec-users"><div class="crumb">管理 / 用户</div><div class="heading"><div><h1>用户管理</h1><p class="lead">账号、角色与余额；零余额账号可注销（删除个人资料与令牌，账单去关联）。</p></div></div>
+      <div class="panel"><div class="panel-head"><h2>新建用户</h2></div><div class="form-grid">
+        <div class="field"><label for="user-name">用户名</label><input id="user-name" class="input" autocomplete="off"></div>
+        <div class="field"><label for="user-password">初始密码（用户可登录后自行使用）</label><input id="user-password" class="input" type="password" autocomplete="new-password"></div>
+        <div class="field"><label for="user-email">邮箱</label><input id="user-email" class="input" type="email"></div>
+        <div class="field"><label for="user-group">分组</label><input id="user-group" class="input" value="default"></div>
+        <div class="field"><label for="user-quota">额度（最小货币单位）</label><input id="user-quota" class="input" type="number" min="0" value="0"></div>
+        <div class="field full"><button class="btn" id="save-user">创建用户</button></div>
+      </div></div>
+      <div class="panel"><div class="panel-head"><h2>用户列表</h2><button class="btn secondary" id="refresh-users">刷新</button></div><div class="table-wrap"><table class="table"><thead><tr><th>ID</th><th>用户</th><th>邮箱</th><th>分组</th><th>角色</th><th>额度</th><th>最近活跃</th><th>操作</th></tr></thead><tbody id="user-rows"><tr><td colspan="8" class="empty">加载中</td></tr></tbody></table></div></div>
+    </section>
+    <section class="section" id="sec-bills"><div class="crumb">管理 / 账单</div><div class="heading"><div><h1>全部账单</h1><p class="lead">全站用量与费用明细。</p></div><div class="tools"><select id="bill-days" class="select"><option value="1">近 24 小时</option><option value="7" selected>近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option></select><button class="btn secondary" id="refresh-bills">查询</button></div></div>
+      <div class="panel"><div class="table-wrap"><table class="table"><thead><tr><th>时间</th><th>用户 ID</th><th>模型</th><th>输入 Token</th><th>输出 Token</th><th>费用</th><th>状态</th></tr></thead><tbody id="bill-rows"><tr><td colspan="7" class="empty">加载中</td></tr></tbody></table></div></div>
+    </section>
+    <section class="section" id="sec-settings"><div class="crumb">系统</div><div class="heading"><div><h1>隐私与设置</h1><p class="lead">数据保留与清理策略。</p></div></div>
+      <div class="panel"><div class="panel-head"><h2>当前配置</h2></div><div class="form-grid">
+        <div class="field"><label>会话有效期</label><input class="input" value="7 天（内存会话，重启后需重新登录）" readonly></div>
+        <div class="field"><label>请求/响应正文日志</label><input class="input" value="关闭" readonly></div>
+        <div class="field"><label>数据文件</label><input class="input" value="models.json + gateway-store.json（16 MiB 上限）" readonly></div>
+        <div class="field"><label>密码存储</label><input class="input" value="PBKDF2-HMAC-SHA256 · 100k 轮" readonly></div>
+      </div></div>
+      <div class="panel" id="admin-cleanup"><div class="panel-head"><h2>隐私保留清理（管理员）</h2><button class="btn danger" id="run-cleanup">执行清理</button></div><div class="empty">删除 365 天未活跃且余额为零的用户及令牌，账单去关联；账单仅保留 90 天。</div></div>
+    </section>
+  </main>
+</div></div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(() => {
+ const $=s=>document.querySelector(s);
+ const toast=$('#toast');let toastTimer;
+ const showToast=t=>{toast.textContent=t;toast.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.style.display='none',3000)};
+ const money=(v,c,d)=>{const r=BigInt(v),s=10n**BigInt(d),m=(r/s).toString(),f=(r%s).toString().padStart(d,'0');return `${c} ${d?`${m}.${f}`:m}`};
+ const fmtDate=v=>new Date(v*1000).toLocaleString('zh-CN',{hour12:false});
+ let session=null;try{session=JSON.parse(localStorage.getItem('gw_session'))}catch{}
+ let authMode='login';
+
+ async function api(path,options={},token){
+   const headers=new Headers(options.headers||{});
+   const t=token||session?.token;
+   if(t)headers.set('Authorization','Bearer '+t);
+   if(options.body)headers.set('Content-Type','application/json');
+   const r=await fetch(path,{...options,headers,cache:'no-store'});
+   let body={};try{body=await r.json()}catch{}
+   if(!r.ok)throw new Error(body.error?.message||`HTTP ${r.status}`);
+   return body;
+ }
+
+ // ---- view switching ----
+ function show(view){ for(const id of ['view-public','view-auth','view-console'])$('#'+id).hidden=(id!==view); }
+ function renderTop(){
+   const ta=$('#top-actions');
+   if(session){ta.innerHTML=`<span class="username">${session.username}${session.role===1?' · 管理员':''}</span><button class="btn secondary" id="top-logout">退出</button>`;
+     $('#top-logout').onclick=async()=>{try{await api('/api/logout',{method:'POST'})}catch{}session=null;localStorage.removeItem('gw_session');location.reload();};
+   }else{ta.innerHTML=`<button class="btn secondary" id="top-login">登录</button><button class="btn" id="top-register">注册</button>`;
+     $('#top-login').onclick=()=>openAuth('login');$('#top-register').onclick=()=>openAuth('register');}
+ }
+ function renderSidebar(){
+   const items=[['overview','▦','数据概览'],['mykeys','⚿','我的令牌'],['mybills','▤','我的账单'],['models','◈','模型广场']];
+   if(session?.role===1)items.push(['channels','⇄','渠道管理'],['users','♙','用户管理'],['bills','🧾','全部账单'],['settings','⚙','隐私与设置']);
+   $('#sidebar').innerHTML=items.map(([id,ico,label],i)=>`<button class="nav-item${i===0?' active':''}" data-page="${id}"><span class="ico">${ico}</span>${label}</button>`).join('');
+   $('#sidebar').querySelectorAll('.nav-item').forEach(b=>b.onclick=()=>page(b.dataset.page));
+   $('#admin-model-editor').style.display=session?.role===1?'':'none';
+   $('#admin-cleanup').style.display=session?.role===1?'':'none';
+   page('overview');
+ }
+ function page(id){
+   const sec=$('#sec-'+id);if(!sec)return;
+   document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s===sec));
+   $('#sidebar').querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active',n.dataset.page===id));
+   if(id==='overview')loadOverview();
+   if(id==='mykeys')loadMyKeys();
+   if(id==='mybills')loadMyBills();
+   if(id==='models')loadModelsWithAdmin();
+   if(id==='channels')loadChannels();
+   if(id==='users')loadUsers();
+   if(id==='bills')loadBills();
+ }
+
+ // ---- auth ----
+ function openAuth(mode){authMode=mode;show('view-auth');
+   const titles={login:['登录','使用你的账号登录控制台','登录'],register:['注册','创建新账号，即刻创建 API 令牌','注册'],setup:['初始化管理员','首次使用，请设置管理员账号','完成初始化']};
+   const [t,s,btn]=titles[mode];$('#auth-title').textContent=t;$('#auth-sub').textContent=s;$('#auth-submit').textContent=btn;
+   $('#auth-email-field').hidden=(mode!=='register');
+   $('#auth-error').style.display='none';
+   $('#auth-alt').innerHTML=mode==='login'?'还没有账号？<a id="alt-register">立即注册</a>':mode==='register'?'已有账号？<a id="alt-login">直接登录</a>':'';
+   const alt=$('#auth-alt').querySelector('a');if(alt)alt.onclick=()=>openAuth(mode==='login'?'register':'login');
+ }
+ async function submitAuth(){
+   const username=$('#auth-username').value.trim(),password=$('#auth-password').value,email=$('#auth-email').value.trim();
+   $('#auth-error').style.display='none';
+   try{
+     const path=authMode==='login'?'/api/login':authMode==='register'?'/api/register':'/api/setup';
+     const body=authMode==='register'?{username,password,email}:{username,password};
+     const result=await api(path,{method:'POST',body:JSON.stringify(body)});
+     session={token:result.token,role:result.role,username:result.username,id:result.id};
+     localStorage.setItem('gw_session',JSON.stringify(session));
+     renderTop();renderSidebar();show('view-console');
+   }catch(e){$('#auth-error').textContent=e.message;$('#auth-error').style.display='block';}
+ }
+ $('#auth-submit').onclick=submitAuth;
+ $('#auth-password').addEventListener('keydown',e=>{if(e.key==='Enter')submitAuth()});
+ $('#hero-login').onclick=()=>openAuth('login');$('#hero-register').onclick=()=>openAuth('register');
+ document.querySelectorAll('#top-links a').forEach(a=>a.onclick=()=>{const el=$('#'+a.dataset.page);if(el)el.scrollIntoView({behavior:'smooth'})});
+
+ // ---- public pricing ----
+ async function loadPublicModels(){
+   try{const r=await api('/v1/models');const rows=$('#public-model-rows');rows.replaceChildren();
+     if(!r.data.length){rows.innerHTML='<tr><td colspan="5" class="empty">暂无已启用模型</td></tr>';return;}
+     for(const m of r.data){const tr=document.createElement('tr');
+       const name=document.createElement('td');name.innerHTML=`<div class="model-name">${m.name}</div><div class="muted">${m.id}</div>`;
+       tr.append(name);
+       for(const v of [money(m.input_price_per_million,m.currency,m.currency_minor_digits),money(m.output_price_per_million,m.currency,m.currency_minor_digits),m.currency]){
+         const td=document.createElement('td');td.className='price';td.textContent=v;tr.append(td);}
+       const st=document.createElement('td');st.innerHTML=`<span class="badge"><i class="dot"></i>可用</span>`;tr.append(st);rows.append(tr);}
+   }catch(e){$('#public-model-rows').innerHTML=`<tr><td colspan="5" class="empty">${e.message}</td></tr>`;}
+ }
+
+ // ---- console data ----
+ async function loadOverview(){
+   try{
+     const [me,keys,bills,models]=await Promise.all([api('/api/me'),api('/api/user/keys'),api('/api/user/bills?days=7&limit=1'),api('/v1/models')]);
+     $('#stat-quota').textContent=String(me.quota_minor);
+     $('#stat-keys').textContent=String(keys.data.filter(k=>k.active).length);
+     $('#stat-bills').textContent=String(bills.total);
+     $('#stat-models').textContent=String(models.data.length);
+     $('#overview-foot').textContent=`账户 ${me.username}（ID ${me.id}·${me.role===1?'管理员':'用户'}·分组 ${me.group}）· 会话有效期 7 天`;
+   }catch(e){showToast(e.message);if(String(e.message).includes('登录')){session=null;localStorage.removeItem('gw_session');renderTop();show('view-public');}
+ }
+ }
+ async function loadMyKeys(){
+   const rows=$('#mykey-rows');
+   try{const r=await api('/api/user/keys');rows.replaceChildren();
+     if(!r.data.length){rows.innerHTML='<tr><td colspan="5" class="empty">还没有令牌，创建第一个吧</td></tr>';return;}
+     for(const k of r.data){const tr=document.createElement('tr');
+       for(const t of [k.name,k.prefix,fmtDate(k.created_at)]){const td=document.createElement('td');td.textContent=t;tr.append(td);}
+       const st=document.createElement('td');st.innerHTML=k.active?'<span class="badge">启用</span>':'<span class="badge off">已撤销</span>';tr.append(st);
+       const op=document.createElement('td');const btn=document.createElement('button');btn.className='btn danger';btn.textContent='撤销';btn.disabled=!k.active;
+       btn.onclick=async()=>{try{await api(`/api/user/keys/${k.id}`,{method:'DELETE'});showToast('令牌已撤销');loadMyKeys();}catch(e){showToast(e.message)}};
+       op.append(btn);tr.append(op);rows.append(tr);}
+   }catch(e){rows.innerHTML=`<tr><td colspan="5" class="empty">${e.message}</td></tr>`;}
+ }
+ $('#mykey-create').onclick=async()=>{
+   const name=$('#mykey-name').value.trim();
+   if(!name){showToast('请填写令牌名称');return;}
+   try{const r=await api('/api/user/keys',{method:'POST',body:JSON.stringify({name})});
+     $('#mykey-secret').textContent=`令牌仅显示一次，请立即保存：${r.secret}`;
+     showToast('令牌已创建');loadMyKeys();
+   }catch(e){showToast(e.message);}
+ };
+ $('#mykey-refresh').onclick=loadMyKeys;
+ async function loadMyBills(){
+   const rows=$('#mybill-rows');
+   try{const days=$('#mybill-days').value;const r=await api(`/api/user/bills?days=${days}&limit=200`);rows.replaceChildren();
+     if(!r.data.length){rows.innerHTML='<tr><td colspan="6" class="empty">所选范围暂无账单</td></tr>';return;}
+     for(const b of r.data){const tr=document.createElement('tr');
+       for(const t of [fmtDate(b.created_at),b.model,String(b.input_tokens),String(b.output_tokens),money(b.amount_minor,b.currency,b.currency_minor_digits),b.status]){
+         const td=document.createElement('td');td.textContent=t;tr.append(td);}rows.append(tr);}
+   }catch(e){rows.innerHTML=`<tr><td colspan="6" class="empty">${e.message}</td></tr>`;}
+ }
+ $('#mybill-refresh').onclick=loadMyBills;
+
+ // ---- models (console + admin editor) ----
+ let catalog=[];
+ async function loadModelsWithAdmin(){
+   try{
+     if(session?.role===1){const r=await api('/admin/models');catalog=r.data;}
+     else{const r=await api('/v1/models');catalog=r.data;}
+     renderModels();
+   }catch(e){catalog=[];renderModels();}
+ }
+ function renderModels(){
+   const rows=$('#model-rows');rows.replaceChildren();
+   if(!catalog.length){rows.innerHTML='<tr><td colspan="5" class="empty">暂无模型</td></tr>';return;}
+   for(const m of catalog){const tr=document.createElement('tr');
+     const name=document.createElement('td');name.innerHTML=`<div class="model-name">${m.name}</div><div class="muted">${m.id}${m.description?' · '+m.description:''}</div>`;tr.append(name);
+     for(const v of [money(m.input_price_per_million,m.currency,m.currency_minor_digits),money(m.output_price_per_million,m.currency,m.currency_minor_digits),m.currency]){
+       const td=document.createElement('td');td.className='price';td.textContent=v;tr.append(td);}
+     const st=document.createElement('td');st.innerHTML=m.enabled?'<span class="badge">启用</span>':'<span class="badge off">停用</span>';tr.append(st);rows.append(tr);}
+ }
+ $('#save-model').onclick=async()=>{
+   if(session?.role!==1){showToast('仅管理员可编辑目录');return;}
+   const id=$('#new-model-id').value.trim(),name=$('#new-model-name').value.trim();
+   if(!id||!name){showToast('请填写模型 ID 与名称');return;}
+   const currency=$('#new-model-currency').value;
+   const digits={CNY:2,USD:2,EUR:2,JPY:0,KWD:3}[currency];
+   const input=Number($('#new-model-input').value),output=Number($('#new-model-output').value);
+   if(!Number.isSafeInteger(input)||input<0||!Number.isSafeInteger(output)||output<0){showToast('价格必须是非负整数');return;}
+   const next=catalog.filter(m=>m.id!==id);
+   next.push({id,name,description:$('#new-model-description').value.trim(),input_price_per_million:input,output_price_per_million:output,currency,currency_minor_digits:digits,enabled:true});
+   try{const r=await api('/admin/models',{method:'PUT',body:JSON.stringify({models:next})});catalog=r.data;renderModels();showToast('模型目录已保存');}
+   catch(e){showToast(e.message);}
+ };
+
+ // ---- admin panels ----
+ async function loadChannels(){const rows=$('#channel-rows');
+   try{const r=await api('/admin/channels');rows.replaceChildren();
+     if(!r.data.length){rows.innerHTML='<tr><td colspan="5" class="empty">暂无渠道</td></tr>';return;}
+     for(const c of r.data){const tr=document.createElement('tr');
+       for(const t of [c.name,c.provider,c.base_url,c.model_mapping,c.enabled?'启用':'停用']){const td=document.createElement('td');td.textContent=t;tr.append(td);}rows.append(tr);}
+   }catch(e){rows.innerHTML=`<tr><td colspan="5" class="empty">${e.message}</td></tr>`;}
+ }
+ $('#save-channel').onclick=async()=>{
+   try{await api('/admin/channels',{method:'POST',body:JSON.stringify({name:$('#channel-name').value,provider:$('#channel-provider').value,base_url:$('#channel-url').value,model_mapping:$('#channel-map').value||'{}',enabled:true})});
+     showToast('渠道已保存');loadChannels();
+   }catch(e){showToast(e.message);}
+ };
+ $('#refresh-channels').onclick=loadChannels;
+ async function loadUsers(){const rows=$('#user-rows');
+   try{const r=await api('/admin/users');rows.replaceChildren();
+     if(!r.data.length){rows.innerHTML='<tr><td colspan="8" class="empty">暂无用户</td></tr>';return;}
+     for(const u of r.data){const tr=document.createElement('tr');
+       for(const t of [String(u.id),u.username,u.email||'—',u.group,u.role===1?'管理员':'用户',String(u.quota_minor),fmtDate(u.last_active_at)]){const td=document.createElement('td');td.textContent=t;tr.append(td);}
+       const op=document.createElement('td');const btn=document.createElement('button');btn.className='btn danger';btn.textContent='注销';btn.disabled=u.quota_minor!==0||u.id===session?.id;
+       btn.onclick=async()=>{if(!confirm(`注销 ${u.username}？个人资料与令牌删除，账单去关联。`))return;
+         try{await api(`/admin/users/${u.id}`,{method:'DELETE'});showToast('用户已注销');loadUsers();}catch(e){showToast(e.message);}};
+       op.append(btn);tr.append(op);rows.append(tr);}
+   }catch(e){rows.innerHTML=`<tr><td colspan="8" class="empty">${e.message}</td></tr>`;}
+ }
+ $('#save-user').onclick=async()=>{
+   const quota=Number($('#user-quota').value);
+   if(!Number.isSafeInteger(quota)||quota<0){showToast('额度需为非负整数');return;}
+   const body={username:$('#user-name').value,email:$('#user-email').value,group:$('#user-group').value,quota_minor:quota};
+   const pw=$('#user-password').value;if(pw)body.password=pw;
+   try{await api('/admin/users',{method:'POST',body:JSON.stringify(body)});showToast('用户已创建');loadUsers();}
+   catch(e){showToast(e.message);}
+ };
+ $('#refresh-users').onclick=loadUsers;
+ async function loadBills(){const rows=$('#bill-rows');
+   try{const days=$('#bill-days').value;const r=await api(`/admin/bills?days=${days}&limit=200`);rows.replaceChildren();
+     if(!r.data.length){rows.innerHTML='<tr><td colspan="7" class="empty">所选范围暂无账单</td></tr>';return;}
+     for(const b of r.data){const tr=document.createElement('tr');
+       for(const t of [fmtDate(b.created_at),b.user_id?String(b.user_id):'已去关联',b.model,String(b.input_tokens),String(b.output_tokens),money(b.amount_minor,b.currency,b.currency_minor_digits),b.status]){
+         const td=document.createElement('td');td.textContent=t;tr.append(td);}rows.append(tr);}
+   }catch(e){rows.innerHTML=`<tr><td colspan="7" class="empty">${e.message}</td></tr>`;}
+ }
+ $('#refresh-bills').onclick=loadBills;
+ $('#run-cleanup').onclick=async()=>{
+   if(!confirm('执行隐私清理？将删除 365 天无余额用户，账单保留 90 天。'))return;
+   try{const r=await api('/admin/privacy/cleanup',{method:'POST'});showToast(r.message);loadUsers();loadBills();}catch(e){showToast(e.message);}
+ };
+ $('#refresh-overview').onclick=loadOverview;
+
+ // ---- bootstrap ----
+ (async()=>{
+   renderTop();loadPublicModels();
+   try{
+     const st=await api('/api/setup/status');
+     if(st.needed){openAuth('setup');return;}
+     if(session){
+       try{const me=await api('/api/me');session.role=me.role;session.username=me.username;
+         renderTop();renderSidebar();show('view-console');return;
+       }catch{session=null;localStorage.removeItem('gw_session');renderTop();}
+     }
+     show('view-public');
+   }catch{show('view-public');}
+ })();
+})();
+</script>
+</body>
+</html>
