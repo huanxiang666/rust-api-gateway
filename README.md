@@ -16,7 +16,7 @@
 - **积分制度**：清晰账本（每笔变动有类型/余额/备注），用户间转账（原子事务、防自转/防透支），管理员发放/扣减
 - **双 Key 市场（按量中转，非买断）**：官方市场 + 自由市场；调用方按 Token 付积分，自由市场发布者得 80%、平台 20%，官方收益归平台；按用量排行、显示**最近一天请求成功率**；自由市场单模型、30 天有效可续期、上限 1000；**游客无需登录即可浏览市场**
 - **中转代理**：`/v1/chat/completions` 流式/非流式转发上游，按模型积分单价扣费（详见 v0.3/v0.4）
-- **上游一键同步**：渠道配置 Base URL + Key 后，一键从上游 `/v1/models` 拉取模型名入库（New API 兼容）
+- **上游一键同步**：渠道配置 Base URL + Key 后，一键拉取上游 `/v1/models` 模型名入库；并可同步 New API 价格（`/api/pricing` 或 `/api/ratio_config`，倍率换算为积分）
 - **模型广场 / 计费**：公开价格表，按币种最小单位精确计价（CNY/USD/EUR 2 位、JPY 0 位、KWD 3 位）
 - **隐私保留**：不记录请求正文；**自动（每小时）+ 手动**清理 **30 天**无积分不活跃账户（级联删除其市场上架/密钥/中转日志，账单去关联）；账单/积分账本/中转日志统一保留 **60 天**后删除
 - **抛光 UI**：设计系统 + 暗色/亮色主题、侧栏导航、卡片/表格/弹窗/Toast，响应式
@@ -48,6 +48,18 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 上游**价格**同步（New API ratio 兼容）；当前已支持模型名一键同步
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
+
+## v0.7 新增（渠道运维 + 上游价格同步）
+
+- **渠道测试**：`POST /admin/channels/{id}/test` 请求上游 `/models`，返回是否连通、延迟(ms)、模型数；失败返回 `ok:false` 与错误
+- **渠道复制**：`POST /admin/channels/{id}/copy` 复制配置（名称加「副本」），密钥复用密文
+- **批量启停 / 清理**：`POST /admin/channels/status/batch {ids,enabled}`；`DELETE /admin/channels/disabled` 清理全部已暂停渠道
+- **上游价格同步**：`POST /admin/channels/{id}/sync-prices`
+  - 读取 New API `GET /api/pricing`（`data[]` 的 `model_name / quota_type / model_ratio / completion_ratio`），失败回退 `GET /api/ratio_config`；`base_url` 末尾 `/v1` 自动剥离后定位 `/api/pricing`
+  - 换算：`1 倍率 = 2 积分 / 百万 Token`（对齐 New API 的 $2/M），输出价 = 输入价 × `completion_ratio`，四舍五入；`quota_type=1` 按次模型跳过
+  - 已存在模型更新价格，新模型以默认停用状态插入（管理员确认后再启用）
+- **渠道页 UI**：「清理已暂停」按钮；行内「更多」弹窗含测试连接 / 同步价格 / 复制 / 删除，并显示倍率换算规则
+- 验证：单测 15/15；live 18/18（含 `/api/pricing` 与 `/api/ratio_config` 回退、倍率数学、复制、批量停用、清理）；浏览器操作 0 JS 错误
 
 ## v0.6 新增（管理模块对齐 New API）
 

@@ -392,6 +392,7 @@ u_edit:'编辑',u_edit_t:'编辑用户',u_role_lb:'角色',u_pw_lb:'重置密码
 ann_edit:'编辑',ann_edit_t:'编辑公告',ann_enable:'启用',ann_disable:'停用',
 mk_del:'删除',mk_del_t:'删除上架',mk_del_s:'删除后该上架与中转记录一并清除，确定？',
 err_token_disabled:'令牌已暂停',err_token_expired:'令牌已过期',err_token_exhausted:'令牌额度已用尽',err_model_not_allowed:'该令牌不允许调用此模型',err_account_disabled:'账户已停用',err_self_role:'不能修改自己的角色',err_last_admin:'至少保留一个管理员',err_model_in_use:'模型仍被渠道或上架引用，请先移除后再删除',err_admin_protect:'不能停用管理员账号',err_self_disable:'不能停用当前登录的管理员',err_invalid_role:'角色无效',err_invalid_quota:'额度无效',err_invalid_expiry:'过期时间无效',err_invalid_weight:'权重无效',err_invalid_email:'邮箱过长',
+ch_more:'更多',ch_test:'测试连接',ch_sync_prices:'同步价格',ch_copy:'复制渠道',ch_clean_disabled:'清理已暂停',ch_test_ok:'连接正常',ch_test_fail:'连接失败',ch_price_done:'价格已同步',ch_copy_done:'渠道已复制',ch_clean_done:'已清理已暂停渠道',price_rule:'价格同步按 New API 倍率换算：1 倍率 = 2 积分 / 百万 Token，四舍五入；按次计费模型跳过。',
 err_invalid_key:'API Key 无效或已撤销',
 },
 en:{
@@ -468,6 +469,7 @@ u_edit:'Edit',u_edit_t:'Edit user',u_role_lb:'Role',u_pw_lb:'Reset password (lea
 ann_edit:'Edit',ann_edit_t:'Edit announcement',ann_enable:'Enable',ann_disable:'Disable',
 mk_del:'Delete',mk_del_t:'Delete listing',mk_del_s:'The listing and its relay records will be removed. Continue?',
 err_token_disabled:'Token is paused',err_token_expired:'Token has expired',err_token_exhausted:'Token quota is used up',err_model_not_allowed:'This token is not allowed to call that model',err_account_disabled:'Account is disabled',err_self_role:'You cannot change your own role',err_last_admin:'At least one admin must remain',err_model_in_use:'The model is still referenced by a channel or listing; remove it first',err_admin_protect:'Admin accounts cannot be disabled',err_self_disable:'You cannot disable the signed-in admin',err_invalid_role:'Invalid role',err_invalid_quota:'Invalid quota',err_invalid_expiry:'Invalid expiry',err_invalid_weight:'Invalid weight',err_invalid_email:'Email too long',
+ch_more:'More',ch_test:'Test connection',ch_sync_prices:'Sync prices',ch_copy:'Copy channel',ch_clean_disabled:'Clean paused',ch_test_ok:'Connection OK',ch_test_fail:'Connection failed',ch_price_done:'Prices synced',ch_copy_done:'Channel copied',ch_clean_done:'Paused channels removed',price_rule:'Prices convert from New API ratios: 1 ratio = 2 points / M tokens, rounded; per-request models are skipped.',
 err_invalid_key:'Invalid or revoked API key',
 }};
 const T=k=>{const v=(D[lang]&&D[lang][k])!==undefined?D[lang][k]:D.zh[k];return v===undefined?k:v};
@@ -922,7 +924,7 @@ PAGES.modeladmin=async m=>{
   }catch(e){handleErr(e)}
 };
 PAGES.channels=async m=>{
-  setMain(m,head(T('p_channels'),T('channels_s'),`<button class="btn btn-primary btn-sm" id="chNew">${ic('plus',15)} ${T('ch_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('ch_name')}</th><th>${T('ch_provider')}</th><th>${T('ch_url')}</th><th>${T('ch_models')}</th><th>${T('col_pw')}</th><th>${T('col_tag')}</th><th>${T('col_24h')}</th><th>${T('col_status')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="chRows"></tbody></table></div></div>`);
+  setMain(m,head(T('p_channels'),T('channels_s'),`<button class="btn btn-ghost btn-sm" id="chClean">${T('ch_clean_disabled')}</button><button class="btn btn-primary btn-sm" id="chNew">${ic('plus',15)} ${T('ch_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('ch_name')}</th><th>${T('ch_provider')}</th><th>${T('ch_url')}</th><th>${T('ch_models')}</th><th>${T('col_pw')}</th><th>${T('col_tag')}</th><th>${T('col_24h')}</th><th>${T('col_status')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="chRows"></tbody></table></div></div>`);
   const chModal=c=>{
     const edit=!!c;
     openModal(`<h3>${edit?T('ch_edit_t'):T('ch_new')}</h3>
@@ -947,15 +949,33 @@ PAGES.channels=async m=>{
       }catch(e){handleErr(e)}
     };
   };
+  const moreModal=c=>{
+    openModal(`<h3>${esc(c.name)}</h3><p class="sub mono">${esc(c.base_url)}</p>
+      <div class="notice brand">${T('price_rule')}</div>
+      <div class="tools">
+        <button type="button" class="btn btn-ghost btn-sm" id="cmTest">${T('ch_test')}</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="cmPrice">${T('ch_sync_prices')}</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="cmCopy">${T('ch_copy')}</button>
+        <button type="button" class="btn btn-danger btn-sm" id="cmDel">${T('ch_del')}</button>
+      </div>
+      <p class="hint" id="cmRes" style="margin-top:12px"></p>
+      <div class="modal-actions"><button class="btn btn-primary" id="mDone">${T('close')}</button></div>`);
+    $('#mDone').onclick=closeModal;
+    $('#cmTest').onclick=async()=>{const r=$('#cmRes');r.textContent='…';try{const x=await api('/admin/channels/'+c.id+'/test',{method:'POST'});r.textContent=x.ok?`${T('ch_test_ok')} · ${x.latency_ms}ms · ${x.models}`:`${T('ch_test_fail')} · ${x.error||''}`}catch(e){r.textContent=errMsg(e)}};
+    $('#cmPrice').onclick=async()=>{try{const x=await api('/admin/channels/'+c.id+'/sync-prices',{method:'POST'});showToast(`${T('ch_price_done')} ✓ ${x.fetched} (${x.updated}/${x.inserted})`);closeModal();PAGES.channels(m)}catch(e){handleErr(e)}};
+    $('#cmCopy').onclick=async()=>{try{await api('/admin/channels/'+c.id+'/copy',{method:'POST'});showToast(T('ch_copy_done'));closeModal();PAGES.channels(m)}catch(e){handleErr(e)}};
+    $('#cmDel').onclick=()=>{closeModal();confirmModal(T('ch_del'),'',async()=>{try{await api('/admin/channels/'+c.id,{method:'DELETE'});PAGES.channels(m)}catch(e){handleErr(e)}})};
+  };
   $('#chNew').onclick=()=>chModal(null);
+  $('#chClean').onclick=()=>confirmModal(T('ch_clean_disabled'),'',async()=>{try{const x=await api('/admin/channels/disabled',{method:'DELETE'});showToast(`${T('ch_clean_done')} · ${x.deleted}`);PAGES.channels(m)}catch(e){handleErr(e)}});
   try{
     const r=await api('/admin/channels');const tb=$('#chRows');
     if(!(r.data||[]).length){tb.innerHTML=emptyRow(9,'server',T('empty'));return}
-    tb.innerHTML=r.data.map(c=>{let n=0;try{n=JSON.parse(c.models).length}catch{}return `<tr><td class="cell-main">${esc(c.name)}</td><td>${esc(c.provider||T('no_data'))}</td><td class="mono">${esc(c.base_url)}</td><td class="num">${n}</td><td class="num">${c.priority} / ${c.weight}</td><td>${esc(c.tag||T('no_data'))}</td><td class="num">${c.requests_24h||0} · ${c.success_rate==null?T('no_data'):(c.success_rate*100).toFixed(1)+'%'}</td><td>${c.enabled?badge(T('ch_enabled'),'green'):badge(T('ch_paused'),'amber')}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-ce="${c.id}">${T('ch_edit')}</button> <button type="button" class="btn btn-ghost btn-sm" data-cs="${c.id}">${c.enabled?T('ch_pause'):T('ch_enable')}</button> <button type="button" class="btn btn-ghost btn-sm" data-s="${c.id}">${ic('sync',14)} ${T('ch_sync')}</button> <button type="button" class="btn btn-danger btn-sm" data-d="${c.id}">${T('ch_del')}</button></td></tr>`}).join('');
+    tb.innerHTML=r.data.map(c=>{let n=0;try{n=JSON.parse(c.models).length}catch{}return `<tr><td class="cell-main">${esc(c.name)}</td><td>${esc(c.provider||T('no_data'))}</td><td class="mono">${esc(c.base_url)}</td><td class="num">${n}</td><td class="num">${c.priority} / ${c.weight}</td><td>${esc(c.tag||T('no_data'))}</td><td class="num">${c.requests_24h||0} · ${c.success_rate==null?T('no_data'):(c.success_rate*100).toFixed(1)+'%'}</td><td>${c.enabled?badge(T('ch_enabled'),'green'):badge(T('ch_paused'),'amber')}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-ce="${c.id}">${T('ch_edit')}</button> <button type="button" class="btn btn-ghost btn-sm" data-cs="${c.id}">${c.enabled?T('ch_pause'):T('ch_enable')}</button> <button type="button" class="btn btn-ghost btn-sm" data-s="${c.id}">${ic('sync',14)} ${T('ch_sync')}</button> <button type="button" class="btn btn-ghost btn-sm" data-cm="${c.id}">${T('ch_more')}</button></td></tr>`}).join('');
     tb.querySelectorAll('[data-ce]').forEach(b=>b.onclick=()=>chModal(r.data.find(x=>String(x.id)===b.dataset.ce)));
     tb.querySelectorAll('[data-cs]').forEach(b=>b.onclick=async()=>{const c=r.data.find(x=>String(x.id)===b.dataset.cs);try{const r2=await api('/admin/channels/'+c.id+'/status',{method:'POST',body:JSON.stringify({enabled:!c.enabled})});showToast(r2.message||'✓');PAGES.channels(m)}catch(e){handleErr(e)}});
     tb.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent=T('ch_syncing');try{const r2=await api('/admin/channels/'+b.dataset.s+'/sync',{method:'POST'});showToast('✓ '+r2.synced);PAGES.channels(m)}catch(e){handleErr(e);PAGES.channels(m)}});
-    tb.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>confirmModal(T('ch_del'),'',async()=>{try{await api('/admin/channels/'+b.dataset.d,{method:'DELETE'});PAGES.channels(m)}catch(e){handleErr(e)}}));
+    tb.querySelectorAll('[data-cm]').forEach(b=>b.onclick=()=>moreModal(r.data.find(x=>String(x.id)===b.dataset.cm)));
   }catch(e){handleErr(e)}
 };
 PAGES.users=async m=>{

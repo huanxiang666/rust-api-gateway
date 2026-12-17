@@ -306,6 +306,7 @@ async fn new_session(state: &AppState, uid: i64) -> String {
 #[derive(Deserialize)] struct KeyReq { name: String, #[serde(default)] expired_at: i64, #[serde(default)] quota_limit: i64, #[serde(default)] model_limits: String }
 #[derive(Deserialize)] struct KeyEditReq { name: String, #[serde(default)] expired_at: i64, #[serde(default)] quota_limit: i64, #[serde(default)] model_limits: String }
 #[derive(Deserialize)] struct ActiveReq { active: bool }
+#[derive(Deserialize)] struct ChannelBatchReq { ids: Vec<i64>, enabled: bool }
 #[derive(Deserialize)] struct EnabledReq { enabled: bool }
 #[derive(Deserialize)] struct ChannelReq { name: String, provider: String, base_url: String, key: String, models: String, enabled: bool, #[serde(default)] priority: i64, #[serde(default = "dflt_one")] weight: i64, #[serde(default)] tag: String }
 #[derive(Deserialize)] struct ChannelEditReq { name: String, #[serde(default)] provider: String, base_url: String, #[serde(default)] key: String, #[serde(default)] models: String, #[serde(default = "dflt_true")] enabled: bool, #[serde(default)] priority: i64, #[serde(default = "dflt_one")] weight: i64, #[serde(default)] tag: String }
@@ -967,6 +968,126 @@ async fn admin_channel_status(State(state): State<AppState>, h: HeaderMap, Path(
     if n == 0 { return Err(notfound("渠道不存在")); }
     Ok(ok_msg(if req.enabled { "渠道已启用" } else { "渠道已暂停" }))
 }
+fn ratio_to_points(model_ratio: f64, completion_ratio: f64) -> Option<(i64, i64)> {
+    if !model_ratio.is_finite() || model_ratio <= 0.0 { return None; }
+    let ip = (model_ratio * 2.0).round().max(1.0) as i64;
+    let cr = if completion_ratio.is_finite() && completion_ratio > 0.0 { completion_ratio } else { 1.0 };
+    let op = ((ip as f64) * cr).round().max(1.0) as i64;
+    Some((ip, op))
+}
+async fn fetch_upstream_pricing(state: &AppState, base_url: &str, key: &str) -> Option<Vec<(String, i64, i64)>> {
+    let base = base_url.trim_end_matches('/');
+    let root = base.strip_suffix("/v1").unwrap_or(base);
+    let url = format!("{}/api/pricing", root);
+    if let Ok(resp) = state.http.get(&url).bearer_auth(key).timeout(Duration::from_secs(20)).send().await {
+        if resp.status().is_success() {
+            if let Ok(v) = resp.json::<serde_json::Value>().await {
+                let mut out = Vec::new();
+                if let Some(arr) = v.get("data").and_then(|d| d.as_array()) {
+                    for m in arr {
+                        let name = m.get("model_name").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                        if name.is_empty() { continue; }
+                        let qt = m.get("quota_type").and_then(|x| x.as_i64()).unwrap_or(0);
+                        if qt != 0 { continue; }
+                        let mr = m.get("model_ratio").and_then(|x| x.as_f64()).unwrap_or(0.0);
+                        let cr = m.get("completion_ratio").and_then(|x| x.as_f64()).unwrap_or(0.0);
+                        if let Some((ip, op)) = ratio_to_points(mr, cr) { out.push((name, ip, op)); }
+                    }
+                }
+                if !out.is_empty() { return Some(out); }
+            }
+        }
+    }
+    let url2 = format!("{}/api/ratio_config", root);
+    if let Ok(resp) = state.http.get(&url2).bearer_auth(key).timeout(Duration::from_secs(20)).send().await {
+        if resp.status().is_success() {
+            if let Ok(v) = resp.json::<serde_json::Value>().await {
+                let data = v.get("data").cloned().unwrap_or(serde_json::Value::Null);
+                if let Some(map) = data.get("model_ratio").and_then(|x| x.as_object()) {
+                    let crs = data.get("completion_ratio").and_then(|x| x.as_object());
+                    let mut out = Vec::new();
+                    for (name, mr) in map {
+                        let mr = mr.as_f64().unwrap_or(0.0);
+                        let cr = crs.and_then(|c| c.get(name)).and_then(|x| x.as_f64()).unwrap_or(0.0);
+                        if let Some((ip, op)) = ratio_to_points(mr, cr) { out.push((name.clone(), ip, op)); }
+                    }
+                    if !out.is_empty() { return Some(out); }
+                }
+            }
+        }
+    }
+    None
+}
+async fn admin_channel_test(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    let cipher = state.cipher.clone();
+    let (base_url, enc) = db(&state, move |c| c.query_row("SELECT base_url,enc_key FROM channels WHERE id=?1", params![id], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?))).map_err(|_| notfound("渠道不存在"))).await?;
+    let key = decrypt(&cipher, &enc)?;
+    let url = format!("{}/models", base_url.trim_end_matches('/'));
+    let t0 = Instant::now();
+    let res = state.http.get(&url).bearer_auth(&key).timeout(Duration::from_secs(15)).send().await;
+    let ms = t0.elapsed().as_millis() as i64;
+    match res {
+        Ok(resp) if resp.status().is_success() => {
+            let n = resp.json::<serde_json::Value>().await.ok().and_then(|v| v.get("data").and_then(|d| d.as_array()).map(|a| a.len())).unwrap_or(0);
+            Ok(Json(serde_json::json!({"ok":true,"latency_ms":ms,"models":n})))
+        }
+        Ok(resp) => Ok(Json(serde_json::json!({"ok":false,"latency_ms":ms,"error":format!("HTTP {}", resp.status())}))),
+        Err(e) => Ok(Json(serde_json::json!({"ok":false,"latency_ms":ms,"error":e.to_string()}))),
+    }
+}
+async fn admin_copy_channel(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    let id_new = db(&state, move |c| {
+        let (name, provider, base_url, enc, models, enabled, priority, weight, tag): (String,String,String,String,String,i64,i64,i64,String) = c.query_row("SELECT name,provider,base_url,enc_key,models,enabled,priority,weight,tag FROM channels WHERE id=?1", params![id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?,r.get(7)?,r.get(8)?))).map_err(|_| notfound("渠道不存在"))?;
+        c.execute("INSERT INTO channels(name,provider,base_url,enc_key,models,enabled,created_at,priority,weight,tag) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)", params![format!("{} 副本", name), provider, base_url, enc, models, enabled, now(), priority, weight, tag]).map_err(|_| internal("copy channel"))?;
+        Ok(c.last_insert_rowid())
+    }).await?;
+    Ok(Json(serde_json::json!({"id":id_new})))
+}
+async fn admin_channels_batch_status(State(state): State<AppState>, h: HeaderMap, Json(req): Json<ChannelBatchReq>) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    if req.ids.is_empty() || req.ids.len() > 500 { return Err(bad("invalid_ids", "渠道列表为空或过多")); }
+    let (ids, en) = (req.ids.clone(), req.enabled as i64);
+    let changed = db(&state, move |c| {
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        let mut n = 0usize;
+        for id in &ids { n += tx.execute("UPDATE channels SET enabled=?1 WHERE id=?2", params![en, id]).map_err(|_| internal("batch status"))?; }
+        tx.commit().map_err(|_| internal("commit"))?;
+        Ok(n)
+    }).await?;
+    Ok(Json(serde_json::json!({"changed":changed})))
+}
+async fn admin_delete_disabled_channels(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    let n = db(&state, move |c| c.execute("DELETE FROM channels WHERE enabled=0", []).map_err(|_| internal("del disabled"))).await?;
+    Ok(Json(serde_json::json!({"deleted":n})))
+}
+async fn admin_sync_channel_prices(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    let cipher = state.cipher.clone();
+    let (base_url, enc, provider) = db(&state, move |c| c.query_row("SELECT base_url,enc_key,provider FROM channels WHERE id=?1", params![id], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?, r.get::<_,String>(2)?))).map_err(|_| notfound("渠道不存在"))).await?;
+    let key = decrypt(&cipher, &enc)?;
+    let prices = fetch_upstream_pricing(&state, &base_url, &key).await.ok_or_else(|| bad("upstream_no_pricing", "上游未返回可用价格（需 New API /api/pricing 或 /api/ratio_config）"))?;
+    let count = prices.len();
+    let (updated, inserted) = db(&state, move |c| {
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        let mut updated = 0usize; let mut inserted = 0usize;
+        for (name, ip, op) in &prices {
+            let exists: i64 = tx.query_row("SELECT COUNT(*) FROM models WHERE id=?1", params![name], |r| r.get(0)).unwrap_or(0);
+            if exists > 0 {
+                tx.execute("UPDATE models SET input_price=?1, output_price=?2, currency='POINTS', minor_digits=0 WHERE id=?3", params![ip, op, name]).map_err(|_| internal("update price"))?;
+                updated += 1;
+            } else {
+                tx.execute("INSERT INTO models(id,name,description,provider,input_price,output_price,currency,minor_digits,enabled) VALUES(?1,?1,'',?2,?3,?4,'POINTS',0,0)", params![name, provider, ip, op]).map_err(|_| internal("insert price"))?;
+                inserted += 1;
+            }
+        }
+        tx.commit().map_err(|_| internal("commit"))?;
+        Ok((updated, inserted))
+    }).await?;
+    Ok(Json(serde_json::json!({"ok":true,"fetched":count,"updated":updated,"inserted":inserted})))
+}
 async fn admin_delete_channel(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>) -> R<Json<Msg>> {
     require_admin(&state, &h).await?;
     let n = db(&state, move |c| c.execute("DELETE FROM channels WHERE id=?1", params![id]).map_err(|_| internal("del"))).await?;
@@ -1261,6 +1382,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/admin/channels/{id}", put(admin_edit_channel).delete(admin_delete_channel))
         .route("/admin/channels/{id}/status", post(admin_channel_status))
         .route("/admin/channels/{id}/sync", post(admin_sync_channel))
+        .route("/admin/channels/status/batch", post(admin_channels_batch_status))
+        .route("/admin/channels/disabled", delete(admin_delete_disabled_channels))
+        .route("/admin/channels/{id}/test", post(admin_channel_test))
+        .route("/admin/channels/{id}/copy", post(admin_copy_channel))
+        .route("/admin/channels/{id}/sync-prices", post(admin_sync_channel_prices))
         .route("/admin/users", get(admin_users).post(admin_create_user))
         .route("/admin/users/{id}", put(admin_edit_user).delete(admin_delete_user))
         .route("/admin/users/{id}/status", post(admin_user_status))
@@ -1319,6 +1445,13 @@ mod tests {
         for need in ["expired_at", "quota_limit", "quota_used", "model_limits", "last_used_at"] { assert!(cols.contains(&need.to_string()), "missing {}", need); }
         let cols2: Vec<String> = c.prepare("SELECT name FROM pragma_table_info('channels')").unwrap().query_map([], |r| r.get(0)).unwrap().filter_map(|x| x.ok()).collect();
         for need in ["priority", "weight", "tag"] { assert!(cols2.contains(&need.to_string()), "missing {}", need); }
+    }
+    #[test] fn ratio_to_points_cases() {
+        assert_eq!(ratio_to_points(1.25, 4.0), Some((3, 12)));
+        assert_eq!(ratio_to_points(0.5, 2.0), Some((1, 2)));
+        assert_eq!(ratio_to_points(0.0, 4.0), None);
+        assert_eq!(ratio_to_points(f64::NAN, 1.0), None);
+        assert_eq!(ratio_to_points(1.0, 0.0), Some((2, 2)));
     }
     #[test] fn channel_priority_order() {
         let c = Connection::open_in_memory().unwrap();
