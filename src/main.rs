@@ -1,866 +1,729 @@
-use axum::{extract::{Path, Query, State}, http::{HeaderMap, StatusCode}, response::Html, routing::{delete, get, post}, Json, Router};
+use axum::{extract::{Path, Query, State}, http::{HeaderMap, StatusCode}, response::{Html, IntoResponse, Response}, routing::{delete, get, post, put}, Json, Router};
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use chacha20poly1305::{aead::{Aead, KeyInit}, ChaCha20Poly1305, Nonce};
 use pbkdf2::pbkdf2_hmac;
+use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
-use sha2::Sha256;
-use std::{collections::HashMap, env, fs, net::SocketAddr, path::PathBuf, time::{Duration, Instant}};
+use sha2::{Digest, Sha256};
+use std::{collections::HashMap, env, net::SocketAddr, path::PathBuf, sync::{Arc, Mutex}, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use tokio::net::TcpListener;
 use tower_http::{limit::RequestBodyLimitLayer, timeout::TimeoutLayer};
 use tracing_subscriber::EnvFilter;
 
-const MAX_CATALOG_BYTES: u64 = 1024 * 1024;
 const PBKDF2_ROUNDS: u32 = 100_000;
-const ROLE_USER: u8 = 0;
-const ROLE_ADMIN: u8 = 1;
+const ROLE_USER: i64 = 0;
+const ROLE_ADMIN: i64 = 1;
 const SESSION_TTL: Duration = Duration::from_secs(7 * 24 * 3600);
+const CAPTCHA_TTL: Duration = Duration::from_secs(300);
+const FEE_PERCENT: i64 = 20;
 
+// ---------- error ----------
+#[derive(Debug)]
+struct AppError { status: StatusCode, code: &'static str, msg: String }
+fn err(status: StatusCode, code: &'static str, msg: impl Into<String>) -> AppError { AppError { status, code, msg: msg.into() } }
+fn bad(code: &'static str, msg: impl Into<String>) -> AppError { err(StatusCode::BAD_REQUEST, code, msg) }
+fn unauth(msg: impl Into<String>) -> AppError { err(StatusCode::UNAUTHORIZED, "unauthorized", msg) }
+fn notfound(msg: impl Into<String>) -> AppError { err(StatusCode::NOT_FOUND, "not_found", msg) }
+fn conflict(msg: impl Into<String>) -> AppError { err(StatusCode::CONFLICT, "conflict", msg) }
+fn internal(msg: impl Into<String>) -> AppError { err(StatusCode::INTERNAL_SERVER_ERROR, "internal", msg) }
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        (self.status, Json(serde_json::json!({"error":{"code":self.code,"message":self.msg}}))).into_response()
+    }
+}
+type R<T> = Result<T, AppError>;
+
+// ---------- state ----------
 #[derive(Clone)]
 struct AppState {
-    catalog: std::sync::Arc<tokio::sync::RwLock<CatalogCache>>,
-    refresh_gate: std::sync::Arc<tokio::sync::Mutex<()>>,
-    catalog_path: PathBuf,
-    cache_ttl: Duration,
-    admin_token: Option<String>,
-    store: std::sync::Arc<tokio::sync::Mutex<LocalStore>>,
-    store_path: PathBuf,
-    sessions: std::sync::Arc<tokio::sync::Mutex<HashMap<String, (u64, Instant)>>>,
+    db: Arc<Mutex<Connection>>,
+    cipher: Arc<[u8; 32]>,
+    sessions: Arc<tokio::sync::Mutex<HashMap<String, (i64, Instant)>>>,
+    captchas: Arc<tokio::sync::Mutex<HashMap<String, (String, Instant)>>>,
+    http: reqwest::Client,
+}
+async fn db<F, T>(state: &AppState, f: F) -> R<T>
+where F: FnOnce(&Connection) -> R<T> + Send + 'static, T: Send + 'static {
+    let dbc = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        let conn = dbc.lock().map_err(|_| internal("db lock poisoned"))?;
+        f(&conn)
+    }).await.map_err(|_| internal("db task failed"))?
 }
 
-struct CatalogCache {
-    models: Vec<ModelInfo>,
-    loaded_at: Instant,
-    retry_after: Instant,
-}
+// ---------- time / crypto ----------
+fn now() -> i64 { SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64 }
+fn hex_lower(b: &[u8]) -> String { const H: &[u8] = b"0123456789abcdef"; let mut s = String::with_capacity(b.len() * 2); for x in b { s.push(H[(x >> 4) as usize] as char); s.push(H[(x & 15) as usize] as char); } s }
+fn rand_bytes(n: usize) -> Vec<u8> { let mut v = vec![0u8; n]; getrandom::getrandom(&mut v).expect("system randomness unavailable"); v }
+fn sha256_hex(b: &[u8]) -> String { hex_lower(&Sha256::digest(b)) }
+fn ct_eq(a: &[u8], b: &[u8]) -> bool { if a.len() != b.len() { return false; } a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0 }
 
-#[derive(Deserialize)]
-struct CatalogUpdate {
-    models: Vec<ModelInfo>,
-}
-
-#[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
-struct LocalStore {
-    channels: Vec<Channel>,
-    users: Vec<LocalUser>,
-    keys: Vec<KeyRecord>,
-    bills: Vec<BillRecord>,
-    next_id: u64,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-struct Channel {
-    id: u64,
-    name: String,
-    provider: String,
-    base_url: String,
-    model_mapping: String,
-    enabled: bool,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-struct LocalUser {
-    id: u64,
-    username: String,
-    email: String,
-    group: String,
-    quota_minor: i64,
-    active: bool,
-    #[serde(default)]
-    role: u8,
-    #[serde(default)]
-    password_hash: String,
-    created_at: u64,
-    last_active_at: u64,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-struct KeyRecord {
-    id: u64,
-    user_id: u64,
-    name: String,
-    prefix: String,
-    digest: String,
-    active: bool,
-    created_at: u64,
-}
-
-#[derive(Serialize)]
-struct KeyView {
-    id: u64,
-    user_id: u64,
-    name: String,
-    prefix: String,
-    active: bool,
-    created_at: u64,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-struct BillRecord {
-    id: u64,
-    user_id: u64,
-    model: String,
-    input_tokens: u64,
-    output_tokens: u64,
-    amount_minor: u64,
-    currency: String,
-    #[serde(default)]
-    currency_minor_digits: u8,
-    status: String,
-    created_at: u64,
-}
-
-#[derive(Deserialize)]
-struct ChannelInput { name: String, provider: String, base_url: String, model_mapping: String, enabled: bool }
-#[derive(Deserialize)]
-struct UserInput { username: String, email: String, group: String, quota_minor: i64, password: Option<String> }
-#[derive(Serialize)]
-struct UserView { id: u64, username: String, email: String, group: String, quota_minor: i64, active: bool, role: u8, created_at: u64, last_active_at: u64 }
-
-fn user_view(u: &LocalUser) -> UserView {
-    UserView { id: u.id, username: u.username.clone(), email: u.email.clone(), group: u.group.clone(), quota_minor: u.quota_minor, active: u.active, role: u.role, created_at: u.created_at, last_active_at: u.last_active_at }
-}
-#[derive(Deserialize)]
-struct KeyInput { user_id: u64, name: String }
-#[derive(Deserialize)]
-struct UserKeyInput { name: String }
-#[derive(Deserialize)]
-struct BillInput { user_id: u64, model: String, input_tokens: u64, output_tokens: u64, amount_minor: u64, currency: String }
-#[derive(Serialize)]
-struct CreatedKey { key: KeyView, secret: String }
-#[derive(Deserialize)]
-struct ListQuery { limit: Option<usize>, days: Option<u64> }
-#[derive(Serialize)]
-struct StoreList<T> { data: Vec<T>, total: usize }
-#[derive(Serialize)]
-struct Message { ok: bool, message: &'static str }
-
-#[derive(Deserialize)]
-struct SetupRequest { username: String, password: String }
-#[derive(Deserialize)]
-struct LoginRequest { username: String, password: String }
-#[derive(Deserialize)]
-struct RegisterRequest { username: String, password: String, email: String }
-#[derive(Serialize)]
-struct SetupStatus { needed: bool }
-#[derive(Serialize)]
-struct SessionInfo { token: String, role: u8, username: String, id: u64 }
-#[derive(Serialize)]
-struct MeInfo { id: u64, username: String, email: String, group: String, role: u8, quota_minor: i64 }
-
-#[derive(Clone, Serialize, Deserialize)]
-struct ModelInfo {
-    id: String,
-    name: String,
-    description: String,
-    input_price_per_million: u64,
-    output_price_per_million: u64,
-    currency: String,
-    currency_minor_digits: u8,
-    enabled: bool,
-}
-
-#[derive(Serialize)]
-struct ModelList {
-    object: &'static str,
-    data: Vec<ModelInfo>,
-    stale: bool,
-}
-
-#[derive(Serialize)]
-struct Health {
-    status: &'static str,
-    version: &'static str,
-}
-
-#[derive(Serialize)]
-struct ApiError {
-    error: ErrorBody,
-}
-
-#[derive(Serialize)]
-struct ErrorBody {
-    code: &'static str,
-    message: String,
-}
-
-fn api_error(status: StatusCode, code: &'static str, message: impl Into<String>) -> (StatusCode, Json<ApiError>) {
-    (status, Json(ApiError { error: ErrorBody { code, message: message.into() } }))
-}
-
-fn hash_password_with_salt(password: &str, salt: &[u8]) -> [u8; 32] {
+fn hash_password(pw: &str) -> String {
+    let salt = rand_bytes(16);
     let mut out = [0u8; 32];
-    pbkdf2_hmac::<Sha256>(password.as_bytes(), salt, PBKDF2_ROUNDS, &mut out);
-    out
+    pbkdf2_hmac::<Sha256>(pw.as_bytes(), &salt, PBKDF2_ROUNDS, &mut out);
+    format!("pbkdf2${}${}${}", PBKDF2_ROUNDS, hex_lower(&salt), hex_lower(&out))
 }
-
-fn encode_password(password: &str) -> String {
-    let mut salt = [0u8; 16];
-    getrandom::getrandom(&mut salt).expect("system randomness unavailable");
-    let hash = hash_password_with_salt(password, &salt);
-    format!("pbkdf2${}${}${}", PBKDF2_ROUNDS, hex_lower(&salt), hex_lower(&hash))
-}
-
-fn verify_password(password: &str, stored: &str) -> bool {
-    let parts: Vec<&str> = stored.split('$').collect();
-    if parts.len() != 4 || parts[0] != "pbkdf2" { return false; }
-    let rounds: u32 = match parts[1].parse() { Ok(r) => r, Err(_) => return false };
-    if rounds > 10_000_000 { return false; }
-    let salt = match hex_decode(parts[2]) { Some(s) => s, None => return false };
-    let expected = match hex_decode(parts[3]) { Some(h) => h, None => return false };
-    if salt.len() != 16 || expected.len() != 32 { return false; }
-    let mut actual = [0u8; 32];
-    pbkdf2_hmac::<Sha256>(password.as_bytes(), &salt, rounds, &mut actual);
-    constant_time_eq(&actual, &expected)
-}
-
 fn hex_decode(s: &str) -> Option<Vec<u8>> {
     if s.len() % 2 != 0 { return None; }
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(s.len() / 2);
-    for pair in bytes.chunks(2) {
-        let hi = (pair[0] as char).to_digit(16)?;
-        let lo = (pair[1] as char).to_digit(16)?;
-        out.push((hi * 16 + lo) as u8);
-    }
-    Some(out)
+    let b = s.as_bytes(); let mut o = Vec::with_capacity(s.len() / 2);
+    for p in b.chunks(2) { let h = (p[0] as char).to_digit(16)?; let l = (p[1] as char).to_digit(16)?; o.push((h * 16 + l) as u8); }
+    Some(o)
 }
-
-async fn health() -> Json<Health> {
-    Json(Health { status: "ok", version: env!("CARGO_PKG_VERSION") })
+fn verify_password(pw: &str, stored: &str) -> bool {
+    let p: Vec<&str> = stored.split('$').collect();
+    if p.len() != 4 || p[0] != "pbkdf2" { return false; }
+    let rounds: u32 = match p[1].parse() { Ok(r) => r, Err(_) => return false };
+    if rounds > 10_000_000 { return false; }
+    let salt = match hex_decode(p[2]) { Some(s) => s, None => return false };
+    let expect = match hex_decode(p[3]) { Some(h) => h, None => return false };
+    if salt.len() != 16 || expect.len() != 32 { return false; }
+    let mut actual = [0u8; 32];
+    pbkdf2_hmac::<Sha256>(pw.as_bytes(), &salt, rounds, &mut actual);
+    ct_eq(&actual, &expect)
 }
-
-async fn home() -> Html<&'static str> {
-    Html(include_str!("../web/index.html"))
+fn password_ok(pw: &str, username: &str) -> Result<(), AppError> {
+    if pw.len() < 8 || pw.len() > 128 { return Err(bad("weak_password", "密码长度需为 8–128 位")); }
+    let has_letter = pw.chars().any(|c| c.is_ascii_alphabetic());
+    let has_digit = pw.chars().any(|c| c.is_ascii_digit());
+    if !(has_letter && has_digit) && pw.len() < 12 { return Err(bad("weak_password", "密码需同时包含字母和数字，或长度≥12位")); }
+    if pw.eq_ignore_ascii_case("admin") || pw.eq_ignore_ascii_case(username) { return Err(bad("weak_password", "密码不能为 admin 或与用户名相同")); }
+    Ok(())
 }
-
-async fn list_models(State(state): State<AppState>) -> Json<ModelList> {
-    let visible = {
-        let cache = state.catalog.read().await;
-        cache.models.iter().filter(|model| model.enabled).cloned().collect()
-    };
-    let (is_stale, needs_refresh) = {
-        let cache = state.catalog.read().await;
-        let stale = cache.loaded_at.elapsed() >= state.cache_ttl;
-        (stale, stale && Instant::now() >= cache.retry_after)
-    };
-    if needs_refresh {
-        if let Ok(refresh_guard) = state.refresh_gate.clone().try_lock_owned() {
-            let state = state.clone();
-            tokio::spawn(async move {
-            let _refresh = refresh_guard;
-            let still_due = {
-                let cache = state.catalog.read().await;
-                cache.loaded_at.elapsed() >= state.cache_ttl && Instant::now() >= cache.retry_after
-            };
-            if !still_due { return; }
-            let path = state.catalog_path.clone();
-            let loaded = tokio::task::spawn_blocking(move || load_catalog(&path)).await;
-            let mut cache = state.catalog.write().await;
-            match loaded {
-                Ok(Ok((models, _))) => {
-                    cache.models = models;
-                    cache.loaded_at = Instant::now();
-                    cache.retry_after = Instant::now();
-                }
-                Ok(Err(_err)) => {
-                    tracing::warn!("model catalog refresh failed; stale model cache retained");
-                    cache.retry_after = Instant::now() + Duration::from_secs(5);
-                }
-                Err(err) => {
-                    tracing::warn!(error = %err, "model catalog refresh task failed");
-                    cache.retry_after = Instant::now() + Duration::from_secs(5);
-                }
-            }
-            });
-        }
-    }
-    Json(ModelList { object: "list", data: visible, stale: is_stale })
-}
-
-async fn admin_list_models(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<ModelList>, (StatusCode, Json<ApiError>)> {
-    require_admin(&state,&headers).await?;let cache=state.catalog.read().await;Ok(Json(ModelList{object:"list",data:cache.models.clone(),stale:cache.loaded_at.elapsed()>=state.cache_ttl}))
-}
-
-async fn replace_catalog(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Json(payload): Json<CatalogUpdate>,
-) -> Result<Json<ModelList>, (StatusCode, Json<ApiError>)> {
-    require_admin(&state, &headers).await?;
-    let _catalog_guard = state.refresh_gate.lock().await;
-    if let Err(message) = validate_catalog(&payload.models) {
-        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_catalog", message));
-    }
-    let bytes = serde_json::to_vec(&payload.models).map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "catalog_encode_failed", "模型目录序列化失败"))?;
-    if bytes.len() as u64 > MAX_CATALOG_BYTES {
-        return Err(api_error(StatusCode::PAYLOAD_TOO_LARGE, "catalog_too_large", "模型目录超过 1 MiB 上限"));
-    }
-    let mut temp = state.catalog_path.clone();
-    temp.set_extension(format!("{}.tmp", std::process::id()));
-    fs::write(&temp, bytes).map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "catalog_write_failed", "模型目录写入失败"))?;
-    replace_file(&temp, &state.catalog_path).map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "catalog_commit_failed", "模型目录原子替换失败"))?;
-    {
-        let mut cache = state.catalog.write().await;
-        cache.models = payload.models.clone();
-        cache.loaded_at = Instant::now();
-        cache.retry_after = Instant::now();
-    }
-    Ok(Json(ModelList { object: "list", data: payload.models, stale: false }))
-}
-
-fn bearer_token(headers: &HeaderMap) -> Option<String> {
-    headers.get(axum::http::header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.strip_prefix("Bearer "))
-        .map(|s| s.to_string())
-}
-
-async fn session_user(state: &AppState, headers: &HeaderMap) -> Option<LocalUser> {
-    let token = bearer_token(headers)?;
-    let mut sessions = state.sessions.lock().await;
-    if let Some((uid, expires)) = sessions.get(&token).cloned() {
-        if Instant::now() >= expires {
-            sessions.remove(&token);
-            return None;
-        }
-        let store = state.store.lock().await;
-        if let Some(user) = store.users.iter().find(|u| u.id == uid) {
-            if user.active { return Some(user.clone()); }
-        }
-    }
-    None
-}
-
-async fn require_admin(state: &AppState, headers: &HeaderMap) -> Result<(), (StatusCode, Json<ApiError>)> {
-    if let Some(user) = session_user(state, headers).await {
-        if user.role == ROLE_ADMIN { return Ok(()); }
-    }
-    if let Some(expected) = state.admin_token.as_deref() {
-        if let Some(supplied) = bearer_token(headers) {
-            if constant_time_eq(supplied.as_bytes(), expected.as_bytes()) {
-                return Ok(());
-            }
-        }
-    }
-    Err(api_error(StatusCode::UNAUTHORIZED, "admin_access_denied", "需要管理员登录或有效管理令牌"))
-}
-
-async fn list_channels(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<StoreList<Channel>>, (StatusCode, Json<ApiError>)> {
-    require_admin(&state, &headers).await?;
-    let store=state.store.lock().await;
-    Ok(Json(StoreList { total: store.channels.len(), data: store.channels.clone() }))
-}
-
-async fn create_channel(State(state): State<AppState>, headers: HeaderMap, Json(input): Json<ChannelInput>) -> Result<Json<Channel>, (StatusCode, Json<ApiError>)> {
-    require_admin(&state, &headers).await?;
-    if input.name.trim().is_empty() || input.name.len()>120 || input.provider.len()>80 || input.base_url.len()>500 || input.model_mapping.len()>4000 { return Err(api_error(StatusCode::BAD_REQUEST,"invalid_channel","渠道字段缺失或超长")); }
-    if !input.base_url.starts_with("https://") && !input.base_url.starts_with("http://127.0.0.1") { return Err(api_error(StatusCode::BAD_REQUEST,"invalid_base_url","预览只接受 HTTPS 或 loopback 上游地址")); }
-    let mut store=state.store.lock().await;
-    let mut candidate=store.clone();
-    candidate.next_id=candidate.next_id.checked_add(1).ok_or_else(||api_error(StatusCode::INTERNAL_SERVER_ERROR,"id_exhausted","ID 空间已耗尽"))?;
-    let item=Channel{id:candidate.next_id,name:input.name.trim().into(),provider:input.provider,base_url:input.base_url,model_mapping:input.model_mapping,enabled:input.enabled};
-    candidate.channels.push(item.clone());
-    persist_store(&state.store_path,&candidate).map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR,"store_write_failed","渠道数据保存失败"))?;
-    *store=candidate;
-    Ok(Json(item))
-}
-
-async fn list_users(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<StoreList<UserView>>, (StatusCode, Json<ApiError>)> {
-    require_admin(&state,&headers).await?; let store=state.store.lock().await;
-    let data: Vec<UserView> = store.users.iter().map(user_view).collect();
-    Ok(Json(StoreList{total:data.len(),data}))
-}
-
-async fn create_user(State(state): State<AppState>, headers: HeaderMap, Json(input): Json<UserInput>) -> Result<Json<UserView>, (StatusCode, Json<ApiError>)> {
-    require_admin(&state,&headers).await?;
-    if input.username.trim().is_empty() || input.username.len()>80 || input.email.len()>254 || input.group.len()>80 || input.quota_minor<0 { return Err(api_error(StatusCode::BAD_REQUEST,"invalid_user","用户字段无效")); }
-    if let Some(pw) = &input.password { if pw.len() < 8 || pw.len() > 128 { return Err(api_error(StatusCode::BAD_REQUEST,"weak_password","密码长度需为 8–128 个字符")); } }
-    let mut store=state.store.lock().await;
-    if store.users.iter().any(|u|u.username.eq_ignore_ascii_case(input.username.trim())) { return Err(api_error(StatusCode::CONFLICT,"user_exists","用户名已存在")); }
-    let mut candidate=store.clone();candidate.next_id=candidate.next_id.checked_add(1).ok_or_else(||api_error(StatusCode::INTERNAL_SERVER_ERROR,"id_exhausted","ID 空间已耗尽"))?;let now=now_epoch();
-    let user=LocalUser{id:candidate.next_id,username:input.username.trim().into(),email:input.email,group:input.group,quota_minor:input.quota_minor,active:true,role:ROLE_USER,
-        password_hash:input.password.as_deref().map(|pw|encode_password(pw)).unwrap_or_default(),
-        created_at:now,last_active_at:now};
-    candidate.users.push(user.clone());persist_store(&state.store_path,&candidate).map_err(|_|api_error(StatusCode::INTERNAL_SERVER_ERROR,"store_write_failed","用户数据保存失败"))?;*store=candidate;
-    Ok(Json(user_view(&user)))
-}
-
-async fn list_keys(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<StoreList<KeyView>>, (StatusCode, Json<ApiError>)> {
-    require_admin(&state,&headers).await?; let store=state.store.lock().await;
-    let data=store.keys.iter().map(|k|KeyView{id:k.id,user_id:k.user_id,name:k.name.clone(),prefix:k.prefix.clone(),active:k.active,created_at:k.created_at}).collect();
-    Ok(Json(StoreList{total:store.keys.len(),data}))
-}
-
-async fn create_key(State(state): State<AppState>, headers: HeaderMap, Json(input): Json<KeyInput>) -> Result<Json<CreatedKey>, (StatusCode, Json<ApiError>)> {
-    require_admin(&state,&headers).await?; if input.name.trim().is_empty()||input.name.len()>120{return Err(api_error(StatusCode::BAD_REQUEST,"invalid_key","令牌名称无效"));}
-    let mut store=state.store.lock().await; if !store.users.iter().any(|u|u.id==input.user_id&&u.active){return Err(api_error(StatusCode::NOT_FOUND,"user_not_found","用户不存在或已停用"));}
-    let mut candidate=store.clone();candidate.next_id=candidate.next_id.checked_add(1).ok_or_else(||api_error(StatusCode::INTERNAL_SERVER_ERROR,"id_exhausted","ID 空间已耗尽"))?;let id=candidate.next_id;let mut random=[0u8;32];getrandom::getrandom(&mut random).map_err(|err|{tracing::error!(error=%err,"operating system random source failed");api_error(StatusCode::INTERNAL_SERVER_ERROR,"key_generation_failed","令牌生成失败")})?;
-    let secret=format!("sk-{}",hex_lower(&random));let prefix=secret.chars().take(10).collect();let digest=sha256_hex(secret.as_bytes());let record=KeyRecord{id,user_id:input.user_id,name:input.name.trim().into(),prefix,digest,active:true,created_at:now_epoch()};
-    candidate.keys.push(record.clone());persist_store(&state.store_path,&candidate).map_err(|_|api_error(StatusCode::INTERNAL_SERVER_ERROR,"store_write_failed","令牌数据保存失败"))?;*store=candidate;
-    Ok(Json(CreatedKey{key:KeyView{id:record.id,user_id:record.user_id,name:record.name,prefix:record.prefix,active:record.active,created_at:record.created_at},secret}))
-}
-
-fn hex_lower(bytes:&[u8])->String { const H:&[u8]=b"0123456789abcdef";let mut out=String::with_capacity(bytes.len()*2);for b in bytes{out.push(H[(b>>4)as usize]as char);out.push(H[(b&15)as usize]as char);}out }
-fn sha256_hex(bytes:&[u8])->String { use sha2::{Digest,Sha256};let digest=Sha256::digest(bytes);hex_lower(&digest) }
-
-async fn revoke_key(State(state): State<AppState>, headers: HeaderMap, Path(id): Path<u64>) -> Result<Json<Message>,(StatusCode,Json<ApiError>)> {
-    require_admin(&state,&headers).await?;let mut store=state.store.lock().await;let mut candidate=store.clone();let Some(key)=candidate.keys.iter_mut().find(|k|k.id==id)else{return Err(api_error(StatusCode::NOT_FOUND,"key_not_found","令牌不存在"));};key.active=false;persist_store(&state.store_path,&candidate).map_err(|_|api_error(StatusCode::INTERNAL_SERVER_ERROR,"store_write_failed","令牌状态保存失败"))?;*store=candidate;Ok(Json(Message{ok:true,message:"令牌已撤销"}))
-}
-
-async fn list_bills(State(state): State<AppState>, headers: HeaderMap, Query(query): Query<ListQuery>) -> Result<Json<StoreList<BillRecord>>, (StatusCode, Json<ApiError>)> {
-    require_admin(&state,&headers).await?;let store=state.store.lock().await;let days=query.days.unwrap_or(7).clamp(1,90);let cutoff=now_epoch().saturating_sub(days*86400);let mut bills:Vec<_>=store.bills.iter().filter(|b|b.created_at>=cutoff).cloned().collect();bills.sort_by_key(|b|(std::cmp::Reverse(b.created_at),std::cmp::Reverse(b.id)));let total=bills.len();bills.truncate(query.limit.unwrap_or(100).clamp(1,500));Ok(Json(StoreList{data:bills,total}))
-}
-
-async fn create_bill(State(state): State<AppState>, headers: HeaderMap, Json(input): Json<BillInput>) -> Result<Json<BillRecord>, (StatusCode, Json<ApiError>)> {
-    require_admin(&state,&headers).await?;if input.model.trim().is_empty()||input.model.len()>128||input.input_tokens>10_000_000_000||input.output_tokens>10_000_000_000||input.amount_minor>9_007_199_254_740_991{return Err(api_error(StatusCode::BAD_REQUEST,"invalid_bill","账单字段越界"));}
-    let minor_digits=match input.currency.as_str(){"CNY"|"USD"|"EUR"=>2,"JPY"=>0,"KWD"=>3,_=>return Err(api_error(StatusCode::BAD_REQUEST,"invalid_bill_currency","不支持的账单币种"))};
-    let mut store=state.store.lock().await;if !store.users.iter().any(|u|u.id==input.user_id){return Err(api_error(StatusCode::NOT_FOUND,"user_not_found","用户不存在"));}
-    let mut candidate=store.clone();candidate.next_id=candidate.next_id.checked_add(1).ok_or_else(||api_error(StatusCode::INTERNAL_SERVER_ERROR,"id_exhausted","ID 空间已耗尽"))?;let bill=BillRecord{id:candidate.next_id,user_id:input.user_id,model:input.model,input_tokens:input.input_tokens,output_tokens:input.output_tokens,amount_minor:input.amount_minor,currency:input.currency,currency_minor_digits:minor_digits,status:"recorded".into(),created_at:now_epoch()};candidate.bills.push(bill.clone());
-    let cutoff=now_epoch().saturating_sub(90*86400);candidate.bills.retain(|b|b.created_at>=cutoff);persist_store(&state.store_path,&candidate).map_err(|_|api_error(StatusCode::INTERNAL_SERVER_ERROR,"store_write_failed","账单数据保存失败"))?;*store=candidate;Ok(Json(bill))
-}
-
-async fn delete_user(State(state): State<AppState>, headers: HeaderMap, Path(id): Path<u64>) -> Result<Json<Message>,(StatusCode,Json<ApiError>)> {
-    require_admin(&state,&headers).await?;let mut store=state.store.lock().await;
-    let Some(user)=store.users.iter().find(|u|u.id==id) else{return Err(api_error(StatusCode::NOT_FOUND,"user_not_found","用户不存在"));};
-    if user.quota_minor!=0{return Err(api_error(StatusCode::CONFLICT,"user_has_balance","账户余额不为零，不可注销"));}
-    let mut candidate=store.clone();candidate.users.retain(|u|u.id!=id);candidate.keys.retain(|k|k.user_id!=id);for bill in candidate.bills.iter_mut().filter(|b|b.user_id==id){bill.user_id=0;}
-    persist_store(&state.store_path,&candidate).map_err(|_|api_error(StatusCode::INTERNAL_SERVER_ERROR,"store_write_failed","注销变更保存失败"))?;*store=candidate;Ok(Json(Message{ok:true,message:"用户个人资料与令牌已删除，账单已去关联"}))
-}
-
-async fn privacy_cleanup(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<Message>,(StatusCode,Json<ApiError>)> {
-    require_admin(&state,&headers).await?;let mut store=state.store.lock().await;let mut candidate=store.clone();let cutoff=now_epoch().saturating_sub(365*86400);let ids:std::collections::HashSet<u64>=candidate.users.iter().filter(|u|u.quota_minor==0&&u.last_active_at<cutoff).map(|u|u.id).collect();candidate.users.retain(|u|!ids.contains(&u.id));candidate.keys.retain(|k|!ids.contains(&k.user_id));for bill in candidate.bills.iter_mut().filter(|b|ids.contains(&b.user_id)){bill.user_id=0;}let logcut=now_epoch().saturating_sub(90*86400);candidate.bills.retain(|b|b.created_at>=logcut);persist_store(&state.store_path,&candidate).map_err(|_|api_error(StatusCode::INTERNAL_SERVER_ERROR,"store_write_failed","隐私清理保存失败"))?;*store=candidate;Ok(Json(Message{ok:true,message:"清理完成：365天无额度账户去关联，账单仅保留90天"}))
-}
-
-fn validate_credentials(username: &str, password: &str) -> Result<(), (StatusCode, Json<ApiError>)> {
-    let name = username.trim();
-    if name.len() < 3 || name.len() > 32 {
-        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_username", "用户名需为 3–32 个字符"));
-    }
-    if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '@' || c == '.') {
-        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_username", "用户名仅支持字母、数字、_ - @ ."));
-    }
-    if password.len() < 8 || password.len() > 128 {
-        return Err(api_error(StatusCode::BAD_REQUEST, "weak_password", "密码长度需为 8–128 个字符"));
-    }
+fn username_ok(u: &str) -> Result<(), AppError> {
+    let u = u.trim();
+    if u.len() < 3 || u.len() > 32 { return Err(bad("invalid_username", "用户名需为 3–32 位")); }
+    if !u.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '@' || c == '.') { return Err(bad("invalid_username", "用户名仅支持字母数字 _ - @ .")); }
     Ok(())
 }
 
-async fn setup_status(State(state): State<AppState>) -> Json<SetupStatus> {
-    let store = state.store.lock().await;
-    let needed = !store.users.iter().any(|u| u.role == ROLE_ADMIN && !u.password_hash.is_empty());
-    Json(SetupStatus { needed })
+fn encrypt(key: &[u8; 32], plain: &str) -> String {
+    let cipher = ChaCha20Poly1305::new(key.into());
+    let nonce_bytes = rand_bytes(12);
+    let nonce = Nonce::from_slice(&nonce_bytes);
+    let ct = cipher.encrypt(nonce, plain.as_bytes()).expect("encrypt");
+    let mut blob = nonce_bytes; blob.extend_from_slice(&ct);
+    B64.encode(blob)
+}
+fn decrypt(key: &[u8; 32], stored: &str) -> R<String> {
+    let blob = B64.decode(stored).map_err(|_| internal("bad ciphertext"))?;
+    if blob.len() < 13 { return Err(internal("bad ciphertext")); }
+    let (n, ct) = blob.split_at(12);
+    let cipher = ChaCha20Poly1305::new(key.into());
+    let pt = cipher.decrypt(Nonce::from_slice(n), ct).map_err(|_| internal("decrypt failed"))?;
+    String::from_utf8(pt).map_err(|_| internal("bad plaintext"))
 }
 
-async fn setup_admin(State(state): State<AppState>, Json(req): Json<SetupRequest>) -> Result<Json<SessionInfo>, (StatusCode, Json<ApiError>)> {
-    validate_credentials(&req.username, &req.password)?;
-    let mut store = state.store.lock().await;
-    if store.users.iter().any(|u| u.role == ROLE_ADMIN && !u.password_hash.is_empty()) {
-        return Err(api_error(StatusCode::CONFLICT, "setup_completed", "初始化已完成，请直接登录"));
+// ---------- captcha ----------
+fn gen_captcha() -> (String, String) {
+    const ALPHA: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let chars: Vec<char> = (0..5).map(|_| { let r = rand_bytes(1)[0] as usize; ALPHA[r % ALPHA.len()] as char }).collect();
+    let answer: String = chars.iter().collect();
+    let mut svg = String::from(r##"<svg xmlns="http://www.w3.org/2000/svg" width="140" height="46" viewBox="0 0 140 46"><rect width="140" height="46" fill="#f2f5fa"/>"##);
+    for _ in 0..5 {
+        let r = rand_bytes(6);
+        svg.push_str(&format!(r##"<line x1="{}" y1="{}" x2="{}" y2="{}" stroke="rgba(120,140,170,0.5)" stroke-width="1"/>"##, r[0] % 140, r[1] % 46, r[2] % 140, r[3] % 46));
     }
-    if store.users.iter().any(|u| u.username.eq_ignore_ascii_case(req.username.trim())) {
-        return Err(api_error(StatusCode::CONFLICT, "user_exists", "用户名已存在"));
+    for (i, c) in chars.iter().enumerate() {
+        let r = rand_bytes(4);
+        let x = 14 + i * 25; let y = 30 + (r[0] % 7) as i32 - 3; let rot = (r[1] % 30) as i32 - 15;
+        let hue = (r[2] as u16 * 7) % 360;
+        svg.push_str(&format!(r##"<text x="{x}" y="{y}" font-family="monospace" font-size="26" font-weight="bold" fill="hsl({hue},55%,38%)" transform="rotate({rot} {x} {y})">{c}</text>"##));
     }
-    let mut candidate = store.clone();
-    candidate.next_id = candidate.next_id.checked_add(1).ok_or_else(|| api_error(StatusCode::INTERNAL_SERVER_ERROR, "id_exhausted", "ID 空间已耗尽"))?;
-    let now = now_epoch();
-    let user = LocalUser {
-        id: candidate.next_id, username: req.username.trim().into(), email: String::new(),
-        group: "admin".into(), quota_minor: 0, active: true, role: ROLE_ADMIN,
-        password_hash: encode_password(&req.password), created_at: now, last_active_at: now,
-    };
-    candidate.users.push(user.clone());
-    persist_store(&state.store_path, &candidate).map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "store_write_failed", "管理员数据保存失败"))?;
-    *store = candidate;
-    let token = create_session(&state, user.id).await;
-    Ok(Json(SessionInfo { token, role: user.role, username: user.username, id: user.id }))
+    for _ in 0..20 { let r = rand_bytes(4); svg.push_str(&format!(r##"<circle cx="{}" cy="{}" r="1" fill="rgba(120,140,170,0.5)"/>"##, r[0] % 140, r[1] % 46)); }
+    svg.push_str("</svg>");
+    (answer, svg)
 }
 
-async fn create_session(state: &AppState, user_id: u64) -> String {
-    let mut raw = [0u8; 32];
-    getrandom::getrandom(&mut raw).expect("system randomness unavailable");
-    let token = hex_lower(&raw);
-    state.sessions.lock().await.insert(token.clone(), (user_id, Instant::now() + SESSION_TTL));
+// ---------- schema ----------
+fn init_db(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch("
+        PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;
+        CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, email TEXT DEFAULT '', password_hash TEXT NOT NULL, role INTEGER DEFAULT 0, points INTEGER DEFAULT 0, must_change INTEGER DEFAULT 0, active INTEGER DEFAULT 1, created_at INTEGER, last_active INTEGER);
+        CREATE TABLE IF NOT EXISTS api_keys(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT, enc_key TEXT, prefix TEXT, active INTEGER DEFAULT 1, created_at INTEGER);
+        CREATE TABLE IF NOT EXISTS channels(id INTEGER PRIMARY KEY, name TEXT, provider TEXT, base_url TEXT, enc_key TEXT, models TEXT DEFAULT '[]', enabled INTEGER DEFAULT 1, created_at INTEGER);
+        CREATE TABLE IF NOT EXISTS models(id TEXT PRIMARY KEY, name TEXT, description TEXT DEFAULT '', input_price INTEGER DEFAULT 0, output_price INTEGER DEFAULT 0, currency TEXT DEFAULT 'CNY', minor_digits INTEGER DEFAULT 2, enabled INTEGER DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY, user_id INTEGER, delta INTEGER, balance_after INTEGER, kind TEXT, note TEXT DEFAULT '', ref INTEGER DEFAULT 0, created_at INTEGER);
+        CREATE TABLE IF NOT EXISTS listings(id INTEGER PRIMARY KEY, seller_id INTEGER, title TEXT, base_url TEXT, enc_key TEXT, models TEXT DEFAULT '', price INTEGER, status TEXT DEFAULT 'active', created_at INTEGER);
+        CREATE TABLE IF NOT EXISTS purchases(id INTEGER PRIMARY KEY, buyer_id INTEGER, listing_id INTEGER, price INTEGER, fee INTEGER, created_at INTEGER);
+        CREATE TABLE IF NOT EXISTS bills(id INTEGER PRIMARY KEY, user_id INTEGER, model TEXT, input_tokens INTEGER, output_tokens INTEGER, amount INTEGER, currency TEXT, minor_digits INTEGER DEFAULT 2, status TEXT DEFAULT 'recorded', created_at INTEGER);
+        CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+        CREATE INDEX IF NOT EXISTS idx_ledger_user ON ledger(user_id, id);
+        CREATE INDEX IF NOT EXISTS idx_keys_user ON api_keys(user_id);
+        CREATE INDEX IF NOT EXISTS idx_bills_user ON bills(user_id, id);
+        CREATE INDEX IF NOT EXISTS idx_listings_status ON listings(status);
+    ")?;
+    let count: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
+    if count == 0 {
+        let t = now();
+        conn.execute("INSERT INTO users(username,email,password_hash,role,points,must_change,active,created_at,last_active) VALUES('admin','',?1,1,0,1,1,?2,?2)", params![hash_password("admin"), t])?;
+        conn.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('platform_points','0')", [])?;
+        conn.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('register_bonus','0')", [])?;
+    }
+    Ok(())
+}
+fn meta_get(conn: &Connection, key: &str) -> i64 {
+    conn.query_row("SELECT value FROM meta WHERE key=?1", params![key], |r| r.get::<_, String>(0)).ok().and_then(|s| s.parse().ok()).unwrap_or(0)
+}
+fn meta_set(conn: &Connection, key: &str, val: i64) -> rusqlite::Result<()> {
+    conn.execute("INSERT INTO meta(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2", params![key, val.to_string()])?; Ok(())
+}
+fn add_ledger(conn: &Connection, user: i64, delta: i64, kind: &str, note: &str, refid: i64) -> R<()> {
+    let bal: i64 = conn.query_row("SELECT points FROM users WHERE id=?1", params![user], |r| r.get(0)).map_err(|_| notfound("用户不存在"))?;
+    let after = bal + delta;
+    if after < 0 { return Err(bad("insufficient_points", "积分余额不足")); }
+    conn.execute("UPDATE users SET points=?1 WHERE id=?2", params![after, user]).map_err(|_| internal("update points"))?;
+    conn.execute("INSERT INTO ledger(user_id,delta,balance_after,kind,note,ref,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7)", params![user, delta, after, kind, note, refid, now()]).map_err(|_| internal("ledger"))?;
+    Ok(())
+}
+
+// ---------- session ----------
+fn bearer(h: &HeaderMap) -> Option<String> {
+    h.get(axum::http::header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|s| s.strip_prefix("Bearer ")).map(|s| s.to_string())
+}
+async fn session_user(state: &AppState, h: &HeaderMap) -> Option<(i64, i64)> {
+    let token = bearer(h)?;
+    let sess = state.sessions.lock().await;
+    let (uid, exp) = sess.get(&token).cloned()?;
+    if Instant::now() >= exp { return None; }
+    let role = db(state, move |c| c.query_row("SELECT role FROM users WHERE id=?1 AND active=1", params![uid], |r| r.get::<_, i64>(0)).map_err(|_| notfound("用户不存在"))).await.ok()?;
+    Some((uid, role))
+}
+async fn require_user(state: &AppState, h: &HeaderMap) -> R<i64> { session_user(state, h).await.map(|(u, _)| u).ok_or_else(|| unauth("请先登录")) }
+async fn require_admin(state: &AppState, h: &HeaderMap) -> R<i64> {
+    match session_user(state, h).await { Some((u, r)) if r == ROLE_ADMIN => Ok(u), _ => Err(unauth("需要管理员权限")) }
+}
+async fn new_session(state: &AppState, uid: i64) -> String {
+    let token = hex_lower(&rand_bytes(32));
+    state.sessions.lock().await.insert(token.clone(), (uid, Instant::now() + SESSION_TTL));
     token
 }
 
-async fn login(State(state): State<AppState>, Json(req): Json<LoginRequest>) -> Result<Json<SessionInfo>, (StatusCode, Json<ApiError>)> {
-    let store = state.store.lock().await;
-    let user = store.users.iter().find(|u| u.username.eq_ignore_ascii_case(req.username.trim()))
-        .filter(|u| u.active && !u.password_hash.is_empty())
-        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "invalid_credentials", "用户名或密码错误"))?;
-    if !verify_password(&req.password, &user.password_hash) {
-        return Err(api_error(StatusCode::UNAUTHORIZED, "invalid_credentials", "用户名或密码错误"));
-    }
-    let (id, role, username, last_active) = (user.id, user.role, user.username.clone(), user.last_active_at);
-    drop(store);
-    if now_epoch() - last_active > 300 {
-        let mut store = state.store.lock().await;
-        if let Some(u) = store.users.iter_mut().find(|u| u.id == id) { u.last_active_at = now_epoch(); }
-        let candidate = store.clone();
-        let _ = persist_store(&state.store_path, &candidate);
-    }
-    let token = create_session(&state, id).await;
-    Ok(Json(SessionInfo { token, role, username, id }))
-}
+// ---------- DTOs ----------
+#[derive(Deserialize)] struct LoginReq { username: String, password: String }
+#[derive(Deserialize)] struct RegisterReq { username: String, password: String, email: String, captcha_id: String, captcha_code: String }
+#[derive(Deserialize)] struct ChangePwReq { old_password: String, new_password: String }
+#[derive(Deserialize)] struct KeyReq { name: String }
+#[derive(Deserialize)] struct ChannelReq { name: String, provider: String, base_url: String, key: String, models: String, enabled: bool }
+#[derive(Deserialize)] struct ModelReq { id: String, name: String, description: String, input_price: i64, output_price: i64, currency: String, minor_digits: i64, enabled: bool }
+#[derive(Deserialize)] struct CatalogReq { models: Vec<ModelReq> }
+#[derive(Deserialize)] struct TransferReq { to_username: String, amount: i64, note: String }
+#[derive(Deserialize)] struct PointsReq { delta: i64, note: String }
+#[derive(Deserialize)] struct ListingReq { title: String, base_url: String, key: String, models: String, price: i64 }
+#[derive(Deserialize)] struct AdminUserReq { username: String, email: String, password: String, points: i64 }
+#[derive(Deserialize)] struct BillReq { user_id: i64, model: String, input_tokens: i64, output_tokens: i64, amount: i64, currency: String }
+#[derive(Deserialize)] struct ListQuery { limit: Option<i64>, days: Option<i64> }
+#[derive(Serialize)] struct SessionResp { token: String, id: i64, username: String, role: i64, must_change: bool }
+#[derive(Serialize)] struct Msg { ok: bool, message: String }
+fn ok_msg(m: &str) -> Json<Msg> { Json(Msg { ok: true, message: m.into() }) }
 
-async fn register(State(state): State<AppState>, Json(req): Json<RegisterRequest>) -> Result<Json<SessionInfo>, (StatusCode, Json<ApiError>)> {
-    validate_credentials(&req.username, &req.password)?;
-    if req.email.len() > 254 {
-        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_email", "邮箱过长"));
-    }
-    let mut store = state.store.lock().await;
-    if store.users.iter().any(|u| u.username.eq_ignore_ascii_case(req.username.trim())) {
-        return Err(api_error(StatusCode::CONFLICT, "user_exists", "用户名已存在"));
-    }
-    let mut candidate = store.clone();
-    candidate.next_id = candidate.next_id.checked_add(1).ok_or_else(|| api_error(StatusCode::INTERNAL_SERVER_ERROR, "id_exhausted", "ID 空间已耗尽"))?;
-    let now = now_epoch();
-    let user = LocalUser {
-        id: candidate.next_id, username: req.username.trim().into(), email: req.email,
-        group: "default".into(), quota_minor: 0, active: true, role: ROLE_USER,
-        password_hash: encode_password(&req.password), created_at: now, last_active_at: now,
-    };
-    candidate.users.push(user.clone());
-    persist_store(&state.store_path, &candidate).map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "store_write_failed", "用户数据保存失败"))?;
-    *store = candidate;
-    let token = create_session(&state, user.id).await;
-    Ok(Json(SessionInfo { token, role: user.role, username: user.username, id: user.id }))
+// ---------- auth handlers ----------
+async fn captcha_new(State(state): State<AppState>) -> Json<serde_json::Value> {
+    let (answer, svg) = gen_captcha();
+    let id = hex_lower(&rand_bytes(16));
+    state.captchas.lock().await.insert(id.clone(), (answer.to_lowercase(), Instant::now() + CAPTCHA_TTL));
+    Json(serde_json::json!({"captcha_id": id, "svg": svg}))
 }
-
-async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Json<Message> {
-    if let Some(token) = bearer_token(&headers) {
-        state.sessions.lock().await.remove(&token);
-    }
-    Json(Message { ok: true, message: "已退出登录" })
-}
-
-async fn me(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<MeInfo>, (StatusCode, Json<ApiError>)> {
-    let user = session_user(&state, &headers).await
-        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "not_authenticated", "请先登录"))?;
-    Ok(Json(MeInfo { id: user.id, username: user.username, email: user.email, group: user.group, role: user.role, quota_minor: user.quota_minor }))
-}
-
-async fn user_list_keys(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<StoreList<KeyView>>, (StatusCode, Json<ApiError>)> {
-    let user = session_user(&state, &headers).await
-        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "not_authenticated", "请先登录"))?;
-    let store = state.store.lock().await;
-    let data: Vec<KeyView> = store.keys.iter().filter(|k| k.user_id == user.id)
-        .map(|k| KeyView { id: k.id, user_id: k.user_id, name: k.name.clone(), prefix: k.prefix.clone(), active: k.active, created_at: k.created_at })
-        .collect();
-    Ok(Json(StoreList { total: data.len(), data }))
-}
-
-async fn user_create_key(State(state): State<AppState>, headers: HeaderMap, Json(input): Json<UserKeyInput>) -> Result<Json<CreatedKey>, (StatusCode, Json<ApiError>)> {
-    let user = session_user(&state, &headers).await
-        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "not_authenticated", "请先登录"))?;
-    if input.name.trim().is_empty() || input.name.len() > 120 {
-        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_key", "令牌名称无效"));
-    }
-    let mut store = state.store.lock().await;
-    let mut candidate = store.clone();
-    candidate.next_id = candidate.next_id.checked_add(1).ok_or_else(|| api_error(StatusCode::INTERNAL_SERVER_ERROR, "id_exhausted", "ID 空间已耗尽"))?;
-    let id = candidate.next_id;
-    let mut random = [0u8; 32];
-    getrandom::getrandom(&mut random).map_err(|err| { tracing::error!(error = %err, "operating system random source failed"); api_error(StatusCode::INTERNAL_SERVER_ERROR, "key_generation_failed", "令牌生成失败") })?;
-    let secret = format!("sk-{}", hex_lower(&random));
-    let prefix: String = secret.chars().take(10).collect();
-    let digest = sha256_hex(secret.as_bytes());
-    let record = KeyRecord { id, user_id: user.id, name: input.name.trim().into(), prefix, digest, active: true, created_at: now_epoch() };
-    candidate.keys.push(record.clone());
-    persist_store(&state.store_path, &candidate).map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "store_write_failed", "令牌数据保存失败"))?;
-    *store = candidate;
-    Ok(Json(CreatedKey { key: KeyView { id: record.id, user_id: record.user_id, name: record.name, prefix: record.prefix, active: record.active, created_at: record.created_at }, secret }))
-}
-
-async fn user_revoke_key(State(state): State<AppState>, headers: HeaderMap, Path(id): Path<u64>) -> Result<Json<Message>, (StatusCode, Json<ApiError>)> {
-    let user = session_user(&state, &headers).await
-        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "not_authenticated", "请先登录"))?;
-    let mut store = state.store.lock().await;
-    let mut candidate = store.clone();
-    let key = candidate.keys.iter_mut().find(|k| k.id == id && k.user_id == user.id)
-        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "key_not_found", "令牌不存在"))?;
-    key.active = false;
-    persist_store(&state.store_path, &candidate).map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "store_write_failed", "令牌状态保存失败"))?;
-    *store = candidate;
-    Ok(Json(Message { ok: true, message: "令牌已撤销" }))
-}
-
-async fn user_bills(State(state): State<AppState>, headers: HeaderMap, Query(query): Query<ListQuery>) -> Result<Json<StoreList<BillRecord>>, (StatusCode, Json<ApiError>)> {
-    let user = session_user(&state, &headers).await
-        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "not_authenticated", "请先登录"))?;
-    let store = state.store.lock().await;
-    let days = query.days.unwrap_or(7).clamp(1, 90);
-    let cutoff = now_epoch().saturating_sub(days * 86400);
-    let mut bills: Vec<_> = store.bills.iter().filter(|b| b.user_id == user.id && b.created_at >= cutoff).cloned().collect();
-    bills.sort_by_key(|b| (std::cmp::Reverse(b.created_at), std::cmp::Reverse(b.id)));
-    let total = bills.len();
-    bills.truncate(query.limit.unwrap_or(100).clamp(1, 500));
-    Ok(Json(StoreList { data: bills, total }))
-}
-
-fn load_store(path: &PathBuf) -> Result<LocalStore, Box<dyn std::error::Error + Send + Sync>> {
-    if !path.exists() { return Ok(LocalStore::default()); }
-    let meta = fs::metadata(path)?;
-    if meta.len() > 16 * 1024 * 1024 { return Err("local store exceeds 16 MiB limit".into()); }
-    let data = fs::read(path)?;
-    let store: LocalStore = serde_json::from_slice(&data)?;
-    Ok(store)
-}
-
-fn persist_store(path: &PathBuf, store: &LocalStore) -> Result<(), std::io::Error> {
-    let data = serde_json::to_vec(store).map_err(std::io::Error::other)?;
-    if data.len() > 16 * 1024 * 1024 { return Err(std::io::Error::other("local store exceeds 16 MiB limit")); }
-    let mut temp = path.clone();
-    temp.set_extension(format!("{}.tmp", std::process::id()));
-    fs::write(&temp, data)?;
-    #[cfg(unix)] {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&temp, fs::Permissions::from_mode(0o600))?;
-    }
-    replace_file(&temp, path)
-}
-
-fn replace_file(temp: &PathBuf, target: &PathBuf) -> Result<(), std::io::Error> {
-    #[cfg(windows)] {
-        // LIMIT: 删除旧文件后重命名；小型单实例预览可用。生产数据须迁到具备事务替换语义的数据库。
-        if target.exists() { fs::remove_file(target)?; }
-    }
-    fs::rename(temp, target)
-}
-
-fn now_epoch() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs()
-}
-
-fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
-    if left.len() != right.len() { return false; }
-    left.iter().zip(right).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
-}
-
-fn load_catalog(path: &PathBuf) -> Result<(Vec<ModelInfo>, bool), Box<dyn std::error::Error + Send + Sync>> {
-    if !path.exists() {
-        return Ok((Vec::new(), false));
-    }
-    let metadata = fs::metadata(path)?;
-    if metadata.len() > MAX_CATALOG_BYTES {
-        return Err(format!("catalog exceeds {} byte limit", MAX_CATALOG_BYTES).into());
-    }
-    let content = fs::read_to_string(path)?;
-    let catalog: Vec<ModelInfo> = serde_json::from_str(&content)?;
-    validate_catalog(&catalog).map_err(std::io::Error::other)?;
-    Ok((catalog, true))
-}
-
-fn validate_catalog(catalog: &[ModelInfo]) -> Result<(), String> {
-    if catalog.len() > 512 {
-        return Err("catalog must contain at most 512 models".into());
-    }
-    let mut ids = std::collections::HashSet::new();
-    for model in catalog {
-        if model.id.trim().is_empty() || model.id.len() > 128 || model.name.trim().is_empty() || model.name.len() > 160 || model.description.len() > 500 {
-            return Err("model field exceeds allowed bounds".into());
-        }
-        if !ids.insert(model.id.as_str()) {
-            return Err("model IDs must be unique".into());
-        }
-        let expected_digits = match model.currency.as_str() {
-            "CNY" | "USD" | "EUR" => 2,
-            "JPY" => 0,
-            "KWD" => 3,
-            _ => return Err("currency is not in the supported catalog".into()),
-        };
-        if model.currency_minor_digits != expected_digits {
-            return Err("currency minor digits do not match the supported currency definition".into());
-        }
-        if model.input_price_per_million > 9_007_199_254_740_991 || model.output_price_per_million > 9_007_199_254_740_991 {
-            return Err("price exceeds the exact integer range supported by browser clients".into());
-        }
-    }
+async fn verify_captcha(state: &AppState, id: &str, code: &str) -> R<()> {
+    let mut capt = state.captchas.lock().await;
+    let (answer, exp) = capt.get(id).cloned().ok_or_else(|| bad("captcha_invalid", "验证码不存在或已过期"))?;
+    if Instant::now() >= exp { capt.remove(id); return Err(bad("captcha_invalid", "验证码已过期")); }
+    if answer != code.trim().to_lowercase() { return Err(bad("captcha_wrong", "验证码错误")); }
+    capt.remove(id);
     Ok(())
+}
+async fn login(State(state): State<AppState>, Json(req): Json<LoginReq>) -> R<Json<SessionResp>> {
+    let (uid, role, username, must, hash, active) = db(&state, move |c| {
+        c.query_row("SELECT id,role,username,must_change,password_hash,active FROM users WHERE username=?1 COLLATE NOCASE", params![req.username.trim()], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,i64>(3)?, r.get::<_,String>(4)?, r.get::<_,i64>(5)?))).map_err(|_| unauth("用户名或密码错误"))
+    }).await?;
+    if active != 1 || !verify_password(&req.password, &hash) { return Err(unauth("用户名或密码错误")); }
+    let _ = db(&state, move |c| { c.execute("UPDATE users SET last_active=?1 WHERE id=?2", params![now(), uid]).map_err(|_| internal("update"))?; Ok(()) }).await;
+    let token = new_session(&state, uid).await;
+    Ok(Json(SessionResp { token, id: uid, username, role, must_change: must == 1 }))
+}
+async fn register(State(state): State<AppState>, Json(req): Json<RegisterReq>) -> R<Json<SessionResp>> {
+    verify_captcha(&state, &req.captcha_id, &req.captcha_code).await?;
+    username_ok(&req.username)?;
+    password_ok(&req.password, &req.username)?;
+    if req.email.len() > 254 { return Err(bad("invalid_email", "邮箱过长")); }
+    let username = req.username.trim().to_string();
+    let (uid, bonus) = db(&state, move |c| {
+        let exists: i64 = c.query_row("SELECT COUNT(*) FROM users WHERE username=?1 COLLATE NOCASE", params![username], |r| r.get(0)).unwrap_or(0);
+        if exists > 0 { return Err(conflict("用户名已存在")); }
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        let t = now();
+        tx.execute("INSERT INTO users(username,email,password_hash,role,points,must_change,active,created_at,last_active) VALUES(?1,?2,?3,0,0,0,1,?4,?4)", params![username, req.email, hash_password(&req.password), t]).map_err(|_| internal("create user"))?;
+        let uid = tx.last_insert_rowid();
+        let bonus = meta_get(&tx, "register_bonus");
+        if bonus > 0 { add_ledger(&tx, uid, bonus, "register_bonus", "注册奖励", 0)?; }
+        tx.commit().map_err(|_| internal("commit"))?;
+        Ok((uid, bonus))
+    }).await?;
+    let _ = bonus;
+    let token = new_session(&state, uid).await;
+    Ok(Json(SessionResp { token, id: uid, username: req.username.trim().into(), role: ROLE_USER, must_change: false }))
+}
+async fn logout(State(state): State<AppState>, h: HeaderMap) -> Json<Msg> {
+    if let Some(t) = bearer(&h) { state.sessions.lock().await.remove(&t); }
+    ok_msg("已退出登录")
+}
+async fn me(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    let uid = require_user(&state, &h).await?;
+    db(&state, move |c| {
+        let (username, email, role, points, must): (String, String, i64, i64, i64) = c.query_row("SELECT username,email,role,points,must_change FROM users WHERE id=?1", params![uid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).map_err(|_| notfound("用户不存在"))?;
+        Ok(Json(serde_json::json!({"id":uid,"username":username,"email":email,"role":role,"points":points,"must_change":must==1})))
+    }).await
+}
+async fn change_password(State(state): State<AppState>, h: HeaderMap, Json(req): Json<ChangePwReq>) -> R<Json<Msg>> {
+    let uid = require_user(&state, &h).await?;
+    let (hash, username) = db(&state, move |c| c.query_row("SELECT password_hash,username FROM users WHERE id=?1", params![uid], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?))).map_err(|_| notfound("用户不存在"))).await?;
+    if !verify_password(&req.old_password, &hash) { return Err(bad("wrong_password", "原密码错误")); }
+    password_ok(&req.new_password, &username)?;
+    if req.new_password == req.old_password { return Err(bad("weak_password", "新密码不能与原密码相同")); }
+    let newhash = hash_password(&req.new_password);
+    db(&state, move |c| { c.execute("UPDATE users SET password_hash=?1, must_change=0 WHERE id=?2", params![newhash, uid]).map_err(|_| internal("update"))?; Ok(()) }).await?;
+    Ok(ok_msg("密码已更新"))
+}
+
+// ---------- keys ----------
+async fn user_keys(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    let uid = require_user(&state, &h).await?;
+    db(&state, move |c| {
+        let mut stmt = c.prepare("SELECT id,name,prefix,active,created_at FROM api_keys WHERE user_id=?1 ORDER BY id DESC").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map(params![uid], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"name":r.get::<_,String>(1)?,"prefix":r.get::<_,String>(2)?,"active":r.get::<_,i64>(3)?==1,"created_at":r.get::<_,i64>(4)?}))).map_err(|_| internal("q"))?;
+        let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
+        Ok(Json(serde_json::json!({"data":data,"total":data.len()})))
+    }).await
+}
+async fn user_create_key(State(state): State<AppState>, h: HeaderMap, Json(req): Json<KeyReq>) -> R<Json<serde_json::Value>> {
+    let uid = require_user(&state, &h).await?;
+    if req.name.trim().is_empty() || req.name.len() > 120 { return Err(bad("invalid_key", "令牌名称无效")); }
+    let cipher = state.cipher.clone();
+    let secret = format!("sk-{}", hex_lower(&rand_bytes(32)));
+    let prefix: String = secret.chars().take(10).collect();
+    let prefix_resp = prefix.clone();
+    let enc = encrypt(&cipher, &secret);
+    let name = req.name.trim().to_string();
+    let id = db(&state, move |c| { c.execute("INSERT INTO api_keys(user_id,name,enc_key,prefix,active,created_at) VALUES(?1,?2,?3,?4,1,?5)", params![uid, name, enc, prefix, now()]).map_err(|_| internal("create key"))?; Ok(c.last_insert_rowid()) }).await?;
+    Ok(Json(serde_json::json!({"id":id,"name":req.name.trim(),"prefix":prefix_resp,"secret":secret,"created_at":now()})))
+}
+async fn user_reveal_key(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>) -> R<Json<serde_json::Value>> {
+    let uid = require_user(&state, &h).await?;
+    let cipher = state.cipher.clone();
+    let enc = db(&state, move |c| c.query_row("SELECT enc_key FROM api_keys WHERE id=?1 AND user_id=?2", params![id, uid], |r| r.get::<_,String>(0)).map_err(|_| notfound("令牌不存在"))).await?;
+    let secret = decrypt(&cipher, &enc)?;
+    Ok(Json(serde_json::json!({"id":id,"secret":secret})))
+}
+async fn user_revoke_key(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>) -> R<Json<Msg>> {
+    let uid = require_user(&state, &h).await?;
+    let n = db(&state, move |c| c.execute("UPDATE api_keys SET active=0 WHERE id=?1 AND user_id=?2", params![id, uid]).map_err(|_| internal("revoke"))).await?;
+    if n == 0 { return Err(notfound("令牌不存在")); }
+    Ok(ok_msg("令牌已撤销"))
+}
+
+// ---------- points ----------
+async fn user_points(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    let uid = require_user(&state, &h).await?;
+    db(&state, move |c| {
+        let points: i64 = c.query_row("SELECT points FROM users WHERE id=?1", params![uid], |r| r.get(0)).map_err(|_| notfound("用户"))?;
+        let mut stmt = c.prepare("SELECT id,delta,balance_after,kind,note,created_at FROM ledger WHERE user_id=?1 ORDER BY id DESC LIMIT 100").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map(params![uid], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"delta":r.get::<_,i64>(1)?,"balance_after":r.get::<_,i64>(2)?,"kind":r.get::<_,String>(3)?,"note":r.get::<_,String>(4)?,"created_at":r.get::<_,i64>(5)?}))).map_err(|_| internal("q"))?;
+        let ledger: Vec<_> = rows.filter_map(|x| x.ok()).collect();
+        Ok(Json(serde_json::json!({"points":points,"ledger":ledger})))
+    }).await
+}
+async fn user_transfer(State(state): State<AppState>, h: HeaderMap, Json(req): Json<TransferReq>) -> R<Json<Msg>> {
+    let uid = require_user(&state, &h).await?;
+    if req.amount <= 0 { return Err(bad("invalid_amount", "转账积分需为正整数")); }
+    let to = req.to_username.trim().to_string();
+    db(&state, move |c| {
+        let target: i64 = c.query_row("SELECT id FROM users WHERE username=?1 COLLATE NOCASE AND active=1", params![to], |r| r.get(0)).map_err(|_| notfound("目标用户不存在"))?;
+        if target == uid { return Err(bad("self_transfer", "不能给自己转账")); }
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        add_ledger(&tx, uid, -req.amount, "transfer_out", &format!("转账给 {}", to), target)?;
+        add_ledger(&tx, target, req.amount, "transfer_in", "收到转账", uid)?;
+        tx.commit().map_err(|_| internal("commit"))?;
+        Ok(())
+    }).await?;
+    Ok(ok_msg("转账成功"))
+}
+async fn admin_adjust_points(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>, Json(req): Json<PointsReq>) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    if req.delta == 0 { return Err(bad("invalid_amount", "调整量不能为 0")); }
+    db(&state, move |c| {
+        let exists: i64 = c.query_row("SELECT COUNT(*) FROM users WHERE id=?1", params![id], |r| r.get(0)).unwrap_or(0);
+        if exists == 0 { return Err(notfound("用户不存在")); }
+        let kind = if req.delta > 0 { "admin_grant" } else { "admin_deduct" };
+        add_ledger(c, id, req.delta, kind, &req.note, 0)?;
+        Ok(())
+    }).await?;
+    Ok(ok_msg("积分已调整"))
+}
+
+// ---------- marketplace ----------
+async fn market_list(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
+    db(&state, |c| {
+        let mut stmt = c.prepare("SELECT l.id,l.title,l.base_url,l.models,l.price,l.created_at,u.username FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.status='active' ORDER BY l.id DESC").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map([], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"title":r.get::<_,String>(1)?,"base_url":r.get::<_,String>(2)?,"models":r.get::<_,String>(3)?,"price":r.get::<_,i64>(4)?,"created_at":r.get::<_,i64>(5)?,"seller":r.get::<_,String>(6)?}))).map_err(|_| internal("q"))?;
+        let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
+        Ok(Json(serde_json::json!({"data":data,"total":data.len(),"fee_percent":FEE_PERCENT})))
+    }).await
+}
+async fn market_create(State(state): State<AppState>, h: HeaderMap, Json(req): Json<ListingReq>) -> R<Json<serde_json::Value>> {
+    let uid = require_user(&state, &h).await?;
+    if req.title.trim().is_empty() || req.title.len() > 120 { return Err(bad("invalid_listing", "标题无效")); }
+    if req.price <= 0 { return Err(bad("invalid_price", "价格需为正整数积分")); }
+    if !(req.base_url.starts_with("https://") || req.base_url.starts_with("http://")) { return Err(bad("invalid_url", "API 地址需为 http(s)")); }
+    if req.key.trim().is_empty() { return Err(bad("invalid_key", "请填写 API Key")); }
+    let cipher = state.cipher.clone();
+    let enc = encrypt(&cipher, req.key.trim());
+    let (title, base_url, models, price) = (req.title.trim().to_string(), req.base_url, req.models, req.price);
+    let id = db(&state, move |c| { c.execute("INSERT INTO listings(seller_id,title,base_url,enc_key,models,price,status,created_at) VALUES(?1,?2,?3,?4,?5,?6,'active',?7)", params![uid, title, base_url, enc, models, price, now()]).map_err(|_| internal("create listing"))?; Ok(c.last_insert_rowid()) }).await?;
+    Ok(Json(serde_json::json!({"id":id,"message":"上架成功"})))
+}
+async fn market_buy(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>) -> R<Json<Msg>> {
+    let uid = require_user(&state, &h).await?;
+    db(&state, move |c| {
+        let (seller, price, status): (i64, i64, String) = c.query_row("SELECT seller_id,price,status FROM listings WHERE id=?1", params![id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(|_| notfound("商品不存在"))?;
+        if status != "active" { return Err(conflict("商品已售出或已下架")); }
+        if seller == uid { return Err(bad("self_buy", "不能购买自己的商品")); }
+        let fee = price * FEE_PERCENT / 100;
+        let seller_gets = price - fee;
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        add_ledger(&tx, uid, -price, "purchase", &format!("购买商品 #{}", id), id)?;
+        add_ledger(&tx, seller, seller_gets, "sale", &format!("售出商品 #{}", id), id)?;
+        let platform = meta_get(&tx, "platform_points") + fee;
+        meta_set(&tx, "platform_points", platform).map_err(|_| internal("meta"))?;
+        tx.execute("UPDATE listings SET status='sold' WHERE id=?1", params![id]).map_err(|_| internal("update listing"))?;
+        tx.execute("INSERT INTO purchases(buyer_id,listing_id,price,fee,created_at) VALUES(?1,?2,?3,?4,?5)", params![uid, id, price, fee, now()]).map_err(|_| internal("purchase"))?;
+        tx.commit().map_err(|_| internal("commit"))?;
+        Ok(())
+    }).await?;
+    Ok(ok_msg("购买成功，可在“我的购买”查看 Key"))
+}
+async fn market_my_purchases(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    let uid = require_user(&state, &h).await?;
+    let cipher = state.cipher.clone();
+    db(&state, move |c| {
+        let mut stmt = c.prepare("SELECT p.id,p.listing_id,p.price,p.fee,p.created_at,l.title,l.base_url,l.enc_key,l.models FROM purchases p JOIN listings l ON l.id=p.listing_id WHERE p.buyer_id=?1 ORDER BY p.id DESC").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map(params![uid], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,String>(5)?, r.get::<_,String>(6)?, r.get::<_,String>(7)?, r.get::<_,String>(8)?))).map_err(|_| internal("q"))?;
+        let mut data = Vec::new();
+        for row in rows.filter_map(|x| x.ok()) {
+            let key = decrypt(&cipher, &row.7).unwrap_or_default();
+            data.push(serde_json::json!({"id":row.0,"listing_id":row.1,"price":row.2,"fee":row.3,"created_at":row.4,"title":row.5,"base_url":row.6,"key":key,"models":row.8}));
+        }
+        Ok(Json(serde_json::json!({"data":data,"total":data.len()})))
+    }).await
+}
+async fn market_my_listings(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    let uid = require_user(&state, &h).await?;
+    db(&state, move |c| {
+        let mut stmt = c.prepare("SELECT id,title,base_url,models,price,status,created_at FROM listings WHERE seller_id=?1 ORDER BY id DESC").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map(params![uid], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"title":r.get::<_,String>(1)?,"base_url":r.get::<_,String>(2)?,"models":r.get::<_,String>(3)?,"price":r.get::<_,i64>(4)?,"status":r.get::<_,String>(5)?,"created_at":r.get::<_,i64>(6)?}))).map_err(|_| internal("q"))?;
+        let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
+        Ok(Json(serde_json::json!({"data":data,"total":data.len()})))
+    }).await
+}
+async fn market_remove(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>) -> R<Json<Msg>> {
+    let uid = require_user(&state, &h).await?;
+    let n = db(&state, move |c| c.execute("UPDATE listings SET status='removed' WHERE id=?1 AND seller_id=?2 AND status='active'", params![id, uid]).map_err(|_| internal("remove"))).await?;
+    if n == 0 { return Err(notfound("商品不存在或不可下架")); }
+    Ok(ok_msg("已下架"))
+}
+
+// ---------- models / channels ----------
+async fn public_models(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
+    db(&state, |c| {
+        let mut stmt = c.prepare("SELECT id,name,description,input_price,output_price,currency,minor_digits FROM models WHERE enabled=1 ORDER BY id").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map([], |r| Ok(serde_json::json!({"id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"description":r.get::<_,String>(2)?,"input_price_per_million":r.get::<_,i64>(3)?,"output_price_per_million":r.get::<_,i64>(4)?,"currency":r.get::<_,String>(5)?,"currency_minor_digits":r.get::<_,i64>(6)?}))).map_err(|_| internal("q"))?;
+        let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
+        Ok(Json(serde_json::json!({"object":"list","data":data})))
+    }).await
+}
+async fn admin_models(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    db(&state, |c| {
+        let mut stmt = c.prepare("SELECT id,name,description,input_price,output_price,currency,minor_digits,enabled FROM models ORDER BY id").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map([], |r| Ok(serde_json::json!({"id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"description":r.get::<_,String>(2)?,"input_price":r.get::<_,i64>(3)?,"output_price":r.get::<_,i64>(4)?,"currency":r.get::<_,String>(5)?,"minor_digits":r.get::<_,i64>(6)?,"enabled":r.get::<_,i64>(7)?==1}))).map_err(|_| internal("q"))?;
+        let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
+        Ok(Json(serde_json::json!({"data":data})))
+    }).await
+}
+fn currency_digits(cur: &str) -> R<i64> {
+    match cur { "CNY" | "USD" | "EUR" => Ok(2), "JPY" => Ok(0), "KWD" => Ok(3), _ => Err(bad("invalid_currency", "不支持的币种")) }
+}
+async fn admin_save_model(State(state): State<AppState>, h: HeaderMap, Json(req): Json<ModelReq>) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    if req.id.trim().is_empty() || req.id.len() > 128 { return Err(bad("invalid_model", "模型 ID 无效")); }
+    let digits = currency_digits(&req.currency)?;
+    if req.input_price < 0 || req.output_price < 0 { return Err(bad("invalid_price", "价格不能为负")); }
+    db(&state, move |c| {
+        c.execute("INSERT INTO models(id,name,description,input_price,output_price,currency,minor_digits,enabled) VALUES(?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(id) DO UPDATE SET name=?2,description=?3,input_price=?4,output_price=?5,currency=?6,minor_digits=?7,enabled=?8",
+            params![req.id.trim(), req.name, req.description, req.input_price, req.output_price, req.currency, digits, req.enabled as i64]).map_err(|_| internal("save model"))?;
+        Ok(())
+    }).await?;
+    Ok(ok_msg("模型已保存"))
+}
+async fn admin_replace_catalog(State(state): State<AppState>, h: HeaderMap, Json(req): Json<CatalogReq>) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    if req.models.len() > 512 { return Err(bad("too_many", "模型数量超过 512")); }
+    db(&state, move |c| {
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        tx.execute("DELETE FROM models", []).map_err(|_| internal("clear"))?;
+        for m in &req.models {
+            let digits = currency_digits(&m.currency)?;
+            tx.execute("INSERT INTO models(id,name,description,input_price,output_price,currency,minor_digits,enabled) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)", params![m.id, m.name, m.description, m.input_price, m.output_price, m.currency, digits, m.enabled as i64]).map_err(|_| internal("insert"))?;
+        }
+        tx.commit().map_err(|_| internal("commit"))?;
+        Ok(())
+    }).await?;
+    Ok(ok_msg("目录已保存"))
+}
+async fn admin_channels(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    db(&state, |c| {
+        let mut stmt = c.prepare("SELECT id,name,provider,base_url,models,enabled,created_at FROM channels ORDER BY id").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map([], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"name":r.get::<_,String>(1)?,"provider":r.get::<_,String>(2)?,"base_url":r.get::<_,String>(3)?,"models":r.get::<_,String>(4)?,"enabled":r.get::<_,i64>(5)?==1,"created_at":r.get::<_,i64>(6)?}))).map_err(|_| internal("q"))?;
+        let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
+        Ok(Json(serde_json::json!({"data":data,"total":data.len()})))
+    }).await
+}
+async fn admin_create_channel(State(state): State<AppState>, h: HeaderMap, Json(req): Json<ChannelReq>) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    if req.name.trim().is_empty() || req.base_url.is_empty() { return Err(bad("invalid_channel", "渠道名称/地址无效")); }
+    let cipher = state.cipher.clone();
+    let enc = encrypt(&cipher, req.key.trim());
+    let (name, provider, base_url, models, enabled) = (req.name.trim().to_string(), req.provider, req.base_url, req.models, req.enabled as i64);
+    let id = db(&state, move |c| { c.execute("INSERT INTO channels(name,provider,base_url,enc_key,models,enabled,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7)", params![name, provider, base_url, enc, models, enabled, now()]).map_err(|_| internal("create channel"))?; Ok(c.last_insert_rowid()) }).await?;
+    Ok(Json(serde_json::json!({"id":id})))
+}
+async fn admin_delete_channel(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    let n = db(&state, move |c| c.execute("DELETE FROM channels WHERE id=?1", params![id]).map_err(|_| internal("del"))).await?;
+    if n == 0 { return Err(notfound("渠道不存在")); }
+    Ok(ok_msg("渠道已删除"))
+}
+async fn admin_sync_channel(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    let cipher = state.cipher.clone();
+    let (base_url, enc) = db(&state, move |c| c.query_row("SELECT base_url,enc_key FROM channels WHERE id=?1", params![id], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?))).map_err(|_| notfound("渠道不存在"))).await?;
+    let key = decrypt(&cipher, &enc)?;
+    let url = format!("{}/models", base_url.trim_end_matches('/'));
+    let resp = state.http.get(&url).bearer_auth(&key).timeout(Duration::from_secs(20)).send().await.map_err(|e| bad("upstream_unreachable", format!("无法连接上游: {}", e)))?;
+    if !resp.status().is_success() { return Err(bad("upstream_error", format!("上游返回 {}", resp.status()))); }
+    let body: serde_json::Value = resp.json().await.map_err(|_| bad("upstream_bad_json", "上游响应非 JSON"))?;
+    let ids: Vec<String> = body.get("data").and_then(|d| d.as_array()).map(|arr| arr.iter().filter_map(|m| m.get("id").and_then(|i| i.as_str()).map(|s| s.to_string())).collect()).unwrap_or_default();
+    if ids.is_empty() { return Err(bad("upstream_no_models", "上游未返回模型列表")); }
+    let models_json = serde_json::to_string(&ids).unwrap_or_default();
+    let count = ids.len();
+    let ids_resp = ids.clone();
+    db(&state, move |c| {
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        tx.execute("UPDATE channels SET models=?1 WHERE id=?2", params![models_json, id]).map_err(|_| internal("update"))?;
+        for mid in &ids {
+            tx.execute("INSERT INTO models(id,name,enabled) VALUES(?1,?1,1) ON CONFLICT(id) DO NOTHING", params![mid]).map_err(|_| internal("insert model"))?;
+        }
+        tx.commit().map_err(|_| internal("commit"))?;
+        Ok(())
+    }).await?;
+    Ok(Json(serde_json::json!({"synced":count,"models":ids_resp})))
+}
+
+// ---------- bills ----------
+async fn bills_query(state: &AppState, uid_filter: Option<i64>, q: ListQuery) -> R<Json<serde_json::Value>> {
+    let days = q.days.unwrap_or(7).clamp(1, 90);
+    let limit = q.limit.unwrap_or(100).clamp(1, 500);
+    let cutoff = now() - days * 86400;
+    db(state, move |c| {
+        let (sql, has_user) = match uid_filter { Some(_) => ("SELECT id,user_id,model,input_tokens,output_tokens,amount,currency,minor_digits,status,created_at FROM bills WHERE user_id=?1 AND created_at>=?2 ORDER BY id DESC LIMIT ?3", true), None => ("SELECT id,user_id,model,input_tokens,output_tokens,amount,currency,minor_digits,status,created_at FROM bills WHERE created_at>=?1 ORDER BY id DESC LIMIT ?2", false) };
+        let mut stmt = c.prepare(sql).map_err(|_| internal("q"))?;
+        let map = |r: &rusqlite::Row| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"user_id":r.get::<_,i64>(1)?,"model":r.get::<_,String>(2)?,"input_tokens":r.get::<_,i64>(3)?,"output_tokens":r.get::<_,i64>(4)?,"amount":r.get::<_,i64>(5)?,"currency":r.get::<_,String>(6)?,"minor_digits":r.get::<_,i64>(7)?,"status":r.get::<_,String>(8)?,"created_at":r.get::<_,i64>(9)?}));
+        let data: Vec<_> = if has_user { stmt.query_map(params![uid_filter.unwrap(), cutoff, limit], map) } else { stmt.query_map(params![cutoff, limit], map) }.map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
+        Ok(Json(serde_json::json!({"data":data,"total":data.len()})))
+    }).await
+}
+async fn user_bills(State(state): State<AppState>, h: HeaderMap, Query(q): Query<ListQuery>) -> R<Json<serde_json::Value>> {
+    let uid = require_user(&state, &h).await?;
+    bills_query(&state, Some(uid), q).await
+}
+async fn admin_bills(State(state): State<AppState>, h: HeaderMap, Query(q): Query<ListQuery>) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    bills_query(&state, None, q).await
+}
+async fn admin_add_bill(State(state): State<AppState>, h: HeaderMap, Json(req): Json<BillReq>) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    let digits = currency_digits(&req.currency)?;
+    db(&state, move |c| { c.execute("INSERT INTO bills(user_id,model,input_tokens,output_tokens,amount,currency,minor_digits,status,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,'recorded',?8)", params![req.user_id, req.model, req.input_tokens, req.output_tokens, req.amount, req.currency, digits, now()]).map_err(|_| internal("bill"))?; Ok(()) }).await?;
+    Ok(ok_msg("账单已记录"))
+}
+
+// ---------- admin users / platform ----------
+async fn admin_users(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    db(&state, |c| {
+        let mut stmt = c.prepare("SELECT id,username,email,role,points,must_change,active,created_at,last_active FROM users ORDER BY id").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map([], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"username":r.get::<_,String>(1)?,"email":r.get::<_,String>(2)?,"role":r.get::<_,i64>(3)?,"points":r.get::<_,i64>(4)?,"must_change":r.get::<_,i64>(5)?==1,"active":r.get::<_,i64>(6)?==1,"created_at":r.get::<_,i64>(7)?,"last_active":r.get::<_,i64>(8)?}))).map_err(|_| internal("q"))?;
+        let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
+        Ok(Json(serde_json::json!({"data":data,"total":data.len()})))
+    }).await
+}
+async fn admin_create_user(State(state): State<AppState>, h: HeaderMap, Json(req): Json<AdminUserReq>) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    username_ok(&req.username)?;
+    password_ok(&req.password, &req.username)?;
+    let (username, email, pw, points) = (req.username.trim().to_string(), req.email, req.password, req.points);
+    db(&state, move |c| {
+        let exists: i64 = c.query_row("SELECT COUNT(*) FROM users WHERE username=?1 COLLATE NOCASE", params![username], |r| r.get(0)).unwrap_or(0);
+        if exists > 0 { return Err(conflict("用户名已存在")); }
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        tx.execute("INSERT INTO users(username,email,password_hash,role,points,must_change,active,created_at,last_active) VALUES(?1,?2,?3,0,0,0,1,?4,?4)", params![username, email, hash_password(&pw), now()]).map_err(|_| internal("create"))?;
+        let uid = tx.last_insert_rowid();
+        if points > 0 { add_ledger(&tx, uid, points, "admin_grant", "初始积分", 0)?; }
+        tx.commit().map_err(|_| internal("commit"))?;
+        Ok(())
+    }).await?;
+    Ok(ok_msg("用户已创建"))
+}
+async fn admin_delete_user(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>) -> R<Json<Msg>> {
+    let admin = require_admin(&state, &h).await?;
+    if id == admin { return Err(bad("self_delete", "不能注销当前登录的管理员")); }
+    db(&state, move |c| {
+        let (points, role): (i64, i64) = c.query_row("SELECT points,role FROM users WHERE id=?1", params![id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| notfound("用户不存在"))?;
+        if role == ROLE_ADMIN { return Err(bad("delete_admin", "不能删除管理员账号")); }
+        if points != 0 { return Err(conflict("账户积分不为零，请先清零")); }
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        tx.execute("DELETE FROM users WHERE id=?1", params![id]).map_err(|_| internal("del"))?;
+        tx.execute("DELETE FROM api_keys WHERE user_id=?1", params![id]).map_err(|_| internal("del keys"))?;
+        tx.execute("UPDATE bills SET user_id=0 WHERE user_id=?1", params![id]).map_err(|_| internal("anon bills"))?;
+        tx.commit().map_err(|_| internal("commit"))?;
+        Ok(())
+    }).await?;
+    Ok(ok_msg("用户已注销，账单已去关联"))
+}
+async fn admin_platform(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    db(&state, |c| {
+        let users: i64 = c.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0)).unwrap_or(0);
+        let listings: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE status='active'", [], |r| r.get(0)).unwrap_or(0);
+        let purchases: i64 = c.query_row("SELECT COUNT(*) FROM purchases", [], |r| r.get(0)).unwrap_or(0);
+        let total_points: i64 = c.query_row("SELECT COALESCE(SUM(points),0) FROM users", [], |r| r.get(0)).unwrap_or(0);
+        Ok(Json(serde_json::json!({"platform_points":meta_get(c,"platform_points"),"users":users,"active_listings":listings,"purchases":purchases,"total_user_points":total_points,"fee_percent":FEE_PERCENT})))
+    }).await
+}
+async fn admin_all_listings(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    db(&state, |c| {
+        let mut stmt = c.prepare("SELECT l.id,l.title,l.price,l.status,l.created_at,u.username FROM listings l JOIN users u ON u.id=l.seller_id ORDER BY l.id DESC").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map([], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"title":r.get::<_,String>(1)?,"price":r.get::<_,i64>(2)?,"status":r.get::<_,String>(3)?,"created_at":r.get::<_,i64>(4)?,"seller":r.get::<_,String>(5)?}))).map_err(|_| internal("q"))?;
+        let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
+        Ok(Json(serde_json::json!({"data":data})))
+    }).await
+}
+async fn privacy_cleanup(State(state): State<AppState>, h: HeaderMap) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    let removed = db(&state, |c| {
+        let cutoff = now() - 365 * 86400;
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        let mut stmt = c.prepare("SELECT id FROM users WHERE role=0 AND points=0 AND last_active<?1").map_err(|_| internal("q"))?;
+        let ids: Vec<i64> = stmt.query_map(params![cutoff], |r| r.get(0)).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
+        for id in &ids {
+            tx.execute("DELETE FROM users WHERE id=?1", params![id]).ok();
+            tx.execute("DELETE FROM api_keys WHERE user_id=?1", params![id]).ok();
+            tx.execute("UPDATE bills SET user_id=0 WHERE user_id=?1", params![id]).ok();
+        }
+        let billcut = now() - 90 * 86400;
+        tx.execute("DELETE FROM bills WHERE created_at<?1", params![billcut]).ok();
+        tx.commit().map_err(|_| internal("commit"))?;
+        Ok(ids.len())
+    }).await?;
+    Ok(ok_msg(&format!("清理完成：移除 {} 个无积分不活跃账户，账单保留 90 天", removed)))
+}
+
+// ---------- misc ----------
+async fn health() -> Json<serde_json::Value> { Json(serde_json::json!({"status":"ok","version":env!("CARGO_PKG_VERSION")})) }
+async fn home() -> Html<&'static str> { Html(include_str!("../web/index.html")) }
+async fn setup_status(State(state): State<AppState>) -> Json<serde_json::Value> {
+    let must = db(&state, |c| Ok(c.query_row("SELECT must_change FROM users WHERE username='admin'", [], |r| r.get::<_,i64>(0)).unwrap_or(0))).await.unwrap_or(0);
+    Json(serde_json::json!({"default_admin":true,"must_change":must==1}))
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if env::args().nth(1).as_deref()==Some("admin-token") {
-        let data_dir=env::var_os("GATEWAY_DATA_DIR").map(PathBuf::from).unwrap_or(env::current_dir()?.join("data"));
-        fs::create_dir_all(&data_dir)?;
-        let mut bytes=[0u8;32];getrandom::getrandom(&mut bytes).map_err(|err|std::io::Error::other(err.to_string()))?;
-        let token=format!("adm-{}",hex_lower(&bytes));
-        let path=data_dir.join("admin.token");
-        let mut options=fs::OpenOptions::new();options.write(true).create_new(true);
-        let mut file=options.open(&path)?;
-        use std::io::Write as _;file.write_all(token.as_bytes())?;file.sync_all()?;
-        #[cfg(unix)] { use std::os::unix::fs::PermissionsExt;fs::set_permissions(&path,fs::Permissions::from_mode(0o600))?; }
-        println!("管理令牌已生成并写入 {}",path.display());
-        return Ok(());
-    }
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
-        .with_target(false)
-        .compact()
-        .init();
-
+    tracing_subscriber::fmt().with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"))).with_target(false).compact().init();
     let addr: SocketAddr = env::var("GATEWAY_BIND").unwrap_or_else(|_| "127.0.0.1:3000".into()).parse()?;
-    let data_dir = match env::var_os("GATEWAY_DATA_DIR") {
-        Some(path) => PathBuf::from(path),
-        None => {
-            let working_data = env::current_dir()?.join("data");
-            if working_data.join("models.json").exists() {
-                working_data
-            } else {
-                env::current_exe()?.parent().unwrap_or_else(|| std::path::Path::new(".")).join("data")
-            }
-        }
+    let data_dir = env::var_os("GATEWAY_DATA_DIR").map(PathBuf::from).unwrap_or(env::current_dir()?.join("data"));
+    std::fs::create_dir_all(&data_dir)?;
+    let key_path = data_dir.join("secret.key");
+    let cipher: [u8; 32] = if key_path.exists() {
+        let b = std::fs::read(&key_path)?;
+        if b.len() != 32 { return Err("secret.key must be 32 bytes".into()); }
+        let mut k = [0u8; 32]; k.copy_from_slice(&b); k
+    } else {
+        let k = rand_bytes(32);
+        std::fs::write(&key_path, &k)?;
+        #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o600))?; }
+        let mut a = [0u8; 32]; a.copy_from_slice(&k); a
     };
-    fs::create_dir_all(&data_dir)?;
-    let catalog_path = data_dir.join("models.json");
-    let (catalog, _) = load_catalog(&catalog_path)?;
-    let store_path=data_dir.join("gateway-store.json");
-    let mut local_store=load_store(&store_path)?;
-    let highest_id=local_store.channels.iter().map(|x|x.id).chain(local_store.users.iter().map(|x|x.id)).chain(local_store.keys.iter().map(|x|x.id)).chain(local_store.bills.iter().map(|x|x.id)).max().unwrap_or(0);
-    local_store.next_id=local_store.next_id.max(highest_id);
-    let cache_ttl = env::var("MODEL_CACHE_TTL_SECS").ok().and_then(|value| value.parse::<u64>().ok()).unwrap_or(60).clamp(1, 3600);
-    let token_path=data_dir.join("admin.token");
-    let admin_token = match env::var("GATEWAY_ADMIN_TOKEN") {
-        Ok(token) if token.len() >= 24 && token.len() <= 256 => Some(token),
-        _ if token_path.exists() => {
-            let metadata=fs::metadata(&token_path)?;
-            if metadata.len()>256 { return Err("admin token file exceeds 256 bytes".into()); }
-            let token=fs::read_to_string(&token_path)?.trim().to_owned();
-            if token.len()<24 { return Err("admin token must contain at least 24 characters".into()); }
-            Some(token)
-        }
-        _ => None,
+    let conn = Connection::open(data_dir.join("gateway.db"))?;
+    init_db(&conn)?;
+    let state = AppState {
+        db: Arc::new(Mutex::new(conn)),
+        cipher: Arc::new(cipher),
+        sessions: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
+        captchas: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
+        http: reqwest::Client::builder().timeout(Duration::from_secs(30)).build()?,
     };
-    tracing::info!(catalog_models = catalog.len(), cache_ttl_secs = cache_ttl, admin_api_enabled = admin_token.is_some(), "catalog loaded");
-
     let app = Router::new()
         .route("/", get(home))
         .route("/healthz", get(health))
-        .route("/v1/models", get(list_models))
         .route("/api/setup/status", get(setup_status))
-        .route("/api/setup", post(setup_admin))
+        .route("/api/captcha", get(captcha_new))
         .route("/api/login", post(login))
         .route("/api/register", post(register))
         .route("/api/logout", post(logout))
         .route("/api/me", get(me))
-        .route("/api/user/keys", get(user_list_keys).post(user_create_key))
+        .route("/api/change-password", post(change_password))
+        .route("/api/user/keys", get(user_keys).post(user_create_key))
+        .route("/api/user/keys/{id}/reveal", post(user_reveal_key))
         .route("/api/user/keys/{id}", delete(user_revoke_key))
+        .route("/api/user/points", get(user_points))
+        .route("/api/user/points/transfer", post(user_transfer))
         .route("/api/user/bills", get(user_bills))
-        .route("/admin/models", get(admin_list_models).put(replace_catalog))
-        .route("/admin/channels", get(list_channels).post(create_channel))
-        .route("/admin/users", get(list_users).post(create_user))
-        .route("/admin/users/{id}", delete(delete_user))
-        .route("/admin/keys", get(list_keys).post(create_key))
-        .route("/admin/keys/{id}", delete(revoke_key))
-        .route("/admin/bills", get(list_bills).post(create_bill))
+        .route("/api/market/listings", get(market_list).post(market_create))
+        .route("/api/market/listings/{id}/buy", post(market_buy))
+        .route("/api/market/listings/{id}", delete(market_remove))
+        .route("/api/market/purchases", get(market_my_purchases))
+        .route("/api/market/my-listings", get(market_my_listings))
+        .route("/v1/models", get(public_models))
+        .route("/admin/models", get(admin_models).put(admin_replace_catalog))
+        .route("/admin/models/save", post(admin_save_model))
+        .route("/admin/channels", get(admin_channels).post(admin_create_channel))
+        .route("/admin/channels/{id}", delete(admin_delete_channel))
+        .route("/admin/channels/{id}/sync", post(admin_sync_channel))
+        .route("/admin/users", get(admin_users).post(admin_create_user))
+        .route("/admin/users/{id}", delete(admin_delete_user))
+        .route("/admin/users/{id}/points", post(admin_adjust_points))
+        .route("/admin/bills", get(admin_bills).post(admin_add_bill))
+        .route("/admin/platform", get(admin_platform))
+        .route("/admin/market/listings", get(admin_all_listings))
         .route("/admin/privacy/cleanup", post(privacy_cleanup))
-        .with_state(AppState {
-            catalog: std::sync::Arc::new(tokio::sync::RwLock::new(CatalogCache { models: catalog, loaded_at: Instant::now(), retry_after: Instant::now() })),
-            refresh_gate: std::sync::Arc::new(tokio::sync::Mutex::new(())),
-            catalog_path,
-            cache_ttl: Duration::from_secs(cache_ttl),
-            admin_token,
-            store: std::sync::Arc::new(tokio::sync::Mutex::new(local_store)),
-            store_path,
-            sessions: std::sync::Arc::new(tokio::sync::Mutex::new(HashMap::new())),
-        })
-        .layer(RequestBodyLimitLayer::new(1024 * 1024))
-        .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(15)));
-
+        .with_state(state)
+        .layer(RequestBodyLimitLayer::new(2 * 1024 * 1024))
+        .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(60)));
     let listener = TcpListener::bind(addr).await?;
-    tracing::info!(address = %addr, "gateway listening");
-    axum::serve(listener, app).with_graceful_shutdown(shutdown_signal()).await?;
+    tracing::info!(address=%addr, "gateway listening (sqlite WAL)");
+    axum::serve(listener, app).with_graceful_shutdown(shutdown()).await?;
     Ok(())
 }
-
-async fn shutdown_signal() {
-    if let Err(err) = tokio::signal::ctrl_c().await {
-        tracing::error!(error = %err, "failed to listen for shutdown signal");
-    }
-}
+async fn shutdown() { if let Err(e) = tokio::signal::ctrl_c().await { tracing::error!(error=%e, "shutdown signal"); } }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn model(id: &str) -> ModelInfo {
-        ModelInfo {
-            id: id.into(), name: "Model A".into(), description: "".into(),
-            input_price_per_million: 100, output_price_per_million: 200,
-            currency: "USD".into(), currency_minor_digits: 2, enabled: true,
-        }
-    }
-
-    #[test]
-    fn catalog_rejects_duplicate_ids() {
-        assert!(validate_catalog(&[model("same"), model("same")]).is_err());
-    }
-
-    #[test]
-    fn catalog_rejects_invalid_currency_and_large_fields() {
-        let mut invalid_currency = model("a");
-        invalid_currency.currency = "usd".into();
-        assert!(validate_catalog(&[invalid_currency]).is_err());
-        let mut long_id = model("a");
-        long_id.id = "x".repeat(129);
-        assert!(validate_catalog(&[long_id]).is_err());
-    }
-
-    #[test]
-    fn catalog_rejects_currency_digit_mismatch() {
-        let mut jpy = model("jpy-model");
-        jpy.currency = "JPY".into();
-        jpy.currency_minor_digits = 2;
-        assert!(validate_catalog(&[jpy]).is_err());
-    }
-
-    #[test]
-    fn catalog_accepts_empty_catalog() {
-        assert!(validate_catalog(&[]).is_ok());
-    }
-
-    #[test]
-    fn local_store_persists_and_replaces_existing_file() {
-        let path=std::env::temp_dir().join(format!("rust-gateway-store-test-{}-{}.json",std::process::id(),now_epoch()));
-        let first=LocalStore{next_id:3,..LocalStore::default()};
-        persist_store(&path,&first).expect("first store write");
-        let second=LocalStore{next_id:4,..LocalStore::default()};
-        persist_store(&path,&second).expect("replace existing store");
-        let loaded=load_store(&path).expect("read persisted store");
-        assert_eq!(loaded.next_id,4);
-        fs::remove_file(&path).expect("remove test store");
-    }
-
-    #[test]
-    fn generated_tokens_are_stored_as_sha256_digest_only() {
-        let secret = "sk-test-token-material";
-        let digest = sha256_hex(secret.as_bytes());
-        assert_eq!(digest.len(), 64);
-        assert_ne!(digest, secret);
-        assert_eq!(hex_lower(&[0x00, 0x0f, 0xff]), "000fff");
-    }
-
-    #[test]
-    fn constant_time_compare_requires_equal_bytes() {
-        assert!(constant_time_eq(b"same", b"same"));
-        assert!(!constant_time_eq(b"same", b"nope"));
-        assert!(!constant_time_eq(b"same", b"same!"));
-    }
-
-    #[test]
-    fn password_hash_roundtrip_rejects_wrong_password() {
-        let stored = encode_password("correct horse battery");
-        assert!(verify_password("correct horse battery", &stored));
-        assert!(!verify_password("wrong password", &stored));
-        assert!(!verify_password("", &stored));
-        assert!(!verify_password("correct horse battery", "garbage"));
-        assert!(!verify_password("correct horse battery", "pbkdf2$1000$abcd$deadbeef"));
-    }
-
-    #[test]
-    fn hex_decode_rejects_odd_and_invalid() {
-        assert_eq!(hex_decode("00ff").unwrap(), vec![0x00, 0xff]);
-        assert!(hex_decode("0").is_none());
-        assert!(hex_decode("zz").is_none());
-    }
+    #[test] fn password_roundtrip() { let h = hash_password("Abc12345"); assert!(verify_password("Abc12345", &h)); assert!(!verify_password("wrong", &h)); }
+    #[test] fn password_rules() { assert!(password_ok("Abc12345", "bob").is_ok()); assert!(password_ok("short", "bob").is_err()); assert!(password_ok("admin", "bob").is_err()); assert!(password_ok("abcdefghij", "bob").is_err()); assert!(password_ok("abcdefghijkl", "bob").is_ok()); }
+    #[test] fn encrypt_roundtrip() { let k = [7u8; 32]; let e = encrypt(&k, "sk-secret"); assert_eq!(decrypt(&k, &e).unwrap(), "sk-secret"); }
+    #[test] fn fee_math() { let price = 100i64; let fee = price * FEE_PERCENT / 100; assert_eq!(fee, 20); assert_eq!(price - fee, 80); }
+    #[test] fn captcha_shape() { let (a, svg) = gen_captcha(); assert_eq!(a.len(), 5); assert!(svg.contains("<svg")); }
+    #[test] fn hex_roundtrip() { assert_eq!(hex_decode(&hex_lower(&[0, 15, 255])).unwrap(), vec![0, 15, 255]); }
 }
