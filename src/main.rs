@@ -21,6 +21,8 @@ const FREE_LISTING_DAYS: i64 = 30;
 const FREE_LISTING_CAP: i64 = 1000;
 const FREE_PUBLISH_MIN_POINTS: i64 = 100;
 const READ_POOL: usize = 3;
+const RETENTION_DAYS: i64 = 60;
+const INACTIVE_DAYS: i64 = 30;
 
 // ---------- error ----------
 #[derive(Debug)]
@@ -206,9 +208,36 @@ fn open_conn(path: &PathBuf) -> rusqlite::Result<Connection> {
     Ok(c)
 }
 fn expire_free_listings(conn: &Connection) -> rusqlite::Result<usize> {
-    conn.execute("DELETE FROM listings WHERE kind='free' AND expires_at>0 AND expires_at<?1", params![now()])?;
-    conn.execute("DELETE FROM relay_events WHERE created_at<?1", params![now() - 48 * 3600])?;
-    Ok(0)
+    conn.execute("DELETE FROM listings WHERE kind='free' AND expires_at>0 AND expires_at<?1", params![now()])
+}
+// Cascade-remove a user's market footprint so no orphan listing can be routed/paid.
+fn purge_user(conn: &Connection, id: i64) -> rusqlite::Result<()> {
+    let lids: Vec<i64> = {
+        let mut s = conn.prepare("SELECT id FROM listings WHERE seller_id=?1")?;
+        let v: Vec<i64> = s.query_map(params![id], |r| r.get(0))?.filter_map(|x| x.ok()).collect();
+        v
+    };
+    for lid in &lids { conn.execute("DELETE FROM relay_events WHERE listing_id=?1", params![lid])?; }
+    conn.execute("DELETE FROM listings WHERE seller_id=?1", params![id])?;
+    conn.execute("DELETE FROM api_keys WHERE user_id=?1", params![id])?;
+    conn.execute("UPDATE bills SET user_id=0 WHERE user_id=?1", params![id])?;
+    conn.execute("DELETE FROM users WHERE id=?1", params![id])?;
+    Ok(())
+}
+// Retention: bills/ledger/relay kept 60 days; inactive(30d)+zero-point users auto-purged with cascade.
+fn run_retention(conn: &Connection) -> rusqlite::Result<(usize, usize, usize, usize)> {
+    let cut = now() - RETENTION_DAYS * 86400;
+    let bills = conn.execute("DELETE FROM bills WHERE created_at<?1", params![cut])?;
+    let ledger = conn.execute("DELETE FROM ledger WHERE created_at<?1", params![cut])?;
+    let relay = conn.execute("DELETE FROM relay_events WHERE created_at<?1", params![cut])?;
+    let inactive_cut = now() - INACTIVE_DAYS * 86400;
+    let ids: Vec<i64> = {
+        let mut s = conn.prepare("SELECT id FROM users WHERE role=0 AND points=0 AND last_active<?1")?;
+        let v: Vec<i64> = s.query_map(params![inactive_cut], |r| r.get(0))?.filter_map(|x| x.ok()).collect();
+        v
+    };
+    for id in &ids { purge_user(conn, *id)?; }
+    Ok((bills, ledger, relay, ids.len()))
 }
 fn record_relay(state: AppState, listing_id: i64, ok: i64) {
     tokio::spawn(async move {
@@ -589,7 +618,8 @@ async fn settle_usage(state: AppState, uid: i64, model: String, listing: Option<
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
         if charge > 0 { add_ledger(&tx, uid, -charge, "usage", &format!("调用 {}", model), 0)?; }
         if let Some((lid, seller)) = listing {
-            let seller_gets = if seller > 0 { charge * (100 - FEE_PERCENT) / 100 } else { 0 };
+            let seller_alive: i64 = if seller > 0 { c.query_row("SELECT COUNT(*) FROM users WHERE id=?1", params![seller], |r| r.get(0)).unwrap_or(0) } else { 0 };
+            let seller_gets = if seller_alive > 0 { charge * (100 - FEE_PERCENT) / 100 } else { 0 };
             if seller_gets > 0 { add_ledger(&tx, seller, seller_gets, "sale", &format!("中转售出 {}", model), lid)?; }
             let plat = meta_get(&tx, "platform_points") + (charge - seller_gets);
             meta_set(&tx, "platform_points", plat).map_err(|_| internal("meta"))?;
@@ -877,13 +907,11 @@ async fn admin_delete_user(State(state): State<AppState>, h: HeaderMap, Path(id)
         if role == ROLE_ADMIN { return Err(bad("delete_admin", "不能删除管理员账号")); }
         if points != 0 { return Err(conflict("账户积分不为零，请先清零")); }
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
-        tx.execute("DELETE FROM users WHERE id=?1", params![id]).map_err(|_| internal("del"))?;
-        tx.execute("DELETE FROM api_keys WHERE user_id=?1", params![id]).map_err(|_| internal("del keys"))?;
-        tx.execute("UPDATE bills SET user_id=0 WHERE user_id=?1", params![id]).map_err(|_| internal("anon bills"))?;
+        purge_user(&tx, id).map_err(|_| internal("purge user"))?;
         tx.commit().map_err(|_| internal("commit"))?;
         Ok(())
     }).await?;
-    Ok(ok_msg("用户已注销，账单已去关联"))
+    Ok(ok_msg("用户已注销，市场上架与账单已级联清理"))
 }
 async fn admin_platform(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
     require_admin(&state, &h).await?;
@@ -906,22 +934,14 @@ async fn admin_all_listings(State(state): State<AppState>, h: HeaderMap) -> R<Js
 }
 async fn privacy_cleanup(State(state): State<AppState>, h: HeaderMap) -> R<Json<Msg>> {
     require_admin(&state, &h).await?;
-    let removed = db(&state, |c| {
-        let cutoff = now() - 365 * 86400;
+    let (bills, ledger, relay, users) = db(&state, |c| {
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
-        let mut stmt = c.prepare("SELECT id FROM users WHERE role=0 AND points=0 AND last_active<?1").map_err(|_| internal("q"))?;
-        let ids: Vec<i64> = stmt.query_map(params![cutoff], |r| r.get(0)).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
-        for id in &ids {
-            tx.execute("DELETE FROM users WHERE id=?1", params![id]).ok();
-            tx.execute("DELETE FROM api_keys WHERE user_id=?1", params![id]).ok();
-            tx.execute("UPDATE bills SET user_id=0 WHERE user_id=?1", params![id]).ok();
-        }
-        let billcut = now() - 90 * 86400;
-        tx.execute("DELETE FROM bills WHERE created_at<?1", params![billcut]).ok();
+        let _ = expire_free_listings(&tx).map_err(|_| internal("expire"))?;
+        let r = run_retention(&tx).map_err(|_| internal("retention"))?;
         tx.commit().map_err(|_| internal("commit"))?;
-        Ok(ids.len())
+        Ok(r)
     }).await?;
-    Ok(ok_msg(&format!("清理完成：移除 {} 个无积分不活跃账户，账单保留 90 天", removed)))
+    Ok(ok_msg(&format!("清理完成：删除 {} 个30天不活跃零积分账户（级联市场/密钥），过期账单{}条、账本{}条、中转日志{}条；记录保留60天", users, bills, ledger, relay)))
 }
 
 // ---------- misc ----------
@@ -964,6 +984,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         }
     }
     let _ = expire_free_listings(&writer);
+    let _ = run_retention(&writer);
     let mut readers = Vec::new();
     for _ in 0..READ_POOL { readers.push(Mutex::new(open_conn(&db_path)?)); }
     let pool = Arc::new(DbPool { w: Mutex::new(writer), r: readers, rr: AtomicUsize::new(0) });
@@ -983,7 +1004,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 tick.tick().await;
                 let p = pool.clone();
                 let _ = tokio::task::spawn_blocking(move || {
-                    if let Ok(c) = p.w.lock() { let _ = expire_free_listings(&c); }
+                    if let Ok(c) = p.w.lock() {
+                        if let Ok(tx) = c.unchecked_transaction() {
+                            let _ = expire_free_listings(&tx);
+                            let _ = run_retention(&tx);
+                            let _ = tx.commit();
+                        }
+                    }
                 }).await;
             }
         });
@@ -1066,5 +1093,40 @@ mod tests {
         assert_eq!(charge - seller, 20);
         assert_eq!(FREE_LISTING_DAYS, 30);
         assert_eq!(FREE_LISTING_CAP, 1000);
+    }
+    #[test] fn retention_60d_and_inactive_30d_cascade() {
+        let c = Connection::open_in_memory().unwrap();
+        init_db(&c).unwrap();
+        let old = now() - 61 * 86400;
+        let recent = now() - 86400;
+        c.execute("INSERT INTO bills(user_id,model,input_tokens,output_tokens,amount,currency,minor_digits,status,ref,created_at) VALUES(1,'m',1,1,1,'POINTS',0,'ok',0,?1)", params![old]).unwrap();
+        c.execute("INSERT INTO bills(user_id,model,input_tokens,output_tokens,amount,currency,minor_digits,status,ref,created_at) VALUES(1,'m',1,1,1,'POINTS',0,'ok',0,?1)", params![recent]).unwrap();
+        c.execute("INSERT INTO ledger(user_id,delta,balance_after,kind,note,ref,created_at) VALUES(1,1,1,'admin_grant','',0,?1)", params![old]).unwrap();
+        c.execute("INSERT INTO relay_events(listing_id,channel_id,ok,created_at) VALUES(9,0,1,?1)", params![old]).unwrap();
+        // inactive zero-point user with a listing + key
+        let inactive = now() - 31 * 86400;
+        c.execute("INSERT INTO users(username,email,password_hash,role,points,must_change,active,created_at,last_active) VALUES('ghost','', 'x',0,0,0,1,?1,?1)", params![inactive]).unwrap();
+        let gid = c.last_insert_rowid();
+        c.execute("INSERT INTO listings(seller_id,kind,title,base_url,enc_key,model,usage,status,expires_at,created_at) VALUES(?1,'free','t','http://x','e','m',0,'active',?2,?3)", params![gid, now() + 86400, now()]).unwrap();
+        let lid = c.last_insert_rowid();
+        c.execute("INSERT INTO relay_events(listing_id,channel_id,ok,created_at) VALUES(?1,0,1,?2)", params![lid, recent]).unwrap();
+        c.execute("INSERT INTO api_keys(user_id,name,enc_key,prefix,hash,active,created_at) VALUES(?1,'k','e','p','h',1,?2)", params![gid, now()]).unwrap();
+        let (b, l, r, u) = run_retention(&c).unwrap();
+        assert_eq!((b, l, r, u), (1, 1, 1, 1));
+        let bills_left: i64 = c.query_row("SELECT COUNT(*) FROM bills", [], |x| x.get(0)).unwrap();
+        assert_eq!(bills_left, 1); // recent kept
+        let ghost: i64 = c.query_row("SELECT COUNT(*) FROM users WHERE id=?1", params![gid], |x| x.get(0)).unwrap();
+        let listings: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE seller_id=?1", params![gid], |x| x.get(0)).unwrap();
+        let keys: i64 = c.query_row("SELECT COUNT(*) FROM api_keys WHERE user_id=?1", params![gid], |x| x.get(0)).unwrap();
+        let relay: i64 = c.query_row("SELECT COUNT(*) FROM relay_events WHERE listing_id=?1", params![lid], |x| x.get(0)).unwrap();
+        assert_eq!((ghost, listings, keys, relay), (0, 0, 0, 0));
+    }
+    #[test] fn active_or_nonzero_user_not_purged() {
+        let c = Connection::open_in_memory().unwrap();
+        init_db(&c).unwrap();
+        let old = now() - 31 * 86400;
+        c.execute("INSERT INTO users(username,email,password_hash,role,points,must_change,active,created_at,last_active) VALUES('rich','','x',0,5,0,1,?1,?1)", params![old]).unwrap();
+        let (_, _, _, u) = run_retention(&c).unwrap();
+        assert_eq!(u, 0); // has points -> kept
     }
 }
