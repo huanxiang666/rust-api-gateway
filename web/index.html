@@ -5,166 +5,159 @@
 <title>Rust Gateway · AI API 网关</title>
 <style>
 :root{
-  --bg:#f4f6fb; --surface:#ffffff; --surface2:#f8fafc; --border:#e6eaf2; --border2:#eef1f7;
-  --text:#1a2233; --text2:#5b6577; --text3:#8b94a7;
-  --brand:#4f6ef7; --brand2:#3b5bdb; --brand-soft:#eef1ff;
-  --green:#16a34a; --green-soft:#e8f7ee; --red:#dc2626; --red-soft:#fdecec; --amber:#d97706; --amber-soft:#fdf3e3;
-  --radius:12px; --radius-s:8px; --shadow:0 1px 3px rgba(16,24,40,.06),0 8px 24px rgba(16,24,40,.05);
-  --sidebar-w:236px; --topbar-h:60px;
-  font-synthesis:none; text-rendering:optimizeLegibility;
+  --bg:#fafaf7; --surface:#efede7; --surface2:#f6f5f1; --popover:#f6f5f1;
+  --border:#dedcd6; --border2:#e7e4de;
+  --text:#191715; --text2:#686662; --text3:#8b8884;
+  --brand:#e37756; --brand2:#cf6544; --brand-soft:#f7e8e2; --on-brand:#fdfcf8;
+  --green:#6d8752; --green-soft:#e9efe2; --red:#c53732; --red-soft:#f8e5e4; --amber:#eca851; --amber-soft:#faf0df; --info:#709ac2; --info-soft:#e6eef5;
+  --sidebar:#f2f0ea; --sidebar-accent:#e5e3dc;
+  --radius:10px; --radius-s:8px; --shadow:0 1px 2px rgba(25,23,21,.05),0 6px 20px rgba(25,23,21,.05);
+  --sidebar-w:236px; --topbar-h:62px;
+  --font-serif:Georgia,"Times New Roman","Songti SC","Noto Serif SC","SimSun",serif;
+  --font-sans:Inter,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
 }
 [data-theme="dark"]{
-  --bg:#0d1117; --surface:#161b26; --surface2:#1c2230; --border:#262d3d; --border2:#212838;
-  --text:#e6eaf2; --text2:#a7b0c2; --text3:#6b7488;
-  --brand:#6d8bff; --brand2:#8aa2ff; --brand-soft:#1e2740;
-  --green:#4ade80; --green-soft:#12301f; --red:#f87171; --red-soft:#3a1a1a; --amber:#fbbf24; --amber-soft:#3a2c10;
-  --shadow:0 1px 3px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.3);
+  --bg:#1b1918; --surface:#242221; --surface2:#292726; --popover:#292726;
+  --border:#ffffff1a; --border2:#ffffff14;
+  --text:#f4f3f0; --text2:#b3b1ad; --text3:#8b8884;
+  --brand:#eb8561; --brand2:#f0977a; --brand-soft:#3a2a24; --on-brand:#13110f;
+  --green:#82ad6a; --green-soft:#24301c; --red:#ff6367; --red-soft:#3a1a1a; --amber:#eca851; --amber-soft:#3a2c10; --info:#79aad8; --info-soft:#1c2a38;
+  --sidebar:#191715; --sidebar-accent:#353230;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.3);
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
-body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+body{font-family:var(--font-serif);background:var(--bg);color:var(--text);font-size:14.5px;line-height:1.55;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font-family:var(--font-sans)}
 a{color:var(--brand);text-decoration:none}
-button{font:inherit;cursor:pointer}
-input,select,textarea{font:inherit;color:var(--text)}
-::placeholder{color:var(--text3)}
+button{cursor:pointer}
 svg{display:block}
-
-/* topbar */
-.topbar{position:fixed;top:0;left:0;right:0;height:var(--topbar-h);background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 22px;gap:20px;z-index:50}
-.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;letter-spacing:-.02em}
-.logo .mark{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,var(--brand),#8b5cf6);display:grid;place-items:center;color:#fff;font-size:15px}
-.top-nav{display:flex;gap:4px;margin-left:8px}
-.top-nav a{padding:7px 13px;border-radius:8px;color:var(--text2);font-size:13.5px;font-weight:500}
+::placeholder{color:var(--text3)}
+.topbar{position:fixed;top:0;left:0;right:0;height:var(--topbar-h);background:var(--bg);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 22px;gap:18px;z-index:50}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;font-family:var(--font-serif)}
+.logo .mark{width:30px;height:30px;border-radius:9px;background:var(--brand);display:grid;place-items:center;color:var(--on-brand);font-size:15px}
+.top-nav{display:flex;gap:2px;margin-left:6px}
+.top-nav a{padding:7px 13px;border-radius:8px;color:var(--text2);font-size:13.5px;font-weight:500;font-family:var(--font-sans);cursor:pointer}
 .top-nav a:hover{background:var(--surface2);color:var(--text)}
-.top-right{margin-left:auto;display:flex;align-items:center;gap:10px}
-.icon-btn{width:36px;height:36px;border-radius:8px;border:1px solid var(--border);background:var(--surface);display:grid;place-items:center;color:var(--text2)}
-.icon-btn:hover{background:var(--surface2)}
-.userchip{display:flex;align-items:center;gap:9px;padding:5px 12px 5px 6px;border-radius:99px;border:1px solid var(--border);background:var(--surface)}
-.avatar{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--brand),#8b5cf6);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700}
-.userchip .nm{font-size:13px;font-weight:600}
-.userchip .rl{font-size:11px;color:var(--text3)}
-
-/* buttons */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:9px;border:1px solid transparent;padding:9px 16px;font-size:13.5px;font-weight:600;transition:.15s;white-space:nowrap}
-.btn-primary{background:var(--brand);color:#fff}
+.top-right{margin-left:auto;display:flex;align-items:center;gap:9px}
+.icon-btn{width:36px;height:36px;border-radius:9px;border:1px solid var(--border);background:var(--surface2);display:grid;place-items:center;color:var(--text2)}
+.icon-btn:hover{background:var(--sidebar-accent)}
+.lang-btn{width:auto;padding:0 11px;font-size:12.5px;font-weight:600;font-family:var(--font-sans)}
+.userchip{display:flex;align-items:center;gap:9px;padding:5px 12px 5px 6px;border-radius:99px;border:1px solid var(--border);background:var(--surface2)}
+.avatar{width:28px;height:28px;border-radius:50%;background:var(--brand);color:var(--on-brand);display:grid;place-items:center;font-size:12px;font-weight:700;font-family:var(--font-sans)}
+.userchip .nm{font-size:13px;font-weight:600;font-family:var(--font-sans)}
+.userchip .rl{font-size:11px;color:var(--text3);font-family:var(--font-sans)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:var(--radius);border:1px solid transparent;padding:9px 16px;font-size:13.5px;font-weight:600;transition:.15s;white-space:nowrap;font-family:var(--font-sans)}
+.btn-primary{background:var(--brand);color:var(--on-brand)}
 .btn-primary:hover{background:var(--brand2)}
-.btn-ghost{background:var(--surface);border-color:var(--border);color:var(--text2)}
-.btn-ghost:hover{background:var(--surface2);color:var(--text)}
-.btn-danger{background:var(--red-soft);color:var(--red);border-color:transparent}
-.btn-danger:hover{filter:brightness(.96)}
-.btn-sm{padding:6px 12px;font-size:12.5px;border-radius:7px}
+.btn-ghost{background:var(--surface2);border-color:var(--border);color:var(--text2)}
+.btn-ghost:hover{background:var(--sidebar-accent);color:var(--text)}
+.btn-danger{background:var(--red-soft);color:var(--red)}
+.btn-sm{padding:6px 12px;font-size:12.5px;border-radius:8px}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .btn-block{width:100%}
-
-/* layout */
 .shell{display:flex;padding-top:var(--topbar-h);min-height:100vh}
-.sidebar{position:fixed;top:var(--topbar-h);bottom:0;left:0;width:var(--sidebar-w);background:var(--surface);border-right:1px solid var(--border);padding:16px 12px;overflow-y:auto}
-.side-group{font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;padding:16px 12px 6px}
-.side-item{display:flex;align-items:center;gap:11px;width:100%;padding:9px 12px;border-radius:9px;border:0;background:none;color:var(--text2);font-size:13.5px;font-weight:500;text-align:left;margin-bottom:2px}
+.sidebar{position:fixed;top:var(--topbar-h);bottom:0;left:0;width:var(--sidebar-w);background:var(--sidebar);border-right:1px solid var(--border);padding:16px 12px;overflow-y:auto}
+.side-group{font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;padding:16px 12px 6px;font-family:var(--font-sans)}
+.side-item{display:flex;align-items:center;gap:11px;width:100%;padding:9px 12px;border-radius:9px;border:0;background:none;color:var(--text2);font-size:13.5px;font-weight:500;text-align:left;margin-bottom:2px;font-family:var(--font-sans)}
 .side-item svg{width:18px;height:18px;flex-shrink:0}
-.side-item:hover{background:var(--surface2);color:var(--text)}
+.side-item:hover{background:var(--sidebar-accent);color:var(--text)}
 .side-item.active{background:var(--brand-soft);color:var(--brand);font-weight:600}
 .main{margin-left:var(--sidebar-w);flex:1;padding:26px 30px 60px;max-width:1280px;width:calc(100% - var(--sidebar-w))}
 .page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap}
-.page-head h1{margin:0;font-size:22px;font-weight:700;letter-spacing:-.02em}
+.page-head h1{margin:0;font-size:24px;font-weight:700}
 .page-head .sub{margin:5px 0 0;color:var(--text2);font-size:13px}
-.crumb{font-size:12px;color:var(--text3);margin-bottom:8px}
-
-/* cards & panels */
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:20px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:20px}
 .stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow)}
-.stat .lb{font-size:12.5px;color:var(--text2);display:flex;align-items:center;gap:7px}
-.stat .vl{font-size:26px;font-weight:700;letter-spacing:-.02em;margin-top:8px;font-variant-numeric:tabular-nums}
-.stat .nt{font-size:11.5px;color:var(--text3);margin-top:4px}
+.stat .lb{font-size:12.5px;color:var(--text2);display:flex;align-items:center;gap:7px;font-family:var(--font-sans)}
+.stat .vl{font-size:26px;font-weight:700;margin-top:8px;font-variant-numeric:tabular-nums;font-family:var(--font-sans)}
+.stat .nt{font-size:11.5px;color:var(--text3);margin-top:4px;font-family:var(--font-sans)}
 .panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:18px;overflow:hidden}
 .panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 18px;border-bottom:1px solid var(--border2);flex-wrap:wrap}
-.panel-head h2{margin:0;font-size:15px;font-weight:600}
+.panel-head h2{margin:0;font-size:15.5px;font-weight:700}
 .panel-body{padding:18px}
 .tools{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
-
-/* table */
 .tbl-wrap{overflow-x:auto}
 table.tbl{width:100%;border-collapse:collapse;min-width:560px}
-.tbl th{text-align:left;font-size:11.5px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.04em;padding:11px 16px;background:var(--surface2);border-bottom:1px solid var(--border2);white-space:nowrap}
+.tbl th{text-align:left;font-size:11.5px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.04em;padding:11px 16px;background:var(--surface2);border-bottom:1px solid var(--border2);white-space:nowrap;font-family:var(--font-sans)}
 .tbl td{padding:13px 16px;border-bottom:1px solid var(--border2);font-size:13.5px;vertical-align:middle}
 .tbl tr:last-child td{border-bottom:0}
 .tbl tr:hover td{background:var(--surface2)}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
-.num{font-variant-numeric:tabular-nums}
+.num{font-variant-numeric:tabular-nums;font-family:var(--font-sans)}
 .cell-main{font-weight:600}
-.cell-sub{font-size:11.5px;color:var(--text3);margin-top:2px}
-
-/* badges */
-.badge{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.cell-sub{font-size:11.5px;color:var(--text3);margin-top:2px;font-family:var(--font-sans)}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap;font-family:var(--font-sans)}
 .badge.green{background:var(--green-soft);color:var(--green)}
 .badge.red{background:var(--red-soft);color:var(--red)}
 .badge.amber{background:var(--amber-soft);color:var(--amber)}
 .badge.gray{background:var(--surface2);color:var(--text3)}
 .badge.brand{background:var(--brand-soft);color:var(--brand)}
+.badge.info{background:var(--info-soft);color:var(--info)}
 .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
-
-/* forms */
 .field{margin-bottom:15px}
-.field label{display:block;font-size:12.5px;font-weight:600;color:var(--text2);margin-bottom:6px}
-.input,.select,textarea.input{width:100%;height:40px;border:1px solid var(--border);border-radius:9px;background:var(--surface);padding:0 13px;font-size:13.5px;transition:.15s}
+.field label{display:block;font-size:12.5px;font-weight:600;color:var(--text2);margin-bottom:6px;font-family:var(--font-sans)}
+.input,.select,textarea.input{width:100%;height:40px;border:1px solid var(--border);border-radius:9px;background:var(--popover);padding:0 13px;font-size:13.5px;color:var(--text)}
 textarea.input{height:auto;padding:10px 13px;resize:vertical}
 .input:focus,.select:focus,textarea.input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
-.select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b94a7' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:34px}
+.select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b8884' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:34px}
 .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 16px}
 .form-grid .full{grid-column:1/-1}
-.hint{font-size:11.5px;color:var(--text3);margin-top:5px}
-.notice{border-radius:10px;padding:12px 15px;font-size:12.5px;margin-bottom:16px;display:flex;gap:9px;align-items:flex-start}
-.notice.info{background:var(--brand-soft);color:var(--brand)}
+.hint{font-size:11.5px;color:var(--text3);margin-top:5px;font-family:var(--font-sans)}
+.notice{border-radius:10px;padding:12px 15px;font-size:12.5px;margin-bottom:16px;display:flex;gap:9px;align-items:flex-start;font-family:var(--font-sans)}
+.notice.info{background:var(--info-soft);color:var(--info)}
 .notice.warn{background:var(--amber-soft);color:var(--amber)}
-.empty{padding:44px 20px;text-align:center;color:var(--text3);font-size:13px}
+.notice.brand{background:var(--brand-soft);color:var(--brand)}
+.empty{padding:44px 20px;text-align:center;color:var(--text3);font-size:13px;font-family:var(--font-sans)}
 .empty svg{margin:0 auto 12px;opacity:.4}
-
-/* public */
 .public{padding-top:var(--topbar-h)}
-.hero{max-width:820px;margin:0 auto;padding:72px 24px 40px;text-align:center}
-.hero h1{font-size:44px;font-weight:800;letter-spacing:-.03em;margin:0 0 18px;line-height:1.15}
-.hero h1 .grad{background:linear-gradient(90deg,var(--brand),#8b5cf6);-webkit-background-clip:text;background-clip:text;color:transparent}
-.hero p{font-size:16px;color:var(--text2);max-width:560px;margin:0 auto 30px;line-height:1.7}
+.ann-bar{max-width:1040px;margin:18px auto 0;padding:0 24px}
+.ann-item{border-radius:10px;padding:11px 15px;margin-bottom:9px;font-size:13px;display:flex;gap:9px;align-items:flex-start;font-family:var(--font-sans)}
+.ann-item.info{background:var(--info-soft);color:var(--info)}
+.ann-item.warn{background:var(--amber-soft);color:var(--amber)}
+.ann-item.success{background:var(--green-soft);color:var(--green)}
+.hero{max-width:820px;margin:0 auto;padding:56px 24px 40px;text-align:center}
+.hero h1{font-size:44px;font-weight:700;margin:0 0 18px;line-height:1.15}
+.hero h1 .grad{color:var(--brand)}
+.hero p{font-size:16px;color:var(--text2);max-width:580px;margin:0 auto 30px;line-height:1.7}
 .hero-cta{display:flex;gap:12px;justify-content:center}
 .features{max-width:1040px;margin:0 auto;padding:0 24px 48px;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
 .feature{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
 .feature .ic{width:40px;height:40px;border-radius:10px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;margin-bottom:14px}
-.feature h3{margin:0 0 7px;font-size:15px}
+.feature h3{margin:0 0 7px;font-size:15.5px}
 .feature p{margin:0;color:var(--text2);font-size:13px;line-height:1.6}
 .section-title{max-width:1040px;margin:0 auto;padding:0 24px;font-size:22px;font-weight:700}
-.public-pricing{max-width:1040px;margin:14px auto 70px;padding:0 24px}
-.site-footer{border-top:1px solid var(--border);padding:26px;text-align:center;color:var(--text3);font-size:12px}
-
-/* auth */
+.public-block{max-width:1040px;margin:14px auto 40px;padding:0 24px}
+.site-footer{border-top:1px solid var(--border);padding:26px;text-align:center;color:var(--text3);font-size:12px;font-family:var(--font-sans)}
 .auth-wrap{min-height:100vh;display:grid;place-items:center;padding:80px 20px 40px}
 .auth-card{width:min(420px,100%);background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:34px;box-shadow:var(--shadow)}
 .auth-card h2{margin:0 0 6px;font-size:22px;font-weight:700}
 .auth-card .sub{color:var(--text2);font-size:13px;margin:0 0 24px}
-.auth-alt{margin-top:20px;text-align:center;font-size:13px;color:var(--text2)}
+.auth-alt{margin-top:20px;text-align:center;font-size:13px;color:var(--text2);font-family:var(--font-sans)}
 .auth-alt a{cursor:pointer;font-weight:600}
-.alert{border-radius:9px;padding:11px 14px;font-size:13px;margin-bottom:16px;display:none}
+.alert{border-radius:9px;padding:11px 14px;font-size:13px;margin-bottom:16px;display:none;font-family:var(--font-sans)}
 .alert.err{background:var(--red-soft);color:var(--red);display:block}
 .captcha-row{display:flex;gap:10px;align-items:center}
 .captcha-row .input{flex:1}
-.captcha-img{height:40px;border-radius:8px;border:1px solid var(--border);cursor:pointer;flex-shrink:0}
-.captcha-img svg{height:100%;width:auto;border-radius:8px}
-
-/* modal & toast */
-.modal-bg{position:fixed;inset:0;background:rgba(10,14,25,.5);backdrop-filter:blur(2px);display:none;place-items:center;z-index:100;padding:20px}
+.captcha-img{height:40px;border-radius:8px;border:1px solid var(--border);cursor:pointer;flex-shrink:0;overflow:hidden}
+.captcha-img svg{height:100%;width:auto}
+.modal-bg{position:fixed;inset:0;background:rgba(20,17,15,.5);backdrop-filter:blur(2px);display:none;place-items:center;z-index:100;padding:20px}
 .modal-bg.show{display:grid}
-.modal{width:min(460px,100%);background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:26px;box-shadow:var(--shadow)}
+.modal{width:min(480px,100%);background:var(--popover);border:1px solid var(--border);border-radius:14px;padding:26px;box-shadow:var(--shadow);max-height:86vh;overflow-y:auto}
 .modal h3{margin:0 0 6px;font-size:17px}
 .modal .sub{color:var(--text2);font-size:13px;margin:0 0 18px}
 .modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
-.toast{position:fixed;bottom:24px;right:24px;background:var(--text);color:var(--bg);padding:12px 18px;border-radius:10px;font-size:13px;font-weight:500;box-shadow:var(--shadow);z-index:200;display:none;max-width:340px}
+.toast{position:fixed;bottom:24px;right:24px;background:var(--text);color:var(--bg);padding:12px 18px;border-radius:10px;font-size:13px;font-weight:500;box-shadow:var(--shadow);z-index:200;display:none;max-width:360px;font-family:var(--font-sans)}
 .toast.show{display:block;animation:pop .2s}
 @keyframes pop{from{transform:translateY(8px);opacity:0}to{transform:translateY(0);opacity:1}}
 .secret-box{background:var(--surface2);border:1px dashed var(--border);border-radius:9px;padding:12px;font-family:ui-monospace,monospace;font-size:12.5px;word-break:break-all;margin-top:10px}
-.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:18px}
-.tab{padding:9px 16px;border:0;background:none;color:var(--text2);font-size:13.5px;font-weight:600;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:18px;flex-wrap:wrap}
+.tab{padding:9px 16px;border:0;background:none;color:var(--text2);font-size:13.5px;font-weight:600;border-bottom:2px solid transparent;margin-bottom:-1px;font-family:var(--font-sans)}
 .tab.active{color:var(--brand);border-bottom-color:var(--brand)}
 .section{display:none}.section.active{display:block}
 .menu-toggle{display:none}
+.rank-num{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--surface2);font-weight:700;font-size:12.5px;font-family:var(--font-sans)}
+.rank-num.top{background:var(--brand);color:var(--on-brand)}
 @media(max-width:820px){
   .sidebar{transform:translateX(-100%);transition:.2s;z-index:60;box-shadow:var(--shadow)}
   .sidebar.open{transform:translateX(0)}
@@ -177,53 +170,47 @@ textarea.input{height:auto;padding:10px 13px;resize:vertical}
 </head>
 <body>
 <div class="topbar">
-  <button class="icon-btn menu-toggle" id="menuToggle" aria-label="菜单"></button>
+  <button class="icon-btn menu-toggle" id="menuToggle" aria-label="menu"></button>
   <div class="logo"><span class="mark">◆</span> Rust Gateway</div>
-  <nav class="top-nav" id="topNav"><a data-goto="pricing">模型广场</a><a data-goto="market">Key 市场</a></nav>
+  <nav class="top-nav" id="topNav"></nav>
   <div class="top-right" id="topRight"></div>
 </div>
 
-<!-- PUBLIC -->
 <div id="view-public" class="public">
+  <div class="ann-bar" id="publicAnn"></div>
   <div class="hero">
-    <h1>一个 Key，<span class="grad">接通全部模型</span></h1>
-    <p>轻量高性能的 Rust AI API 网关。注册即可创建令牌、查看用量账单，在 Key 市场交易 API 资源。单二进制部署，为有限服务器与高并发而生。</p>
-    <div class="hero-cta"><button class="btn btn-primary" id="heroRegister">免费注册</button><button class="btn btn-ghost" id="heroLogin">登录</button></div>
+    <h1 id="heroTitle"></h1>
+    <p id="heroSub"></p>
+    <div class="hero-cta" id="heroCta"></div>
   </div>
-  <div class="features">
-    <div class="feature"><div class="ic" data-ic="bolt"></div><h3>高性能 · 低占用</h3><p>Rust + SQLite WAL，单二进制免安装，内存占用极低，面向成千上万并发设计。</p></div>
-    <div class="feature"><div class="ic" data-ic="key"></div><h3>令牌自助管理</h3><p>随时创建、查看、撤销自己的 API Key，密钥加密存储，像 New API 一样可查回。</p></div>
-    <div class="feature"><div class="ic" data-ic="chart"></div><h3>积分与账单</h3><p>清晰的积分账本，支持用户间转账；按模型与时间范围查询用量费用。</p></div>
-    <div class="feature"><div class="ic" data-ic="store"></div><h3>Key 交易市场</h3><p>发布自己的 Key 与 API 地址上架市场，平台担保交易，仅收 20% 服务费。</p></div>
-  </div>
-  <h2 class="section-title" id="pricing">模型广场</h2>
-  <div class="public-pricing"><div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>模型</th><th>输入 / 百万 Token</th><th>输出 / 百万 Token</th><th>币种</th><th>状态</th></tr></thead><tbody id="publicModels"><tr><td colspan="5" class="empty">加载中…</td></tr></tbody></table></div></div></div>
-  <div class="site-footer">Rust Gateway · 开源 AI API 网关 · AGPL-3.0</div>
+  <div class="features" id="features"></div>
+  <h2 class="section-title" id="pricingTitle"></h2>
+  <div class="public-block"><div class="panel"><div class="tbl-wrap"><table class="tbl"><thead id="pubModelHead"></thead><tbody id="publicModels"></tbody></table></div></div></div>
+  <h2 class="section-title" id="rankTitle"></h2>
+  <div class="public-block"><div class="panel"><div class="tbl-wrap"><table class="tbl"><thead id="pubRankHead"></thead><tbody id="publicRank"></tbody></table></div></div></div>
+  <div class="site-footer">Rust Gateway · AGPL-3.0</div>
 </div>
 
-<!-- AUTH -->
 <div id="view-auth" style="display:none"><div class="auth-wrap"><div class="auth-card">
-  <h2 id="authTitle">登录</h2><p class="sub" id="authSub">登录你的控制台</p>
+  <h2 id="authTitle"></h2><p class="sub" id="authSub"></p>
   <div class="alert err" id="authErr"></div>
-  <div class="field"><label>用户名</label><input class="input" id="authUser" autocomplete="username"></div>
-  <div class="field"><label>密码</label><input class="input" id="authPass" type="password" autocomplete="current-password"></div>
-  <div class="field" id="authEmailField" style="display:none"><label>邮箱（可选）</label><input class="input" id="authEmail" type="email"></div>
-  <div class="field" id="authCaptchaField" style="display:none"><label>验证码</label><div class="captcha-row"><input class="input" id="authCaptcha" maxlength="5" autocomplete="off"><span class="captcha-img" id="captchaImg" title="点击刷新"></span></div></div>
-  <button class="btn btn-primary btn-block" id="authSubmit">登录</button>
+  <div class="field"><label id="lbUser"></label><input class="input" id="authUser" autocomplete="username"></div>
+  <div class="field"><label id="lbPass"></label><input class="input" id="authPass" type="password" autocomplete="current-password"></div>
+  <div class="field" id="authEmailField" style="display:none"><label id="lbEmail"></label><input class="input" id="authEmail" type="email"></div>
+  <div class="field" id="authCaptchaField" style="display:none"><label id="lbCaptcha"></label><div class="captcha-row"><input class="input" id="authCaptcha" maxlength="5" autocomplete="off"><span class="captcha-img" id="captchaImg"></span></div></div>
+  <button class="btn btn-primary btn-block" id="authSubmit"></button>
   <div class="auth-alt" id="authAlt"></div>
 </div></div></div>
 
-<!-- FORCE CHANGE -->
 <div id="view-force" style="display:none"><div class="auth-wrap"><div class="auth-card">
-  <h2>修改初始密码</h2><p class="sub">首次登录需设置符合规则的新密码（8–128 位，含字母和数字，或≥12位）</p>
+  <h2 id="forceTitle"></h2><p class="sub" id="forceSub"></p>
   <div class="alert err" id="forceErr"></div>
-  <div class="field"><label>当前密码</label><input class="input" id="forceOld" type="password"></div>
-  <div class="field"><label>新密码</label><input class="input" id="forceNew" type="password"></div>
-  <div class="field"><label>确认新密码</label><input class="input" id="forceNew2" type="password"></div>
-  <button class="btn btn-primary btn-block" id="forceSubmit">更新密码并进入</button>
+  <div class="field"><label id="lbOld"></label><input class="input" id="forceOld" type="password"></div>
+  <div class="field"><label id="lbNew"></label><input class="input" id="forceNew" type="password"></div>
+  <div class="field"><label id="lbNew2"></label><input class="input" id="forceNew2" type="password"></div>
+  <button class="btn btn-primary btn-block" id="forceSubmit"></button>
 </div></div></div>
 
-<!-- CONSOLE -->
 <div id="view-console" style="display:none"><div class="shell">
   <aside class="sidebar" id="sidebar"></aside>
   <main class="main" id="main"></main>
@@ -235,259 +222,405 @@ textarea.input{height:auto;padding:10px 13px;resize:vertical}
 <script>
 (()=>{
 const $=s=>document.querySelector(s);
-const ICONS={bolt:'<path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/>',key:'<circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2m-4 2l3 3"/>',chart:'<path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/>',store:'<path d="M3 9l1.5-5h15L21 9M4 9v11h16V9M9 20v-6h6v6"/>',grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',wallet:'<rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20M16 15h2"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M16 14.5c2.8.3 5 2.3 5 5.5"/>',server:'<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/>',box:'<path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/>',cart:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.4a2 2 0 002 1.6h7.7a2 2 0 002-1.6L21 7H6"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',moon:'<path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/>',logout:'<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>',eye:'<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/>',copy:'<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>',refresh:'<path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0114.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15"/>',plus:'<path d="M12 5v14M5 12h14"/>',sync:'<path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0115-6.7L21 8M3 22v-6h6"/><path d="M21 12a9 9 0 01-15 6.7L3 16"/>',shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'};
+const ICONS={bolt:'<path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/>',key:'<circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2m-4 2l3 3"/>',chart:'<path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/>',store:'<path d="M3 9l1.5-5h15L21 9M4 9v11h16V9M9 20v-6h6v6"/>',grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',wallet:'<rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20M16 15h2"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M16 14.5c2.8.3 5 2.3 5 5.5"/>',server:'<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',box:'<path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/>',cart:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.4a2 2 0 002 1.6h7.7a2 2 0 002-1.6L21 7H6"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',moon:'<path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/>',logout:'<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>',eye:'<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/>',copy:'<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>',refresh:'<path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0114.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15"/>',plus:'<path d="M12 5v14M5 12h14"/>',sync:'<path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0115-6.7L21 8M3 22v-6h6"/><path d="M21 12a9 9 0 01-15 6.7L3 16"/>',shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',megaphone:'<path d="M3 11l18-7v16L3 13v-2z"/><path d="M11.6 16.8a3 3 0 11-5.8-1.6"/>',trophy:'<path d="M8 21h8M12 17v4M7 4h10v6a5 5 0 01-10 0V4z"/><path d="M7 6H4a2 2 0 002 4h1M17 6h3a2 2 0 01-2 4h-1"/>',globe:'<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 010 20 15 15 0 010-20z"/>'};
 const ic=(n,sz=18)=>`<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]||''}</svg>`;
-document.querySelectorAll('[data-ic]').forEach(e=>e.innerHTML=ic(e.dataset.ic,20));
 $('#menuToggle').innerHTML=ic('list',18);
+
+/* ---------- i18n ---------- */
+let lang=localStorage.getItem('gw_lang')||'zh';
+const I18N={
+zh:{
+ nav_pricing:'模型广场',nav_rank:'排行榜',nav_market:'Key 市场',login:'登录',register:'注册',logout:'退出',theme:'主题',
+ hero_t:'一个 Key，<span class="grad">接通全部模型</span>',hero_s:'轻量高性能的 Rust AI API 网关。注册即可创建令牌、查看用量账单，在 Key 市场交易 API 资源。单二进制部署，为有限服务器与高并发而生。',
+ f1t:'高性能 · 低占用',f1s:'Rust + SQLite WAL，单二进制免安装，内存占用极低，面向成千上万并发设计。',
+ f2t:'令牌自助管理',f2s:'随时创建、查看、撤销自己的 API Key，密钥加密存储，像 New API 一样可查回。',
+ f3t:'积分与账单',f3s:'清晰的积分账本，支持用户间转账；24 小时用量统计与最近 100 条计费。',
+ f4t:'Key 交易市场',f4s:'官方市场买断 Key；自由市场发布单模型渠道，按用量排行，30 天有效可续期。',
+ pricing_title:'模型广场',rank_title:'排行榜 · 最近 24 小时',
+ th_model:'模型',th_in:'输入 / 百万 Token',th_out:'输出 / 百万 Token',th_cur:'币种',th_status:'状态',
+ th_rank:'排名',th_requests:'调用次数',th_tokens:'Token 总量',th_user:'用户',
+ available:'可用',empty_models:'暂无已启用模型',empty_rank:'暂无排行数据',
+ auth_login_t:'登录',auth_login_s:'登录你的控制台',auth_reg_t:'注册',auth_reg_s:'创建账号，即刻使用',auth_setup_t:'初始化管理员',auth_setup_s:'首次使用，请设置管理员密码',
+ lb_user:'用户名',lb_pass:'密码',lb_email:'邮箱（可选）',lb_captcha:'验证码',
+ alt_reg:'还没有账号？<a id="altReg">立即注册</a>',alt_login:'已有账号？<a id="altLogin">直接登录</a>',
+ force_t:'修改初始密码',force_s:'首次登录需设置符合规则的新密码（8–128 位，含字母和数字，或≥12位）',lb_old:'当前密码',lb_new:'新密码',lb_new2:'确认新密码',force_btn:'更新密码并进入',
+ g_personal:'个人',g_admin:'管理',
+ p_overview:'数据概览',p_keys:'我的令牌',p_points:'我的积分',p_bills:'我的账单',p_market:'Key 市场',p_purchases:'我的购买',p_listings:'我的上架',p_models:'模型广场',p_rank:'排行榜',
+ p_ann:'公告管理',p_channels:'渠道管理',p_users:'用户管理',p_adminbills:'全部账单',p_adminmarket:'市场管理',p_platform:'平台统计',p_settings:'系统设置',
+ sub_overview:'账户状态、24 小时用量与公告。',refresh:'刷新',
+ st_points:'积分余额',st_points_nt:'可用于市场交易与转账',st_keys:'启用令牌',st_keys_nt:'共 {n} 个',st_bills24:'24h 调用',st_bills24_nt:'近 24 小时请求数',st_tokens24:'24h Token',st_models:'可用模型',st_models_nt:'目录已启用',
+ ann_title:'公告',account_info:'账户信息',
+ keys_sub:'创建、查看、撤销你的 API Key。密钥加密存储，可随时查回。',key_new:'创建令牌',th_name:'名称',th_prefix:'前缀',th_created:'创建时间',th_ops:'操作',
+ reveal:'查看',revoke:'撤销',key_modal_t:'创建令牌',key_modal_s:'密钥仅在创建时完整显示一次，之后可随时查回。',key_name:'令牌名称',create:'创建',cancel:'取消',
+ key_done_t:'令牌已创建',key_done_s:'请妥善保存，也可随时在列表中查回。',copy:'复制',done:'完成',key_reveal_t:'令牌密钥',close:'关闭',
+ revoke_t:'撤销令牌',revoke_s:'撤销后该 Key 将立即失效，确定？',
+ points_sub:'清晰账本：每一笔变动都有记录。支持用户间转账。',transfer:'转账',pt_bal:'当前积分余额',pt_nt:'1 积分 = 1 单位',ledger:'积分账本',th_time:'时间',th_kind:'类型',th_delta:'变动',th_after:'变动后余额',th_note:'备注',
+ tf_t:'积分转账',tf_s:'转给其他注册用户，实时到账。',tf_to:'对方用户名',tf_amt:'积分数量',tf_note:'备注（可选）',tf_ok:'转账',
+ bills_sub:'24 小时用量统计与最近 100 条计费。',bills_detail:'用量明细（最近 100 条）',query:'查询',
+ d1:'近 24 小时',d7:'近 7 天',d30:'近 30 天',d90:'近 90 天',
+ th_in_tok:'输入 Token',th_out_tok:'输出 Token',th_fee:'费用',
+ market_sub:'官方市场买断 Key；自由市场按量中转、按用量排行。',tab_official:'官方市场',tab_free:'自由市场',
+ mk_sell:'我要上架',mk_notice:'自由市场：发布单模型渠道，他人经平台中转调用，你获得 80% 收益，平台收 20%。上架 30 天有效，可提前续期；全平台最多 1000 个。',
+ th_seller:'卖家',th_price:'价格（积分）',th_usage:'用量(Token)',th_expires:'到期',buy:'购买',renew:'续期',remove:'下架',
+ buy_t:'确认购买',buy_s:'购买「{t}」需支付 {p} 积分，确定？',
+ free_pub_t:'上架自由市场',free_pub_s:'仅限一个模型。需积分 ≥ {min}。成交按量结算：你得 80%。',fp_title:'商品标题',fp_url:'API 地址 (Base URL)',fp_key:'API Key',fp_model:'模型（单选）',fp_ok:'上架',
+ renew_t:'续期上架',renew_s:'续期后有效期延长 30 天，确定？',
+ rm_t:'下架商品',rm_s:'下架后不再展示，确定？',
+ purchases_sub:'已购 Key 与 API 地址，点击可查看完整密钥。',th_paid:'支付',th_fee2:'服务费',view_key:'查看 Key',
+ listings_sub:'你的官方买断与自由市场上架。',st_active:'在售',st_sold:'已售出',st_removed:'已下架',
+ models_sub:'可用模型与单价（每百万 Token）。',
+ rank_sub:'平台用量排行：最佳 24 小时用户与最近模型调用量。',tab_users:'最佳 24 小时',tab_models:'模型调用量',window:'时间窗口',h24:'24 小时',h168:'7 天',
+ ann_sub:'发布与管理站点公告。',ann_new:'发布公告',ann_title_f:'标题',ann_content:'内容',ann_level:'级别',ann_pinned:'置顶',ann_pin:'置顶',ann_del:'删除',
+ lv_info:'信息',lv_warn:'警告',lv_success:'成功',
+ channels_sub:'配置上游渠道，一键同步模型列表。',ch_new:'添加渠道',ch_name:'渠道名称',ch_prov:'提供方',ch_url:'Base URL',ch_key:'上游 API Key',ch_add:'添加',ch_models:'模型数',ch_sync:'同步模型',ch_del:'删除',syncing:'同步中…',
+ users_sub:'管理账号、角色与积分。可为用户发放/扣减积分。',u_new:'新建用户',u_pass:'初始密码',u_points:'初始积分',u_role:'角色',u_last:'最近活跃',role_admin:'管理员',role_user:'用户',u_pts:'积分',u_del:'注销',
+ up_t:'调整积分 · {n}',up_s:'正数为发放，负数为扣减。',up_delta:'变动量',up_ok:'确认',
+ ud_t:'注销用户',ud_s:'将删除该用户资料与令牌，账单去关联。积分需先清零。',
+ adminbills_sub:'全站用量与费用明细（最近 100 条）。',th_uid:'用户 ID',
+ adminmarket_sub:'查看全部上架商品与状态。',
+ platform_sub:'平台收益与运营概览。',pf_fee:'平台服务费收益',pf_fee_nt:'积分 · 费率 {p}%',pf_users:'注册用户',pf_users_nt:'总账号数',pf_list:'在售商品',pf_list_nt:'市场活跃上架',pf_deals:'累计成交',pf_deals_nt:'笔交易',pf_total:'用户积分总量',pf_total_nt:'流通中积分',
+ settings_sub:'数据保留、隐私清理与运行信息。',run_cfg:'运行配置',run_body:'存储引擎：SQLite（WAL，1 写 + 3 读连接池）<br>密码哈希：PBKDF2-HMAC-SHA256 · 100,000 轮<br>密钥加密：ChaCha20-Poly1305<br>会话有效期：7 天 · 请求体上限 2 MiB',
+ clean_t:'隐私保留清理',clean_btn:'执行清理',clean_body:'删除 365 天未活跃且积分为零的普通用户及其令牌，账单去关联；账单仅保留 90 天。',clean_confirm:'执行隐私清理',clean_confirm_s:'将移除无积分不活跃账户并清理过期账单，确定？',
+ empty:'暂无数据',copied:'已复制',copy_fail:'复制失败',
+ err_unauth:'请先登录',err_admin:'需要管理员权限',err_points:'积分余额不足',err_captcha:'验证码错误',err_captcha_exp:'验证码不存在或已过期',err_user_exists:'用户名已存在',err_wrong_pw:'原密码错误',err_weak:'密码不符合规则',err_self_transfer:'不能给自己转账',err_overdraft:'积分余额不足',err_notfound:'不存在',err_conflict:'冲突',err_single_model:'自由市场每个上架仅限一个模型',err_publish_condition:'发布自由市场需积分 ≥ 100',err_cap:'市场上架已达上限 1000',err_unknown_model:'模型不在平台目录中',err_not_owner:'只能操作自己的上架',err_expired:'已到期或已下架，无法续期',err_not_buyable:'自由市场为按量中转，不可买断',err_self_buy:'不能购买自己的商品',err_model_unavail:'模型不可用：无官方渠道或自由市场上架',err_upstream:'上游连接失败',err_bad_json:'请求体非 JSON',err_missing_model:'缺少 model 字段',err_invalid_key:'API Key 无效或已撤销',
+ kind_register_bonus:'注册奖励',kind_admin_grant:'管理员发放',kind_admin_deduct:'管理员扣减',kind_transfer_in:'转入',kind_transfer_out:'转出',kind_purchase:'购买支出',kind_sale:'售出收入',kind_usage:'调用扣费',
+},
+en:{
+ nav_pricing:'Models',nav_rank:'Rankings',nav_market:'Key Market',login:'Log in',register:'Sign up',logout:'Log out',theme:'Theme',
+ hero_t:'One key, <span class="grad">every model</span>',hero_s:'A lightweight, high-performance Rust AI API gateway. Register to create keys, view usage & bills, and trade API resources on the Key market. Single-binary, built for limited servers and high concurrency.',
+ f1t:'Fast · lean',f1s:'Rust + SQLite WAL, single binary, tiny memory footprint, designed for thousands of concurrent calls.',
+ f2t:'Self-serve keys',f2s:'Create, reveal and revoke your own API keys any time. Encrypted at rest, revealable like New API.',
+ f3t:'Points & bills',f3s:'Clear points ledger with user-to-user transfers; 24h usage stats and the latest 100 billing rows.',
+ f4t:'Key marketplace',f4s:'Official market for key buyouts; free market for single-model channels ranked by usage, 30-day TTL with renewal.',
+ pricing_title:'Model plaza',rank_title:'Rankings · last 24h',
+ th_model:'Model',th_in:'Input / M tokens',th_out:'Output / M tokens',th_cur:'Currency',th_status:'Status',
+ th_rank:'Rank',th_requests:'Calls',th_tokens:'Total tokens',th_user:'User',
+ available:'Available',empty_models:'No enabled models',empty_rank:'No ranking data',
+ auth_login_t:'Log in',auth_login_s:'Sign in to your console',auth_reg_t:'Sign up',auth_reg_s:'Create an account to get started',auth_setup_t:'Initialize admin',auth_setup_s:'First run: set the admin password',
+ lb_user:'Username',lb_pass:'Password',lb_email:'Email (optional)',lb_captcha:'Captcha',
+ alt_reg:'No account? <a id="altReg">Sign up</a>',alt_login:'Have an account? <a id="altLogin">Log in</a>',
+ force_t:'Change initial password',force_s:'First login requires a compliant new password (8–128 chars with letter+digit, or ≥12 chars).',lb_old:'Current password',lb_new:'New password',lb_new2:'Confirm new password',force_btn:'Update & enter',
+ g_personal:'Personal',g_admin:'Admin',
+ p_overview:'Overview',p_keys:'My keys',p_points:'My points',p_bills:'My bills',p_market:'Key market',p_purchases:'Purchases',p_listings:'My listings',p_models:'Models',p_rank:'Rankings',
+ p_ann:'Announcements',p_channels:'Channels',p_users:'Users',p_adminbills:'All bills',p_adminmarket:'Market admin',p_platform:'Platform',p_settings:'Settings',
+ sub_overview:'Account, 24h usage and announcements.',refresh:'Refresh',
+ st_points:'Points balance',st_points_nt:'For market & transfers',st_keys:'Active keys',st_keys_nt:'{n} total',st_bills24:'24h calls',st_bills24_nt:'requests in last 24h',st_tokens24:'24h tokens',st_models:'Models',st_models_nt:'enabled in catalog',
+ ann_title:'Announcements',account_info:'Account',
+ keys_sub:'Create, reveal and revoke your API keys. Encrypted at rest, revealable any time.',key_new:'New key',th_name:'Name',th_prefix:'Prefix',th_created:'Created',th_ops:'Actions',
+ reveal:'Reveal',revoke:'Revoke',key_modal_t:'Create key',key_modal_s:'The full secret is shown once at creation; revealable later.',key_name:'Key name',create:'Create',cancel:'Cancel',
+ key_done_t:'Key created',key_done_s:'Save it now; you can reveal it later from the list.',copy:'Copy',done:'Done',key_reveal_t:'Key secret',close:'Close',
+ revoke_t:'Revoke key',revoke_s:'The key stops working immediately. Continue?',
+ points_sub:'A clear ledger: every change recorded. User-to-user transfers supported.',transfer:'Transfer',pt_bal:'Current balance',pt_nt:'1 point = 1 unit',ledger:'Points ledger',th_time:'Time',th_kind:'Type',th_delta:'Change',th_after:'Balance after',th_note:'Note',
+ tf_t:'Transfer points',tf_s:'Send to another registered user, instant.',tf_to:'Recipient username',tf_amt:'Amount',tf_note:'Note (optional)',tf_ok:'Transfer',
+ bills_sub:'24h usage stats and the latest 100 billing rows.',bills_detail:'Usage detail (latest 100)',query:'Query',
+ d1:'Last 24h',d7:'Last 7d',d30:'Last 30d',d90:'Last 90d',
+ th_in_tok:'Input tokens',th_out_tok:'Output tokens',th_fee:'Cost',
+ market_sub:'Official market for buyouts; free market for metered relay ranked by usage.',tab_official:'Official',tab_free:'Free market',
+ mk_sell:'List a key',mk_notice:'Free market: publish a single-model channel; others call it via the platform relay. You earn 80%, platform takes 20%. Listings last 30 days, renewable early; max 1000 platform-wide.',
+ th_seller:'Seller',th_price:'Price (points)',th_usage:'Usage (tokens)',th_expires:'Expires',buy:'Buy',renew:'Renew',remove:'Remove',
+ buy_t:'Confirm purchase',buy_s:'Buy "{t}" for {p} points?',
+ free_pub_t:'List on free market',free_pub_s:'Single model only. Requires ≥ {min} points. Metered settlement: you get 80%.',fp_title:'Title',fp_url:'API base URL',fp_key:'API key',fp_model:'Model (single)',fp_ok:'Publish',
+ renew_t:'Renew listing',renew_s:'Extends validity by 30 days. Continue?',
+ rm_t:'Remove listing',rm_s:'It will no longer be shown. Continue?',
+ purchases_sub:'Purchased keys & API URLs; click to view the full secret.',th_paid:'Paid',th_fee2:'Fee',view_key:'View key',
+ listings_sub:'Your official buyouts and free-market listings.',st_active:'Active',st_sold:'Sold',st_removed:'Removed',
+ models_sub:'Available models and per-million-token prices.',
+ rank_sub:'Platform usage rankings: best 24h users and recent model call volume.',tab_users:'Best 24h',tab_models:'Model calls',window:'Window',h24:'24 hours',h168:'7 days',
+ ann_sub:'Publish and manage site announcements.',ann_new:'New announcement',ann_title_f:'Title',ann_content:'Content',ann_level:'Level',ann_pinned:'Pin',ann_pin:'Pinned',ann_del:'Delete',
+ lv_info:'Info',lv_warn:'Warning',lv_success:'Success',
+ channels_sub:'Configure upstream channels and sync models in one click.',ch_new:'Add channel',ch_name:'Channel name',ch_prov:'Provider',ch_url:'Base URL',ch_key:'Upstream API key',ch_add:'Add',ch_models:'Models',ch_sync:'Sync models',ch_del:'Delete',syncing:'Syncing…',
+ users_sub:'Manage accounts, roles and points. Grant or deduct points.',u_new:'New user',u_pass:'Initial password',u_points:'Initial points',u_role:'Role',u_last:'Last active',role_admin:'Admin',role_user:'User',u_pts:'Points',u_del:'Delete',
+ up_t:'Adjust points · {n}',up_s:'Positive grants, negative deducts.',up_delta:'Delta',up_ok:'Confirm',
+ ud_t:'Delete user',ud_s:'Removes profile & keys; bills anonymized. Points must be zero first.',
+ adminbills_sub:'Site-wide usage and cost (latest 100).',th_uid:'User ID',
+ adminmarket_sub:'All listings and statuses.',
+ platform_sub:'Platform revenue and operations overview.',pf_fee:'Platform fee revenue',pf_fee_nt:'points · rate {p}%',pf_users:'Registered users',pf_users_nt:'total accounts',pf_list:'Active listings',pf_list_nt:'live on market',pf_deals:'Total deals',pf_deals_nt:'transactions',pf_total:'User points total',pf_total_nt:'in circulation',
+ settings_sub:'Retention, privacy cleanup and runtime info.',run_cfg:'Runtime',run_body:'Storage: SQLite (WAL, 1 writer + 3 reader pool)<br>Password: PBKDF2-HMAC-SHA256 · 100k rounds<br>Key encryption: ChaCha20-Poly1305<br>Session TTL 7d · body limit 2 MiB',
+ clean_t:'Privacy retention cleanup',clean_btn:'Run cleanup',clean_body:'Deletes zero-point users inactive 365d and their keys; bills anonymized; bills kept 90d.',clean_confirm:'Run privacy cleanup',clean_confirm_s:'Removes inactive zero-point accounts and expired bills. Continue?',
+ empty:'No data',copied:'Copied',copy_fail:'Copy failed',
+ err_unauth:'Please log in',err_admin:'Admin required',err_points:'Insufficient points',err_captcha:'Wrong captcha',err_captcha_exp:'Captcha missing or expired',err_user_exists:'Username taken',err_wrong_pw:'Wrong current password',err_weak:'Password does not meet rules',err_self_transfer:'Cannot transfer to yourself',err_overdraft:'Insufficient points',err_notfound:'Not found',err_conflict:'Conflict',err_single_model:'Free market allows one model per listing',err_publish_condition:'Free market requires ≥ 100 points',err_cap:'Market cap of 1000 reached',err_unknown_model:'Model not in catalog',err_not_owner:'Only your own listings',err_expired:'Expired or removed; cannot renew',err_not_buyable:'Free market is metered relay, not buyout',err_self_buy:'Cannot buy your own listing',err_model_unavail:'Model unavailable: no channel or free listing',err_upstream:'Upstream connection failed',err_bad_json:'Body is not JSON',err_missing_model:'Missing model field',err_invalid_key:'Invalid or revoked API key',
+ kind_register_bonus:'Signup bonus',kind_admin_grant:'Admin grant',kind_admin_deduct:'Admin deduct',kind_transfer_in:'Transfer in',kind_transfer_out:'Transfer out',kind_purchase:'Purchase',kind_sale:'Sale income',kind_usage:'Usage charge',
+}};
+const t=(k,vars)=>{let s=(I18N[lang]&&I18N[lang][k])||I18N.zh[k]||k;if(vars)for(const[v,val]of Object.entries(vars))s=s.replaceAll('{'+v+'}',val);return s};
+const ERRMAP={unauthorized:'err_unauth',admin_access_denied:'err_admin',insufficient_points:'err_points',captcha_wrong:'err_captcha',captcha_invalid:'err_captcha_exp',user_exists:'err_user_exists',wrong_password:'err_wrong_pw',weak_password:'err_weak',self_transfer:'err_self_transfer',not_found:'err_notfound',conflict:'err_conflict',single_model:'err_single_model',publish_condition:'err_publish_condition',unknown_model:'err_unknown_model',not_owner:'err_not_owner',not_buyable:'err_not_buyable',self_buy:'err_self_buy',model_unavailable:'err_model_unavail',upstream_unreachable:'err_upstream',bad_json:'err_bad_json',missing_model:'err_missing_model'};
+function errMsg(e){const code=e.code; if(code&&ERRMAP[code])return t(ERRMAP[code]); return e.message}
 
 let session=null;try{session=JSON.parse(localStorage.getItem('gw_session'))}catch{}
 let theme=localStorage.getItem('gw_theme')||'light';
 document.documentElement.dataset.theme=theme;
 let captchaId='';
-
 const toast=$('#toast');let toastT;
 function showToast(m){toast.textContent=m;toast.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>toast.classList.remove('show'),2800)}
-async function api(path,opt={}){const h=new Headers(opt.headers||{});if(session?.token)h.set('Authorization','Bearer '+session.token);if(opt.body)h.set('Content-Type','application/json');const r=await fetch(path,{...opt,headers:h,cache:'no-store'});let b={};try{b=await r.json()}catch{};if(!r.ok)throw new Error(b.error?.message||('HTTP '+r.status));return b}
+async function api(path,opt={}){const h=new Headers(opt.headers||{});if(session?.token)h.set('Authorization','Bearer '+session.token);if(opt.body)h.set('Content-Type','application/json');const r=await fetch(path,{...opt,headers:h,cache:'no-store'});let b={};try{b=await r.json()}catch{};if(!r.ok){const e=new Error(b.error?.message||('HTTP '+r.status));e.code=b.error?.code;throw e}return b}
 const money=(v,c,d)=>{const r=BigInt(v),s=10n**BigInt(d),m=(r/s).toString(),f=(r%s).toString().padStart(d,'0');return c+' '+(d?m+'.'+f:m)};
-const fmtDate=v=>new Date(v*1000).toLocaleString('zh-CN',{hour12:false});
+const fmtDate=v=>new Date(v*1000).toLocaleString(lang==='zh'?'zh-CN':'en-US',{hour12:false});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function badge(t,cls){return `<span class="badge ${cls}"><span class="dot"></span>${t}</span>`}
+const badge=(txt,cls)=>`<span class="badge ${cls}"><span class="dot"></span>${txt}</span>`;
+const daysSel=(id,sel)=>`<select class="select" id="${id}" style="width:auto"><option value="1"${sel==1?' selected':''}>${t('d1')}</option><option value="7"${sel==7?' selected':''}>${t('d7')}</option><option value="30"${sel==30?' selected':''}>${t('d30')}</option><option value="90"${sel==90?' selected':''}>${t('d90')}</option></select>`;
 
-/* theme + topbar */
 function renderTop(){
   const tr=$('#topRight');
-  const themeBtn=`<button class="icon-btn" id="themeBtn" title="切换主题">${ic(theme==='dark'?'sun':'moon',17)}</button>`;
-  if(session){tr.innerHTML=themeBtn+`<div class="userchip"><span class="avatar">${esc(session.username[0].toUpperCase())}</span><span><span class="nm">${esc(session.username)}</span><br><span class="rl">${session.role===1?'管理员':'用户'}</span></span></div><button class="icon-btn" id="logoutBtn" title="退出">${ic('logout',17)}</button>`;
-    $('#logoutBtn').onclick=async()=>{try{await api('/api/logout',{method:'POST'})}catch{}session=null;localStorage.removeItem('gw_session');location.reload()};
-  }else{tr.innerHTML=themeBtn+`<button class="btn btn-ghost btn-sm" id="topLogin">登录</button><button class="btn btn-primary btn-sm" id="topReg">注册</button>`;
+  const themeBtn=`<button class="icon-btn" id="themeBtn" title="${t('theme')}">${ic(theme==='dark'?'sun':'moon',17)}</button>`;
+  const langBtn=`<button class="icon-btn lang-btn" id="langBtn">${lang==='zh'?'EN':'中'}</button>`;
+  if(session){tr.innerHTML=langBtn+themeBtn+`<div class="userchip"><span class="avatar">${esc(session.username[0].toUpperCase())}</span><span><span class="nm">${esc(session.username)}</span><br><span class="rl">${session.role===1?t('role_admin'):t('role_user')}</span></span></div><button class="icon-btn" id="logoutBtn" title="${t('logout')}">${ic('logout',17)}</button>`;
+    $('#logoutBtn').onclick=async()=>{try{await api('/api/logout',{method:'POST'})}catch{}session=null;localStorage.removeItem('gw_session');renderAll();show('view-public')};
+  }else{tr.innerHTML=langBtn+themeBtn+`<button class="btn btn-ghost btn-sm" id="topLogin">${t('login')}</button><button class="btn btn-primary btn-sm" id="topReg">${t('register')}</button>`;
     $('#topLogin').onclick=()=>openAuth('login');$('#topReg').onclick=()=>openAuth('register');}
   $('#themeBtn').onclick=()=>{theme=theme==='dark'?'light':'dark';document.documentElement.dataset.theme=theme;localStorage.setItem('gw_theme',theme);renderTop()};
+  $('#langBtn').onclick=()=>{lang=lang==='zh'?'en':'zh';localStorage.setItem('gw_lang',lang);renderAll();if($('#view-console').style.display!=='none'){renderSidebar();page(currentPage)}else if($('#view-auth').style.display!=='none'){openAuth(authMode)}else{renderPublic()}};
+  // top nav: logged-in -> console pages; guest -> public sections
+  const tn=$('#topNav');
+  if(session){tn.innerHTML=`<a data-cpage="models">${t('nav_pricing')}</a><a data-cpage="rank">${t('nav_rank')}</a><a data-cpage="market">${t('nav_market')}</a>`;
+    tn.querySelectorAll('a').forEach(a=>a.onclick=()=>{show('view-console');page(a.dataset.cpage)});
+  }else{tn.innerHTML=`<a data-pub="pricingTitle">${t('nav_pricing')}</a><a data-pub="rankTitle">${t('nav_rank')}</a>`;
+    tn.querySelectorAll('a').forEach(a=>a.onclick=()=>{show('view-public');setTimeout(()=>$('#'+a.dataset.pub)?.scrollIntoView({behavior:'smooth'}),50)});}
 }
 $('#menuToggle').onclick=()=>$('#sidebar').classList.toggle('open');
-document.querySelectorAll('#topNav a').forEach(a=>a.onclick=()=>{show('view-public');setTimeout(()=>{const el=$('#'+a.dataset.goto);if(el)el.scrollIntoView({behavior:'smooth'})},50)});
-
-/* views */
 function show(v){['view-public','view-auth','view-force','view-console'].forEach(id=>$('#'+id).style.display=(id===v)?'':'none')}
 
 /* auth */
 let authMode='login';
 async function loadCaptcha(){try{const c=await api('/api/captcha');captchaId=c.captcha_id;$('#captchaImg').innerHTML=c.svg}catch{}}
-$('#captchaImg')&&($('#captchaImg').onclick=loadCaptcha);
-function openAuth(mode){authMode=mode;show('view-auth');$('#authErr').className='alert err';$('#authErr').style.display='none';
-  const cfg={login:['登录','登录你的控制台','登录',false,false],register:['注册','创建账号，即刻使用','注册',true,true],setup:['初始化管理员','首次使用，请设置管理员密码','完成初始化',false,false]}[mode];
+$('#captchaImg').onclick=loadCaptcha;
+function openAuth(mode){authMode=mode;show('view-auth');$('#authErr').style.display='none';
+  const cfg={login:[t('auth_login_t'),t('auth_login_s'),t('login'),false,false],register:[t('auth_reg_t'),t('auth_reg_s'),t('register'),true,true],setup:[t('auth_setup_t'),t('auth_setup_s'),t('force_btn'),false,false]}[mode];
   $('#authTitle').textContent=cfg[0];$('#authSub').textContent=cfg[1];$('#authSubmit').textContent=cfg[2];
+  $('#lbUser').textContent=t('lb_user');$('#lbPass').textContent=t('lb_pass');$('#lbEmail').textContent=t('lb_email');$('#lbCaptcha').textContent=t('lb_captcha');
   $('#authEmailField').style.display=cfg[3]?'':'none';$('#authCaptchaField').style.display=cfg[4]?'':'none';
   $('#authUser').value='';$('#authPass').value='';$('#authEmail').value='';$('#authCaptcha').value='';
   if(cfg[4])loadCaptcha();
-  $('#authAlt').innerHTML=mode==='login'?'还没有账号？<a id="altReg">立即注册</a>':mode==='register'?'已有账号？<a id="altLogin">直接登录</a>':'';
+  $('#authAlt').innerHTML=mode==='login'?t('alt_reg'):mode==='register'?t('alt_login'):'';
   const ar=$('#altReg'),al=$('#altLogin');if(ar)ar.onclick=()=>openAuth('register');if(al)al.onclick=()=>openAuth('login');
 }
 async function submitAuth(){
-  const u=$('#authUser').value.trim(),p=$('#authPass').value;
-  const err=$('#authErr');err.style.display='none';
+  const u=$('#authUser').value.trim(),p=$('#authPass').value;const err=$('#authErr');err.style.display='none';
   try{
     let body,path;
-    if(authMode==='login'){path='/api/login';body={username:u,password:p}}
-    else if(authMode==='register'){path='/api/register';body={username:u,password:p,email:$('#authEmail').value.trim(),captcha_id:captchaId,captcha_code:$('#authCaptcha').value.trim()}}
+    if(authMode==='register'){path='/api/register';body={username:u,password:p,email:$('#authEmail').value.trim(),captcha_id:captchaId,captcha_code:$('#authCaptcha').value.trim()}}
     else{path='/api/login';body={username:u,password:p}}
     const r=await api(path,{method:'POST',body:JSON.stringify(body)});
     session={token:r.token,id:r.id,username:r.username,role:r.role};localStorage.setItem('gw_session',JSON.stringify(session));
-    if(r.must_change){show('view-force');$('#forceOld').value=p;return}
+    if(r.must_change){show('view-force');$('#forceOld').value=p;renderForce();return}
     enterConsole();
-  }catch(e){err.textContent=e.message;err.style.display='block';if(authMode==='register')loadCaptcha()}
+  }catch(e){err.textContent=errMsg(e);err.style.display='block';if(authMode==='register')loadCaptcha()}
 }
 $('#authSubmit').onclick=submitAuth;
 $('#authPass').addEventListener('keydown',e=>{if(e.key==='Enter')submitAuth()});
-$('#heroLogin').onclick=()=>openAuth('login');$('#heroRegister').onclick=()=>openAuth('register');
+function renderForce(){$('#forceTitle').textContent=t('force_t');$('#forceSub').textContent=t('force_s');$('#lbOld').textContent=t('lb_old');$('#lbNew').textContent=t('lb_new');$('#lbNew2').textContent=t('lb_new2');$('#forceSubmit').textContent=t('force_btn')}
 $('#forceSubmit').onclick=async()=>{
   const o=$('#forceOld').value,n=$('#forceNew').value,n2=$('#forceNew2').value;const err=$('#forceErr');err.style.display='none';
-  if(n!==n2){err.textContent='两次输入的新密码不一致';err.style.display='block';return}
-  try{await api('/api/change-password',{method:'POST',body:JSON.stringify({old_password:o,new_password:n})});showToast('密码已更新');enterConsole()}
-  catch(e){err.textContent=e.message;err.style.display='block'}
+  if(n!==n2){err.textContent=lang==='zh'?'两次输入的新密码不一致':'New passwords do not match';err.style.display='block';return}
+  try{await api('/api/change-password',{method:'POST',body:JSON.stringify({old_password:o,new_password:n})});showToast(lang==='zh'?'密码已更新':'Password updated');enterConsole()}
+  catch(e){err.textContent=errMsg(e);err.style.display='block'}
 };
 
 /* sidebar + routing */
-const NAV_USER=[['overview','grid','数据概览'],['keys','key','我的令牌'],['points','wallet','我的积分'],['bills','chart','我的账单'],['market','store','Key 市场'],['purchases','cart','我的购买'],['listings','box','我的上架'],['models','list','模型广场']];
-const NAV_ADMIN=[['channels','server','渠道管理'],['adminUsers','users','用户管理'],['adminBills','chart','全部账单'],['adminMarket','store','市场管理'],['platform','shield','平台统计'],['settings','settings','系统设置']];
+const NAV_USER=[['overview','grid','p_overview'],['keys','key','p_keys'],['points','wallet','p_points'],['bills','chart','p_bills'],['market','store','p_market'],['purchases','cart','p_purchases'],['listings','box','p_listings'],['models','list','p_models'],['rank','trophy','p_rank']];
+const NAV_ADMIN=[['ann','megaphone','p_ann'],['channels','server','p_channels'],['adminUsers','users','p_users'],['adminBills','chart','p_adminbills'],['adminMarket','store','p_adminmarket'],['platform','shield','p_platform'],['settings','settings','p_settings']];
 let currentPage='overview';
 function renderSidebar(){
-  let html='<div class="side-group">个人</div>';
-  NAV_USER.forEach(([id,icn,lb])=>html+=`<button class="side-item" data-page="${id}">${ic(icn)}${lb}</button>`);
-  if(session.role===1){html+='<div class="side-group">管理</div>';NAV_ADMIN.forEach(([id,icn,lb])=>html+=`<button class="side-item" data-page="${id}">${ic(icn)}${lb}</button>`)}
+  let html=`<div class="side-group">${t('g_personal')}</div>`;
+  NAV_USER.forEach(([id,icn,k])=>html+=`<button class="side-item" data-page="${id}">${ic(icn)}${t(k)}</button>`);
+  if(session.role===1){html+=`<div class="side-group">${t('g_admin')}</div>`;NAV_ADMIN.forEach(([id,icn,k])=>html+=`<button class="side-item" data-page="${id}">${ic(icn)}${t(k)}</button>`)}
   $('#sidebar').innerHTML=html;
   $('#sidebar').querySelectorAll('.side-item').forEach(b=>b.onclick=()=>{page(b.dataset.page);$('#sidebar').classList.remove('open')});
 }
 function enterConsole(){renderTop();renderSidebar();show('view-console');page('overview')}
-function page(id){
-  currentPage=id;
-  $('#sidebar').querySelectorAll('.side-item').forEach(n=>n.classList.toggle('active',n.dataset.page===id));
-  const fn=PAGES[id];if(fn)fn();
-}
-function head(title,sub,actions=''){return `<div class="page-head"><div><h1>${title}</h1><p class="sub">${sub}</p></div><div class="tools">${actions}</div></div>`}
-function setMain(html){$('#main').innerHTML=html}
-
-/* modal */
-function openModal(html){$('#modalBox').innerHTML=html;$('#modalBg').classList.add('show')}
+function page(id){currentPage=id;$('#sidebar').querySelectorAll('.side-item').forEach(n=>n.classList.toggle('active',n.dataset.page===id));const fn=PAGES[id];if(fn)fn()}
+const head=(title,sub,actions='')=>`<div class="page-head"><div><h1>${title}</h1><p class="sub">${sub}</p></div><div class="tools">${actions}</div></div>`;
+const setMain=h=>{$('#main').innerHTML=h};
+function openModal(h){$('#modalBox').innerHTML=h;$('#modalBg').classList.add('show')}
 function closeModal(){$('#modalBg').classList.remove('show')}
 $('#modalBg').onclick=e=>{if(e.target===$('#modalBg'))closeModal()};
-function confirmModal(title,sub,onOk,danger=true){openModal(`<h3>${title}</h3><p class="sub">${sub}</p><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">取消</button><button class="btn ${danger?'btn-danger':'btn-primary'}" id="mOk">确认</button></div>`);$('#mCancel').onclick=closeModal;$('#mOk').onclick=async()=>{closeModal();await onOk()}}
-function copyText(t){navigator.clipboard?.writeText(t).then(()=>showToast('已复制')).catch(()=>showToast('复制失败'))}
+function confirmModal(title,sub,onOk,danger=true){openModal(`<h3>${title}</h3><p class="sub">${sub}</p><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${t('cancel')}</button><button class="btn ${danger?'btn-danger':'btn-primary'}" id="mOk">${t('up_ok')}</button></div>`);$('#mCancel').onclick=closeModal;$('#mOk').onclick=async()=>{closeModal();await onOk()}}
+function copyText(x){navigator.clipboard?.writeText(x).then(()=>showToast(t('copied'))).catch(()=>showToast(t('copy_fail')))}
+const emptyRow=(cols,icon,msg)=>`<tr><td colspan="${cols}"><div class="empty">${ic(icon,32)}${msg}</div></td></tr>`;
 
-/* ---- pages ---- */
 const PAGES={};
-
 PAGES.overview=async()=>{
-  setMain(head('数据概览','账户状态与近期用量',`<button class="btn btn-ghost btn-sm" id="ovRefresh">${ic('refresh',15)} 刷新</button>`)+`<div class="stats" id="ovStats"></div><div id="ovRecent"></div>`);
-  $('#ovRefresh').onclick=()=>PAGES.overview();
+  setMain(head(t('p_overview'),t('sub_overview'),`<button class="btn btn-ghost btn-sm" id="ovR">${ic('refresh',15)} ${t('refresh')}</button>`)+`<div class="stats" id="ovStats"></div><div class="panel"><div class="panel-head"><h2>${t('ann_title')}</h2></div><div class="panel-body" id="ovAnn"></div></div><div class="panel"><div class="panel-head"><h2>${t('account_info')}</h2></div><div class="panel-body" id="ovAcc" style="color:var(--text2);font-size:13px"></div></div>`);
+  $('#ovR').onclick=()=>PAGES.overview();
   try{
-    const [me,keys,bills,models]=await Promise.all([api('/api/me'),api('/api/user/keys'),api('/api/user/bills?days=7&limit=1'),api('/v1/models')]);
+    const [me,keys,stats,models,ann]=await Promise.all([api('/api/me'),api('/api/user/keys'),api('/api/user/stats'),api('/v1/models'),api('/api/announcements')]);
     $('#ovStats').innerHTML=`
-      <div class="stat"><div class="lb">${ic('wallet',15)} 积分余额</div><div class="vl num">${me.points}</div><div class="nt">可用于市场交易与转账</div></div>
-      <div class="stat"><div class="lb">${ic('key',15)} 启用令牌</div><div class="vl num">${keys.data.filter(k=>k.active).length}</div><div class="nt">共 ${keys.total} 个</div></div>
-      <div class="stat"><div class="lb">${ic('chart',15)} 近 7 天账单</div><div class="vl num">${bills.total}</div><div class="nt">条记录</div></div>
-      <div class="stat"><div class="lb">${ic('list',15)} 可用模型</div><div class="vl num">${models.data.length}</div><div class="nt">目录已启用</div></div>`;
-    $('#ovRecent').innerHTML=`<div class="panel"><div class="panel-head"><h2>账户信息</h2></div><div class="panel-body" style="color:var(--text2);font-size:13px">用户名 <b style="color:var(--text)">${esc(me.username)}</b> · ID ${me.id} · 角色 ${me.role===1?'管理员':'普通用户'} · 邮箱 ${esc(me.email)||'未设置'}</div></div>`;
-  }catch(e){if(/登录/.test(e.message)){session=null;localStorage.removeItem('gw_session');location.reload()}else showToast(e.message)}
+      <div class="stat"><div class="lb">${ic('wallet',15)} ${t('st_points')}</div><div class="vl num">${me.points}</div><div class="nt">${t('st_points_nt')}</div></div>
+      <div class="stat"><div class="lb">${ic('key',15)} ${t('st_keys')}</div><div class="vl num">${keys.data.filter(k=>k.active).length}</div><div class="nt">${t('st_keys_nt',{n:keys.total})}</div></div>
+      <div class="stat"><div class="lb">${ic('chart',15)} ${t('st_bills24')}</div><div class="vl num">${stats.requests}</div><div class="nt">${t('st_bills24_nt')}</div></div>
+      <div class="stat"><div class="lb">${ic('bolt',15)} ${t('st_tokens24')}</div><div class="vl num">${stats.input_tokens+stats.output_tokens}</div><div class="nt">${t('st_models_nt')} · ${models.data.length}</div></div>`;
+    $('#ovAnn').innerHTML=ann.data.length?ann.data.map(a=>`<div class="ann-item ${a.level}">${ic('megaphone',16)}<div><b>${esc(a.title)}</b><div style="margin-top:3px">${esc(a.content)}</div></div></div>`).join(''):`<div class="empty">${t('empty')}</div>`;
+    $('#ovAcc').innerHTML=`${esc(me.username)} · ID ${me.id} · ${me.role===1?t('role_admin'):t('role_user')} · ${esc(me.email)||'—'}`;
+  }catch(e){if(/登录|log in/i.test(errMsg(e))){session=null;localStorage.removeItem('gw_session');renderAll();show('view-public')}else showToast(errMsg(e))}
 };
-
 PAGES.keys=async()=>{
-  setMain(head('我的令牌','创建、查看、撤销你的 API Key。密钥加密存储，可随时查回。',`<button class="btn btn-primary btn-sm" id="keyNew">${ic('plus',15)} 创建令牌</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>名称</th><th>前缀</th><th>创建时间</th><th>状态</th><th style="text-align:right">操作</th></tr></thead><tbody id="keyRows"></tbody></table></div></div>`);
-  $('#keyNew').onclick=()=>{openModal(`<h3>创建令牌</h3><p class="sub">密钥仅在创建时完整显示一次，之后可随时查回。</p><div class="field"><label>令牌名称</label><input class="input" id="nkName" placeholder="例如：我的客户端"></div><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">取消</button><button class="btn btn-primary" id="nkOk">创建</button></div>`);
-    $('#mCancel').onclick=closeModal;$('#nkOk').onclick=async()=>{const name=$('#nkName').value.trim();if(!name)return showToast('请填写名称');try{const r=await api('/api/user/keys',{method:'POST',body:JSON.stringify({name})});closeModal();openModal(`<h3>令牌已创建</h3><p class="sub">请妥善保存，也可随时在列表中查回。</p><div class="secret-box">${esc(r.secret)}</div><div class="modal-actions"><button class="btn btn-ghost" id="cpSecret">${ic('copy',15)} 复制</button><button class="btn btn-primary" id="mDone">完成</button></div>`);$('#cpSecret').onclick=()=>copyText(r.secret);$('#mDone').onclick=()=>{closeModal();PAGES.keys()}}catch(e){showToast(e.message)}}};
-  try{const r=await api('/api/user/keys');const tb=$('#keyRows');
-    if(!r.data.length){tb.innerHTML=`<tr><td colspan="5"><div class="empty">${ic('key',32)}还没有令牌，点击右上角创建</div></td></tr>`;return}
-    tb.innerHTML=r.data.map(k=>`<tr><td class="cell-main">${esc(k.name)}</td><td class="mono">${esc(k.prefix)}…</td><td class="num">${fmtDate(k.created_at)}</td><td>${k.active?badge('启用','green'):badge('已撤销','gray')}</td><td style="text-align:right;white-space:nowrap"><button class="btn btn-ghost btn-sm" data-reveal="${k.id}">${ic('eye',14)} 查看</button> ${k.active?`<button class="btn btn-danger btn-sm" data-revoke="${k.id}">撤销</button>`:''}</td></tr>`).join('');
-    tb.querySelectorAll('[data-reveal]').forEach(b=>b.onclick=async()=>{try{const r=await api(`/api/user/keys/${b.dataset.reveal}/reveal`,{method:'POST'});openModal(`<h3>令牌密钥</h3><div class="secret-box">${esc(r.secret)}</div><div class="modal-actions"><button class="btn btn-ghost" id="cpS">${ic('copy',15)} 复制</button><button class="btn btn-primary" id="mDone">关闭</button></div>`);$('#cpS').onclick=()=>copyText(r.secret);$('#mDone').onclick=closeModal}catch(e){showToast(e.message)}});
-    tb.querySelectorAll('[data-revoke]').forEach(b=>b.onclick=()=>confirmModal('撤销令牌','撤销后该 Key 将立即失效，确定？',async()=>{try{await api(`/api/user/keys/${b.dataset.revoke}`,{method:'DELETE'});showToast('已撤销');PAGES.keys()}catch(e){showToast(e.message)}}));
-  }catch(e){showToast(e.message)}
+  setMain(head(t('p_keys'),t('keys_sub'),`<button class="btn btn-primary btn-sm" id="kNew">${ic('plus',15)} ${t('key_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${t('th_name')}</th><th>${t('th_prefix')}</th><th>${t('th_created')}</th><th>${t('th_status')}</th><th style="text-align:right">${t('th_ops')}</th></tr></thead><tbody id="kRows"></tbody></table></div></div>`);
+  $('#kNew').onclick=()=>{openModal(`<h3>${t('key_modal_t')}</h3><p class="sub">${t('key_modal_s')}</p><div class="field"><label>${t('key_name')}</label><input class="input" id="nkName"></div><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${t('cancel')}</button><button class="btn btn-primary" id="nkOk">${t('create')}</button></div>`);
+    $('#mCancel').onclick=closeModal;$('#nkOk').onclick=async()=>{const name=$('#nkName').value.trim();if(!name)return showToast(t('key_name'));try{const r=await api('/api/user/keys',{method:'POST',body:JSON.stringify({name})});closeModal();openModal(`<h3>${t('key_done_t')}</h3><p class="sub">${t('key_done_s')}</p><div class="secret-box">${esc(r.secret)}</div><div class="modal-actions"><button class="btn btn-ghost" id="cpS">${ic('copy',15)} ${t('copy')}</button><button class="btn btn-primary" id="mDone">${t('done')}</button></div>`);$('#cpS').onclick=()=>copyText(r.secret);$('#mDone').onclick=()=>{closeModal();PAGES.keys()}}catch(e){showToast(errMsg(e))}}};
+  try{const r=await api('/api/user/keys');const tb=$('#kRows');
+    if(!r.data.length){tb.innerHTML=emptyRow(5,'key',t('empty'));return}
+    tb.innerHTML=r.data.map(k=>`<tr><td class="cell-main">${esc(k.name)}</td><td class="mono">${esc(k.prefix)}…</td><td class="num">${fmtDate(k.created_at)}</td><td>${k.active?badge(t('st_active'),'green'):badge(t('st_removed'),'gray')}</td><td style="text-align:right;white-space:nowrap"><button class="btn btn-ghost btn-sm" data-rev="${k.id}">${ic('eye',14)} ${t('reveal')}</button> ${k.active?`<button class="btn btn-danger btn-sm" data-rv="${k.id}">${t('revoke')}</button>`:''}</td></tr>`).join('');
+    tb.querySelectorAll('[data-rev]').forEach(b=>b.onclick=async()=>{try{const r=await api(`/api/user/keys/${b.dataset.rev}/reveal`,{method:'POST'});openModal(`<h3>${t('key_reveal_t')}</h3><div class="secret-box">${esc(r.secret)}</div><div class="modal-actions"><button class="btn btn-ghost" id="cpS">${ic('copy',15)} ${t('copy')}</button><button class="btn btn-primary" id="mDone">${t('close')}</button></div>`);$('#cpS').onclick=()=>copyText(r.secret);$('#mDone').onclick=closeModal}catch(e){showToast(errMsg(e))}});
+    tb.querySelectorAll('[data-rv]').forEach(b=>b.onclick=()=>confirmModal(t('revoke_t'),t('revoke_s'),async()=>{try{await api(`/api/user/keys/${b.dataset.rv}`,{method:'DELETE'});PAGES.keys()}catch(e){showToast(errMsg(e))}}));
+  }catch(e){showToast(errMsg(e))}
 };
-
 PAGES.points=async()=>{
-  setMain(head('我的积分','清晰账本：每一笔变动都有记录。支持用户间转账。',`<button class="btn btn-primary btn-sm" id="ptTransfer">${ic('wallet',15)} 转账</button>`)+`<div class="stats"><div class="stat"><div class="lb">当前积分余额</div><div class="vl num" id="ptBal">—</div><div class="nt">1 积分 = 1 单位</div></div></div><div class="panel"><div class="panel-head"><h2>积分账本</h2></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>时间</th><th>类型</th><th>变动</th><th>变动后余额</th><th>备注</th></tr></thead><tbody id="ptRows"></tbody></table></div></div>`);
-  const KIND={register_bonus:['注册奖励','green'],admin_grant:['管理员发放','green'],admin_deduct:['管理员扣减','red'],transfer_in:['转入','green'],transfer_out:['转出','amber'],purchase:['购买支出','red'],sale:['售出收入','green']};
-  $('#ptTransfer').onclick=()=>{openModal(`<h3>积分转账</h3><p class="sub">转给其他注册用户，实时到账。</p><div class="field"><label>对方用户名</label><input class="input" id="tfTo"></div><div class="field"><label>积分数量</label><input class="input" id="tfAmt" type="number" min="1"></div><div class="field"><label>备注（可选）</label><input class="input" id="tfNote"></div><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">取消</button><button class="btn btn-primary" id="tfOk">转账</button></div>`);
-    $('#mCancel').onclick=closeModal;$('#tfOk').onclick=async()=>{const to=$('#tfTo').value.trim(),amt=parseInt($('#tfAmt').value),note=$('#tfNote').value.trim();if(!to||!amt||amt<=0)return showToast('请填写对方用户名和正整数积分');try{await api('/api/user/points/transfer',{method:'POST',body:JSON.stringify({to_username:to,amount:amt,note})});closeModal();showToast('转账成功');PAGES.points()}catch(e){showToast(e.message)}}};
+  setMain(head(t('p_points'),t('points_sub'),`<button class="btn btn-primary btn-sm" id="ptT">${ic('wallet',15)} ${t('transfer')}</button>`)+`<div class="stats"><div class="stat"><div class="lb">${t('pt_bal')}</div><div class="vl num" id="ptBal">—</div><div class="nt">${t('pt_nt')}</div></div></div><div class="panel"><div class="panel-head"><h2>${t('ledger')}</h2></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${t('th_time')}</th><th>${t('th_kind')}</th><th>${t('th_delta')}</th><th>${t('th_after')}</th><th>${t('th_note')}</th></tr></thead><tbody id="ptRows"></tbody></table></div></div>`);
+  $('#ptT').onclick=()=>{openModal(`<h3>${t('tf_t')}</h3><p class="sub">${t('tf_s')}</p><div class="field"><label>${t('tf_to')}</label><input class="input" id="tfTo"></div><div class="field"><label>${t('tf_amt')}</label><input class="input" id="tfAmt" type="number" min="1"></div><div class="field"><label>${t('tf_note')}</label><input class="input" id="tfNote"></div><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${t('cancel')}</button><button class="btn btn-primary" id="tfOk">${t('tf_ok')}</button></div>`);
+    $('#mCancel').onclick=closeModal;$('#tfOk').onclick=async()=>{const to=$('#tfTo').value.trim(),amt=parseInt($('#tfAmt').value),note=$('#tfNote').value.trim();if(!to||!amt||amt<=0)return showToast(t('tf_amt'));try{await api('/api/user/points/transfer',{method:'POST',body:JSON.stringify({to_username:to,amount:amt,note})});closeModal();PAGES.points()}catch(e){showToast(errMsg(e))}}};
   try{const r=await api('/api/user/points');$('#ptBal').textContent=r.points;const tb=$('#ptRows');
-    if(!r.ledger.length){tb.innerHTML=`<tr><td colspan="5"><div class="empty">${ic('wallet',32)}暂无积分记录</div></td></tr>`;return}
-    tb.innerHTML=r.ledger.map(l=>{const k=KIND[l.kind]||[l.kind,'gray'];return `<tr><td class="num">${fmtDate(l.created_at)}</td><td>${badge(k[0],k[1])}</td><td class="num" style="color:${l.delta>=0?'var(--green)':'var(--red)'};font-weight:600">${l.delta>=0?'+':''}${l.delta}</td><td class="num">${l.balance_after}</td><td style="color:var(--text2)">${esc(l.note)||'—'}</td></tr>`}).join('');
-  }catch(e){showToast(e.message)}
+    if(!r.ledger.length){tb.innerHTML=emptyRow(5,'wallet',t('empty'));return}
+    tb.innerHTML=r.ledger.map(l=>{const cls={register_bonus:'green',admin_grant:'green',admin_deduct:'red',transfer_in:'green',transfer_out:'amber',purchase:'red',sale:'green',usage:'amber'}[l.kind]||'gray';return `<tr><td class="num">${fmtDate(l.created_at)}</td><td>${badge(t('kind_'+l.kind)||l.kind,cls)}</td><td class="num" style="color:${l.delta>=0?'var(--green)':'var(--red)'};font-weight:600">${l.delta>=0?'+':''}${l.delta}</td><td class="num">${l.balance_after}</td><td style="color:var(--text2)">${esc(l.note)||'—'}</td></tr>`}).join('');
+  }catch(e){showToast(errMsg(e))}
 };
-
 PAGES.bills=async()=>{
-  setMain(head('我的账单','按时间范围查看用量与费用。')+`<div class="panel"><div class="panel-head"><h2>用量明细</h2><div class="tools"><select class="select" id="blDays" style="width:auto"><option value="1">近 24 小时</option><option value="7" selected>近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option></select><button class="btn btn-ghost btn-sm" id="blRefresh">${ic('refresh',15)} 查询</button></div></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>时间</th><th>模型</th><th>输入 Token</th><th>输出 Token</th><th>费用</th><th>状态</th></tr></thead><tbody id="blRows"></tbody></table></div></div>`);
-  const load=async()=>{try{const r=await api(`/api/user/bills?days=${$('#blDays').value}&limit=200`);const tb=$('#blRows');if(!r.data.length){tb.innerHTML=`<tr><td colspan="6"><div class="empty">${ic('chart',32)}所选范围暂无账单</div></td></tr>`;return}tb.innerHTML=r.data.map(b=>`<tr><td class="num">${fmtDate(b.created_at)}</td><td class="cell-main">${esc(b.model)}</td><td class="num">${b.input_tokens}</td><td class="num">${b.output_tokens}</td><td class="num">${money(b.amount,b.currency,b.minor_digits)}</td><td>${badge(b.status,'gray')}</td></tr>`).join('')}catch(e){showToast(e.message)}};
-  $('#blRefresh').onclick=load;$('#blDays').onchange=load;load();
+  setMain(head(t('p_bills'),t('bills_sub'))+`<div class="stats" id="blStats"></div><div class="panel"><div class="panel-head"><h2>${t('bills_detail')}</h2><div class="tools">${daysSel('blDays',7)}<button class="btn btn-ghost btn-sm" id="blR">${ic('refresh',15)} ${t('query')}</button></div></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${t('th_time')}</th><th>${t('th_model')}</th><th>${t('th_in_tok')}</th><th>${t('th_out_tok')}</th><th>${t('th_fee')}</th><th>${t('th_status')}</th></tr></thead><tbody id="blRows"></tbody></table></div></div>`);
+  const load=async()=>{try{const [st,r]=await Promise.all([api('/api/user/stats'),api(`/api/user/bills?days=${$('#blDays').value}&limit=100`)]);
+    $('#blStats').innerHTML=`<div class="stat"><div class="lb">${t('st_bills24')}</div><div class="vl num">${st.requests}</div><div class="nt">${t('st_bills24_nt')}</div></div><div class="stat"><div class="lb">${t('th_in_tok')}</div><div class="vl num">${st.input_tokens}</div><div class="nt">24h</div></div><div class="stat"><div class="lb">${t('th_out_tok')}</div><div class="vl num">${st.output_tokens}</div><div class="nt">24h</div></div><div class="stat"><div class="lb">${t('st_points')}</div><div class="vl num">${st.points_spent}</div><div class="nt">24h</div></div>`;
+    const tb=$('#blRows');if(!r.data.length){tb.innerHTML=emptyRow(6,'chart',t('empty'));return}
+    tb.innerHTML=r.data.map(b=>`<tr><td class="num">${fmtDate(b.created_at)}</td><td class="cell-main">${esc(b.model)}</td><td class="num">${b.input_tokens}</td><td class="num">${b.output_tokens}</td><td class="num">${money(b.amount,b.currency,b.minor_digits)}</td><td>${badge(b.status,'gray')}</td></tr>`).join('')}catch(e){showToast(errMsg(e))}};
+  $('#blR').onclick=load;$('#blDays').onchange=load;load();
 };
-
+let marketTab='official';
 PAGES.market=async()=>{
-  setMain(head('Key 市场','购买其他用户上架的 API Key。平台担保交易，收取 20% 服务费。',`<button class="btn btn-primary btn-sm" id="mkSell">${ic('plus',15)} 我要上架</button>`)+`<div class="notice info">${ic('shield',16)}<span>购买后积分即时结算：卖家获得 80%，平台收取 20% 服务费。购买成功后可在「我的购买」查看 Key 与 API 地址。</span></div><div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>商品</th><th>卖家</th><th>模型</th><th>价格（积分）</th><th style="text-align:right">操作</th></tr></thead><tbody id="mkRows"></tbody></table></div></div>`);
-  $('#mkSell').onclick=()=>page('listings');
-  try{const r=await api('/api/market/listings');const tb=$('#mkRows');
-    if(!r.data.length){tb.innerHTML=`<tr><td colspan="5"><div class="empty">${ic('store',32)}市场暂无商品，去上架第一个吧</div></td></tr>`;return}
-    tb.innerHTML=r.data.map(l=>`<tr><td><div class="cell-main">${esc(l.title)}</div><div class="cell-sub mono">${esc(l.base_url)}</div></td><td>${esc(l.seller)}</td><td style="color:var(--text2)">${esc(l.models)||'—'}</td><td class="num" style="font-weight:600">${l.price}</td><td style="text-align:right"><button class="btn btn-primary btn-sm" data-buy="${l.id}" data-price="${l.price}" data-title="${esc(l.title)}">购买</button></td></tr>`).join('');
-    tb.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>confirmModal('确认购买',`购买「${b.dataset.title}」需支付 ${b.dataset.price} 积分，确定？`,async()=>{try{await api(`/api/market/listings/${b.dataset.buy}/buy`,{method:'POST'});showToast('购买成功');PAGES.market()}catch(e){showToast(e.message)}},false));
-  }catch(e){showToast(e.message)}
+  setMain(head(t('p_market'),t('market_sub'),`<button class="btn btn-primary btn-sm" id="mkSell">${ic('plus',15)} ${t('mk_sell')}</button>`)+`<div class="tabs"><button class="tab" data-mt="official">${t('tab_official')}</button><button class="tab" data-mt="free">${t('tab_free')}</button></div><div class="notice brand">${ic('shield',16)}<span>${t('mk_notice')}</span></div><div id="mkBody"></div>`);
+  $('#mkSell').onclick=()=>{marketTab='free';PAGES.market();setTimeout(openFreePublish,50)};
+  document.querySelectorAll('[data-mt]').forEach(b=>b.onclick=()=>{marketTab=b.dataset.mt;PAGES.market()});
+  document.querySelectorAll('[data-mt]').forEach(b=>b.classList.toggle('active',b.dataset.mt===marketTab));
+  if(marketTab==='official'){
+    $('#mkBody').innerHTML=`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${t('th_model')}</th><th>${t('th_seller')}</th><th>${t('th_price')}</th><th style="text-align:right">${t('th_ops')}</th></tr></thead><tbody id="mkRows"></tbody></table></div></div>`;
+    try{const r=await api('/api/market/official');const tb=$('#mkRows');if(!r.data.length){tb.innerHTML=emptyRow(4,'store',t('empty'));return}
+      tb.innerHTML=r.data.map(l=>`<tr><td><div class="cell-main">${esc(l.title)}</div><div class="cell-sub mono">${esc(l.base_url)}</div></td><td>${esc(l.seller)}</td><td class="num" style="font-weight:600">${l.price}</td><td style="text-align:right"><button class="btn btn-primary btn-sm" data-buy="${l.id}" data-p="${l.price}" data-t="${esc(l.title)}">${t('buy')}</button></td></tr>`).join('');
+      tb.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>confirmModal(t('buy_t'),t('buy_s',{t:b.dataset.t,p:b.dataset.p}),async()=>{try{await api(`/api/market/listings/${b.dataset.buy}/buy`,{method:'POST'});PAGES.market()}catch(e){showToast(errMsg(e))}},false));
+    }catch(e){showToast(errMsg(e))}
+  }else{
+    $('#mkBody').innerHTML=`<div class="panel"><div class="panel-head"><h2>${t('tab_free')}</h2><span class="hint" id="freeCap"></span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${t('th_rank')}</th><th>${t('th_model')}</th><th>${t('th_seller')}</th><th>${t('th_usage')}</th><th>${t('th_expires')}</th><th style="text-align:right">${t('th_ops')}</th></tr></thead><tbody id="freeRows"></tbody></table></div></div>`;
+    try{const r=await api('/api/market/free');$('#freeCap').textContent=`${r.active}/${r.cap}`;const tb=$('#freeRows');
+      if(!r.data.length){tb.innerHTML=emptyRow(6,'store',t('empty'));return}
+      tb.innerHTML=r.data.map((l,i)=>`<tr><td><span class="rank-num ${i<3?'top':''}">${i+1}</span></td><td><div class="cell-main">${esc(l.model)}</div><div class="cell-sub">${esc(l.title)}</div></td><td>${esc(l.seller)}</td><td class="num">${l.usage}</td><td class="num">${fmtDate(l.expires_at)}</td><td style="text-align:right">${l.seller===session.username?`<button class="btn btn-ghost btn-sm" data-renew="${l.id}">${t('renew')}</button>`:''}</td></tr>`).join('');
+      tb.querySelectorAll('[data-renew]').forEach(b=>b.onclick=()=>confirmModal(t('renew_t'),t('renew_s'),async()=>{try{await api(`/api/market/free/${b.dataset.renew}/renew`,{method:'POST'});PAGES.market()}catch(e){showToast(errMsg(e))}},false));
+    }catch(e){showToast(errMsg(e))}
+  }
 };
-
+async function openFreePublish(){
+  let models=[];try{models=(await api('/v1/models')).data}catch{}
+  openModal(`<h3>${t('free_pub_t')}</h3><p class="sub">${t('free_pub_s',{min:100})}</p><div class="field"><label>${t('fp_title')}</label><input class="input" id="fpTitle"></div><div class="field"><label>${t('fp_url')}</label><input class="input" id="fpUrl" placeholder="https://api.example.com/v1"></div><div class="field"><label>${t('fp_key')}</label><input class="input" id="fpKey" placeholder="sk-..."></div><div class="field"><label>${t('fp_model')}</label><select class="select" id="fpModel">${models.map(m=>`<option value="${esc(m.id)}">${esc(m.id)}</option>`).join('')}</select></div><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${t('cancel')}</button><button class="btn btn-primary" id="fpOk">${t('fp_ok')}</button></div>`);
+  $('#mCancel').onclick=closeModal;$('#fpOk').onclick=async()=>{const body={title:$('#fpTitle').value.trim(),base_url:$('#fpUrl').value.trim(),key:$('#fpKey').value.trim(),model:$('#fpModel').value};if(!body.title||!body.base_url||!body.key||!body.model)return showToast(t('fp_title'));try{await api('/api/market/free',{method:'POST',body:JSON.stringify(body)});closeModal();PAGES.market()}catch(e){showToast(errMsg(e))}};
+}
 PAGES.purchases=async()=>{
-  setMain(head('我的购买','已购 Key 与 API 地址，点击可查看完整密钥。')+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>商品</th><th>API 地址</th><th>支付</th><th>服务费</th><th>时间</th><th style="text-align:right">操作</th></tr></thead><tbody id="puRows"></tbody></table></div></div>`);
-  try{const r=await api('/api/market/purchases');const tb=$('#puRows');
-    if(!r.data.length){tb.innerHTML=`<tr><td colspan="6"><div class="empty">${ic('cart',32)}还没有购买记录</div></td></tr>`;return}
-    tb.innerHTML=r.data.map(p=>`<tr><td class="cell-main">${esc(p.title)}</td><td class="mono">${esc(p.base_url)}</td><td class="num">${p.price}</td><td class="num" style="color:var(--text3)">${p.fee}</td><td class="num">${fmtDate(p.created_at)}</td><td style="text-align:right"><button class="btn btn-ghost btn-sm" data-view="${p.id}">${ic('eye',14)} 查看 Key</button></td></tr>`).join('');
-    tb.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{const p=r.data.find(x=>x.id==b.dataset.view);openModal(`<h3>${esc(p.title)}</h3><p class="sub">API 地址</p><div class="secret-box">${esc(p.base_url)}</div><p class="sub" style="margin-top:14px">API Key</p><div class="secret-box">${esc(p.key)}</div><div class="modal-actions"><button class="btn btn-ghost" id="cpKey">${ic('copy',15)} 复制 Key</button><button class="btn btn-primary" id="mDone">关闭</button></div>`);$('#cpKey').onclick=()=>copyText(p.key);$('#mDone').onclick=closeModal});
-  }catch(e){showToast(e.message)}
+  setMain(head(t('p_purchases'),t('purchases_sub'))+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${t('th_model')}</th><th>URL</th><th>${t('th_paid')}</th><th>${t('th_fee2')}</th><th>${t('th_time')}</th><th style="text-align:right">${t('th_ops')}</th></tr></thead><tbody id="puRows"></tbody></table></div></div>`);
+  try{const r=await api('/api/market/purchases');const tb=$('#puRows');if(!r.data.length){tb.innerHTML=emptyRow(6,'cart',t('empty'));return}
+    tb.innerHTML=r.data.map(p=>`<tr><td class="cell-main">${esc(p.title)}</td><td class="mono">${esc(p.base_url)}</td><td class="num">${p.price}</td><td class="num" style="color:var(--text3)">${p.fee}</td><td class="num">${fmtDate(p.created_at)}</td><td style="text-align:right"><button class="btn btn-ghost btn-sm" data-v="${p.id}">${ic('eye',14)} ${t('view_key')}</button></td></tr>`).join('');
+    tb.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const p=r.data.find(x=>x.id==b.dataset.v);openModal(`<h3>${esc(p.title)}</h3><p class="sub">URL</p><div class="secret-box">${esc(p.base_url)}</div><p class="sub" style="margin-top:14px">Key</p><div class="secret-box">${esc(p.key)}</div><div class="modal-actions"><button class="btn btn-ghost" id="cpK">${ic('copy',15)} ${t('copy')}</button><button class="btn btn-primary" id="mDone">${t('close')}</button></div>`);$('#cpK').onclick=()=>copyText(p.key);$('#mDone').onclick=closeModal});
+  }catch(e){showToast(errMsg(e))}
 };
-
 PAGES.listings=async()=>{
-  setMain(head('我的上架','发布你的 Key 与 API 地址，赚取积分（成交后获得 80%）。',`<button class="btn btn-primary btn-sm" id="lsNew">${ic('plus',15)} 上架商品</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>商品</th><th>API 地址</th><th>价格</th><th>状态</th><th style="text-align:right">操作</th></tr></thead><tbody id="lsRows"></tbody></table></div></div>`);
-  $('#lsNew').onclick=()=>{openModal(`<h3>上架商品</h3><p class="sub">填写你要出售的 API 资源。成交后你获得 80% 积分。</p><div class="field"><label>商品标题</label><input class="input" id="lsTitle" placeholder="例如：GPT-4o 高速 Key"></div><div class="field"><label>API 地址 (Base URL)</label><input class="input" id="lsUrl" placeholder="https://api.example.com/v1"></div><div class="field"><label>API Key</label><input class="input" id="lsKey" placeholder="sk-..."></div><div class="field"><label>支持模型（可选）</label><input class="input" id="lsModels" placeholder="gpt-4o, gpt-4o-mini"></div><div class="field"><label>价格（积分）</label><input class="input" id="lsPrice" type="number" min="1"></div><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">取消</button><button class="btn btn-primary" id="lsOk">上架</button></div>`);
-    $('#mCancel').onclick=closeModal;$('#lsOk').onclick=async()=>{const body={title:$('#lsTitle').value.trim(),base_url:$('#lsUrl').value.trim(),key:$('#lsKey').value.trim(),models:$('#lsModels').value.trim(),price:parseInt($('#lsPrice').value)};if(!body.title||!body.base_url||!body.key||!body.price||body.price<=0)return showToast('请完整填写标题、地址、Key 和正整数价格');try{await api('/api/market/listings',{method:'POST',body:JSON.stringify(body)});closeModal();showToast('上架成功');PAGES.listings()}catch(e){showToast(e.message)}}};
-  try{const r=await api('/api/market/my-listings');const tb=$('#lsRows');
-    if(!r.data.length){tb.innerHTML=`<tr><td colspan="5"><div class="empty">${ic('box',32)}还没有上架商品</div></td></tr>`;return}
-    const ST={active:['在售','green'],sold:['已售出','brand'],removed:['已下架','gray']};
-    tb.innerHTML=r.data.map(l=>{const s=ST[l.status]||[l.status,'gray'];return `<tr><td class="cell-main">${esc(l.title)}</td><td class="mono">${esc(l.base_url)}</td><td class="num">${l.price}</td><td>${badge(s[0],s[1])}</td><td style="text-align:right">${l.status==='active'?`<button class="btn btn-danger btn-sm" data-rm="${l.id}">下架</button>`:''}</td></tr>`}).join('');
-    tb.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>confirmModal('下架商品','下架后商品不再展示，确定？',async()=>{try{await api(`/api/market/listings/${b.dataset.rm}`,{method:'DELETE'});showToast('已下架');PAGES.listings()}catch(e){showToast(e.message)}}));
-  }catch(e){showToast(e.message)}
+  setMain(head(t('p_listings'),t('listings_sub'))+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${t('th_model')}</th><th>URL</th><th>${t('th_price')}</th><th>${t('th_usage')}</th><th>${t('th_status')}</th><th>${t('th_expires')}</th><th style="text-align:right">${t('th_ops')}</th></tr></thead><tbody id="lsRows"></tbody></table></div></div>`);
+  try{const r=await api('/api/market/my-listings');const tb=$('#lsRows');if(!r.data.length){tb.innerHTML=emptyRow(7,'box',t('empty'));return}
+    const ST={active:['st_active','green'],sold:['st_sold','brand'],removed:['st_removed','gray']};
+    tb.innerHTML=r.data.map(l=>{const s=ST[l.status]||[l.status,'gray'];return `<tr><td class="cell-main">${esc(l.model||l.title)}</td><td class="mono">${esc(l.base_url)}</td><td class="num">${l.price||'—'}</td><td class="num">${l.usage}</td><td>${badge(t(s[0]),s[1])}</td><td class="num">${l.expires_at?fmtDate(l.expires_at):'—'}</td><td style="text-align:right;white-space:nowrap">${l.kind==='free'&&l.status==='active'?`<button class="btn btn-ghost btn-sm" data-rn="${l.id}">${t('renew')}</button> <button class="btn btn-danger btn-sm" data-rm="${l.id}">${t('remove')}</button>`:l.status==='active'?`<button class="btn btn-danger btn-sm" data-rm="${l.id}">${t('remove')}</button>`:''}</td></tr>`}).join('');
+    tb.querySelectorAll('[data-rn]').forEach(b=>b.onclick=()=>confirmModal(t('renew_t'),t('renew_s'),async()=>{try{await api(`/api/market/free/${b.dataset.rn}/renew`,{method:'POST'});PAGES.listings()}catch(e){showToast(errMsg(e))}},false));
+    tb.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>confirmModal(t('rm_t'),t('rm_s'),async()=>{try{await api(`/api/market/listings/${b.dataset.rm}`,{method:'DELETE'});PAGES.listings()}catch(e){showToast(errMsg(e))}}));
+  }catch(e){showToast(errMsg(e))}
 };
-
 PAGES.models=async()=>{
-  setMain(head('模型广场','可用模型与单价（每百万 Token）。')+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>模型</th><th>输入价格</th><th>输出价格</th><th>币种</th></tr></thead><tbody id="mdRows"></tbody></table></div></div>`);
-  try{const r=await api('/v1/models');const tb=$('#mdRows');if(!r.data.length){tb.innerHTML=`<tr><td colspan="4"><div class="empty">${ic('list',32)}暂无已启用模型</div></td></tr>`;return}
+  setMain(head(t('p_models'),t('models_sub'))+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${t('th_model')}</th><th>${t('th_in')}</th><th>${t('th_out')}</th><th>${t('th_cur')}</th></tr></thead><tbody id="mdRows"></tbody></table></div></div>`);
+  try{const r=await api('/v1/models');const tb=$('#mdRows');if(!r.data.length){tb.innerHTML=emptyRow(4,'list',t('empty_models'));return}
     tb.innerHTML=r.data.map(m=>`<tr><td><div class="cell-main">${esc(m.name)}</div><div class="cell-sub mono">${esc(m.id)}</div></td><td class="num">${money(m.input_price_per_million,m.currency,m.currency_minor_digits)}</td><td class="num">${money(m.output_price_per_million,m.currency,m.currency_minor_digits)}</td><td>${badge(m.currency,'brand')}</td></tr>`).join('');
-  }catch(e){showToast(e.message)}
+  }catch(e){showToast(errMsg(e))}
 };
-
-/* ---- admin pages ---- */
+let rankTab='users',rankHours=24;
+PAGES.rank=async()=>{
+  setMain(head(t('p_rank'),t('rank_sub'))+`<div class="tabs"><button class="tab" data-rt="users">${t('tab_users')}</button><button class="tab" data-rt="models">${t('tab_models')}</button></div><div class="tools" style="margin-bottom:14px"><span class="hint">${t('window')}</span><select class="select" id="rkH" style="width:auto"><option value="24">${t('h24')}</option><option value="168">${t('h168')}</option></select></div><div class="panel"><div class="tbl-wrap"><table class="tbl"><thead id="rkHead"></thead><tbody id="rkRows"></tbody></table></div></div>`);
+  document.querySelectorAll('[data-rt]').forEach(b=>{b.classList.toggle('active',b.dataset.rt===rankTab);b.onclick=()=>{rankTab=b.dataset.rt;PAGES.rank()}});
+  $('#rkH').value=String(rankHours);$('#rkH').onchange=()=>{rankHours=parseInt($('#rkH').value);PAGES.rank()};
+  try{const r=await api(`/api/rankings?hours=${rankHours}`);
+    if(rankTab==='users'){$('#rkHead').innerHTML=`<tr><th>${t('th_rank')}</th><th>${t('th_user')}</th><th>${t('th_requests')}</th><th>${t('th_tokens')}</th></tr>`;
+      $('#rkRows').innerHTML=r.top_users.length?r.top_users.map((u,i)=>`<tr><td><span class="rank-num ${i<3?'top':''}">${i+1}</span></td><td class="cell-main">${esc(u.username)}</td><td class="num">${u.requests}</td><td class="num">${u.tokens}</td></tr>`).join(''):emptyRow(4,'trophy',t('empty_rank'));
+    }else{$('#rkHead').innerHTML=`<tr><th>${t('th_rank')}</th><th>${t('th_model')}</th><th>${t('th_requests')}</th><th>${t('th_tokens')}</th></tr>`;
+      $('#rkRows').innerHTML=r.top_models.length?r.top_models.map((m,i)=>`<tr><td><span class="rank-num ${i<3?'top':''}">${i+1}</span></td><td class="cell-main mono">${esc(m.model)}</td><td class="num">${m.requests}</td><td class="num">${m.tokens}</td></tr>`).join(''):emptyRow(4,'trophy',t('empty_rank'));}
+  }catch(e){showToast(errMsg(e))}
+};
+PAGES.ann=async()=>{
+  setMain(head(t('p_ann'),t('ann_sub'),`<button class="btn btn-primary btn-sm" id="anNew">${ic('plus',15)} ${t('ann_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${t('ann_title_f')}</th><th>${t('ann_level')}</th><th>${t('ann_pin')}</th><th>${t('th_created')}</th><th style="text-align:right">${t('th_ops')}</th></tr></thead><tbody id="anRows"></tbody></table></div></div>`);
+  $('#anNew').onclick=()=>{openModal(`<h3>${t('ann_new')}</h3><div class="field"><label>${t('ann_title_f')}</label><input class="input" id="anTitle"></div><div class="field"><label>${t('ann_content')}</label><textarea class="input" id="anContent" rows="4"></textarea></div><div class="field"><label>${t('ann_level')}</label><select class="select" id="anLevel"><option value="info">${t('lv_info')}</option><option value="warn">${t('lv_warn')}</option><option value="success">${t('lv_success')}</option></select></div><div class="field"><label><input type="checkbox" id="anPin"> ${t('ann_pinned')}</label></div><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${t('cancel')}</button><button class="btn btn-primary" id="anOk">${t('create')}</button></div>`);
+    $('#mCancel').onclick=closeModal;$('#anOk').onclick=async()=>{const body={title:$('#anTitle').value.trim(),content:$('#anContent').value,level:$('#anLevel').value,pinned:$('#anPin').checked};if(!body.title)return showToast(t('ann_title_f'));try{await api('/admin/announcements',{method:'POST',body:JSON.stringify(body)});closeModal();PAGES.ann()}catch(e){showToast(errMsg(e))}}};
+  try{const r=await api('/admin/announcements');const tb=$('#anRows');if(!r.data.length){tb.innerHTML=emptyRow(5,'megaphone',t('empty'));return}
+    tb.innerHTML=r.data.map(a=>`<tr><td class="cell-main">${esc(a.title)}</td><td>${badge(t('lv_'+a.level),{info:'info',warn:'amber',success:'green'}[a.level])}</td><td>${a.pinned?badge(t('ann_pin'),'brand'):'—'}</td><td class="num">${fmtDate(a.created_at)}</td><td style="text-align:right"><button class="btn btn-danger btn-sm" data-d="${a.id}">${t('ann_del')}</button></td></tr>`).join('');
+    tb.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>confirmModal(t('ann_del'),'',async()=>{try{await api(`/admin/announcements/${b.dataset.d}`,{method:'DELETE'});PAGES.ann()}catch(e){showToast(errMsg(e))}}));
+  }catch(e){showToast(errMsg(e))}
+};
 PAGES.channels=async()=>{
-  setMain(head('渠道管理','配置上游渠道，一键同步模型列表。',`<button class="btn btn-primary btn-sm" id="chNew">${ic('plus',15)} 添加渠道</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>名称</th><th>提供方</th><th>Base URL</th><th>模型数</th><th>状态</th><th style="text-align:right">操作</th></tr></thead><tbody id="chRows"></tbody></table></div></div>`);
-  $('#chNew').onclick=()=>{openModal(`<h3>添加渠道</h3><div class="field"><label>渠道名称</label><input class="input" id="chName"></div><div class="field"><label>提供方</label><input class="input" id="chProv" placeholder="OpenAI / Anthropic / 自定义"></div><div class="field"><label>Base URL</label><input class="input" id="chUrl" placeholder="https://api.openai.com/v1"></div><div class="field"><label>上游 API Key</label><input class="input" id="chKey" placeholder="sk-..."></div><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">取消</button><button class="btn btn-primary" id="chOk">添加</button></div>`);
-    $('#mCancel').onclick=closeModal;$('#chOk').onclick=async()=>{const body={name:$('#chName').value.trim(),provider:$('#chProv').value.trim(),base_url:$('#chUrl').value.trim(),key:$('#chKey').value.trim(),models:'[]',enabled:true};if(!body.name||!body.base_url)return showToast('请填写名称和地址');try{await api('/admin/channels',{method:'POST',body:JSON.stringify(body)});closeModal();showToast('渠道已添加');PAGES.channels()}catch(e){showToast(e.message)}}};
-  try{const r=await api('/admin/channels');const tb=$('#chRows');
-    if(!r.data.length){tb.innerHTML=`<tr><td colspan="6"><div class="empty">${ic('server',32)}暂无渠道，添加后可一键同步模型</div></td></tr>`;return}
-    tb.innerHTML=r.data.map(c=>{let cnt=0;try{cnt=JSON.parse(c.models).length}catch{}return `<tr><td class="cell-main">${esc(c.name)}</td><td>${esc(c.provider)||'—'}</td><td class="mono">${esc(c.base_url)}</td><td class="num">${cnt}</td><td>${c.enabled?badge('启用','green'):badge('停用','gray')}</td><td style="text-align:right;white-space:nowrap"><button class="btn btn-ghost btn-sm" data-sync="${c.id}">${ic('sync',14)} 同步模型</button> <button class="btn btn-danger btn-sm" data-del="${c.id}">删除</button></td></tr>`}).join('');
-    tb.querySelectorAll('[data-sync]').forEach(b=>b.onclick=async()=>{b.disabled=true;b.innerHTML='同步中…';try{const r=await api(`/admin/channels/${b.dataset.sync}/sync`,{method:'POST'});showToast(`已同步 ${r.synced} 个模型`);PAGES.channels()}catch(e){showToast(e.message);PAGES.channels()}});
-    tb.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>confirmModal('删除渠道','删除后不可恢复，确定？',async()=>{try{await api(`/admin/channels/${b.dataset.del}`,{method:'DELETE'});showToast('已删除');PAGES.channels()}catch(e){showToast(e.message)}}));
-  }catch(e){showToast(e.message)}
+  setMain(head(t('p_channels'),t('channels_sub'),`<button class="btn btn-primary btn-sm" id="chNew">${ic('plus',15)} ${t('ch_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${t('ch_name')}</th><th>${t('ch_prov')}</th><th>URL</th><th>${t('ch_models')}</th><th>${t('th_status')}</th><th style="text-align:right">${t('th_ops')}</th></tr></thead><tbody id="chRows"></tbody></table></div></div>`);
+  $('#chNew').onclick=()=>{openModal(`<h3>${t('ch_new')}</h3><div class="field"><label>${t('ch_name')}</label><input class="input" id="chName"></div><div class="field"><label>${t('ch_prov')}</label><input class="input" id="chProv"></div><div class="field"><label>${t('ch_url')}</label><input class="input" id="chUrl"></div><div class="field"><label>${t('ch_key')}</label><input class="input" id="chKey"></div><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${t('cancel')}</button><button class="btn btn-primary" id="chOk">${t('ch_add')}</button></div>`);
+    $('#mCancel').onclick=closeModal;$('#chOk').onclick=async()=>{const body={name:$('#chName').value.trim(),provider:$('#chProv').value.trim(),base_url:$('#chUrl').value.trim(),key:$('#chKey').value.trim(),models:'[]',enabled:true};if(!body.name||!body.base_url)return showToast(t('ch_name'));try{await api('/admin/channels',{method:'POST',body:JSON.stringify(body)});closeModal();PAGES.channels()}catch(e){showToast(errMsg(e))}}};
+  try{const r=await api('/admin/channels');const tb=$('#chRows');if(!r.data.length){tb.innerHTML=emptyRow(6,'server',t('empty'));return}
+    tb.innerHTML=r.data.map(c=>{let n=0;try{n=JSON.parse(c.models).length}catch{}return `<tr><td class="cell-main">${esc(c.name)}</td><td>${esc(c.provider)||'—'}</td><td class="mono">${esc(c.base_url)}</td><td class="num">${n}</td><td>${c.enabled?badge(t('st_active'),'green'):badge(t('st_removed'),'gray')}</td><td style="text-align:right;white-space:nowrap"><button class="btn btn-ghost btn-sm" data-s="${c.id}">${ic('sync',14)} ${t('ch_sync')}</button> <button class="btn btn-danger btn-sm" data-d="${c.id}">${t('ch_del')}</button></td></tr>`}).join('');
+    tb.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent=t('syncing');try{const r=await api(`/admin/channels/${b.dataset.s}/sync`,{method:'POST'});showToast(`${r.synced} ✓`);PAGES.channels()}catch(e){showToast(errMsg(e));PAGES.channels()}});
+    tb.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>confirmModal(t('ch_del'),'',async()=>{try{await api(`/admin/channels/${b.dataset.d}`,{method:'DELETE'});PAGES.channels()}catch(e){showToast(errMsg(e))}}));
+  }catch(e){showToast(errMsg(e))}
 };
-
 PAGES.adminUsers=async()=>{
-  setMain(head('用户管理','管理账号、角色与积分。可为用户发放/扣减积分。',`<button class="btn btn-primary btn-sm" id="auNew">${ic('plus',15)} 新建用户</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>ID</th><th>用户</th><th>角色</th><th>积分</th><th>最近活跃</th><th style="text-align:right">操作</th></tr></thead><tbody id="auRows"></tbody></table></div></div>`);
-  $('#auNew').onclick=()=>{openModal(`<h3>新建用户</h3><div class="field"><label>用户名</label><input class="input" id="auName"></div><div class="field"><label>初始密码</label><input class="input" id="auPass" type="password"></div><div class="field"><label>邮箱（可选）</label><input class="input" id="auEmail"></div><div class="field"><label>初始积分</label><input class="input" id="auPoints" type="number" min="0" value="0"></div><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">取消</button><button class="btn btn-primary" id="auOk">创建</button></div>`);
-    $('#mCancel').onclick=closeModal;$('#auOk').onclick=async()=>{const body={username:$('#auName').value.trim(),password:$('#auPass').value,email:$('#auEmail').value.trim(),points:parseInt($('#auPoints').value)||0};try{await api('/admin/users',{method:'POST',body:JSON.stringify(body)});closeModal();showToast('用户已创建');PAGES.adminUsers()}catch(e){showToast(e.message)}}};
-  try{const r=await api('/admin/users');const tb=$('#auRows');
-    tb.innerHTML=r.data.map(u=>`<tr><td class="num">${u.id}</td><td><div class="cell-main">${esc(u.username)}</div><div class="cell-sub">${esc(u.email)||'无邮箱'}</div></td><td>${u.role===1?badge('管理员','brand'):badge('用户','gray')}</td><td class="num" style="font-weight:600">${u.points}</td><td class="num">${fmtDate(u.last_active)}</td><td style="text-align:right;white-space:nowrap"><button class="btn btn-ghost btn-sm" data-pts="${u.id}" data-name="${esc(u.username)}">积分</button> ${u.role!==1?`<button class="btn btn-danger btn-sm" data-del="${u.id}">注销</button>`:''}</td></tr>`).join('');
-    tb.querySelectorAll('[data-pts]').forEach(b=>b.onclick=()=>{openModal(`<h3>调整积分 · ${b.dataset.name}</h3><p class="sub">正数为发放，负数为扣减。</p><div class="field"><label>变动量</label><input class="input" id="apDelta" type="number" placeholder="例如 100 或 -50"></div><div class="field"><label>备注</label><input class="input" id="apNote"></div><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">取消</button><button class="btn btn-primary" id="apOk">确认</button></div>`);
-      $('#mCancel').onclick=closeModal;$('#apOk').onclick=async()=>{const delta=parseInt($('#apDelta').value);if(!delta)return showToast('请填写非零变动量');try{await api(`/admin/users/${b.dataset.pts}/points`,{method:'POST',body:JSON.stringify({delta,note:$('#apNote').value.trim()})});closeModal();showToast('积分已调整');PAGES.adminUsers()}catch(e){showToast(e.message)}}});
-    tb.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>confirmModal('注销用户','将删除该用户资料与令牌，账单去关联。积分需先清零。',async()=>{try{await api(`/admin/users/${b.dataset.del}`,{method:'DELETE'});showToast('已注销');PAGES.adminUsers()}catch(e){showToast(e.message)}}));
-  }catch(e){showToast(e.message)}
+  setMain(head(t('p_users'),t('users_sub'),`<button class="btn btn-primary btn-sm" id="uNew">${ic('plus',15)} ${t('u_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>ID</th><th>${t('lb_user')}</th><th>${t('u_role')}</th><th>${t('st_points')}</th><th>${t('u_last')}</th><th style="text-align:right">${t('th_ops')}</th></tr></thead><tbody id="uRows"></tbody></table></div></div>`);
+  $('#uNew').onclick=()=>{openModal(`<h3>${t('u_new')}</h3><div class="field"><label>${t('lb_user')}</label><input class="input" id="uName"></div><div class="field"><label>${t('u_pass')}</label><input class="input" id="uPass" type="password"></div><div class="field"><label>${t('lb_email')}</label><input class="input" id="uEmail"></div><div class="field"><label>${t('u_points')}</label><input class="input" id="uPoints" type="number" min="0" value="0"></div><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${t('cancel')}</button><button class="btn btn-primary" id="uOk">${t('create')}</button></div>`);
+    $('#mCancel').onclick=closeModal;$('#uOk').onclick=async()=>{const body={username:$('#uName').value.trim(),password:$('#uPass').value,email:$('#uEmail').value.trim(),points:parseInt($('#uPoints').value)||0};try{await api('/admin/users',{method:'POST',body:JSON.stringify(body)});closeModal();PAGES.adminUsers()}catch(e){showToast(errMsg(e))}}};
+  try{const r=await api('/admin/users');const tb=$('#uRows');
+    tb.innerHTML=r.data.map(u=>`<tr><td class="num">${u.id}</td><td><div class="cell-main">${esc(u.username)}</div><div class="cell-sub">${esc(u.email)||'—'}</div></td><td>${u.role===1?badge(t('role_admin'),'brand'):badge(t('role_user'),'gray')}</td><td class="num" style="font-weight:600">${u.points}</td><td class="num">${fmtDate(u.last_active)}</td><td style="text-align:right;white-space:nowrap"><button class="btn btn-ghost btn-sm" data-p="${u.id}" data-n="${esc(u.username)}">${t('u_pts')}</button> ${u.role!==1?`<button class="btn btn-danger btn-sm" data-d="${u.id}">${t('u_del')}</button>`:''}</td></tr>`).join('');
+    tb.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{openModal(`<h3>${t('up_t',{n:b.dataset.n})}</h3><p class="sub">${t('up_s')}</p><div class="field"><label>${t('up_delta')}</label><input class="input" id="apD" type="number"></div><div class="field"><label>${t('th_note')}</label><input class="input" id="apN"></div><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${t('cancel')}</button><button class="btn btn-primary" id="apOk">${t('up_ok')}</button></div>`);
+      $('#mCancel').onclick=closeModal;$('#apOk').onclick=async()=>{const d=parseInt($('#apD').value);if(!d)return showToast(t('up_delta'));try{await api(`/admin/users/${b.dataset.p}/points`,{method:'POST',body:JSON.stringify({delta:d,note:$('#apN').value.trim()})});closeModal();PAGES.adminUsers()}catch(e){showToast(errMsg(e))}}});
+    tb.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>confirmModal(t('ud_t'),t('ud_s'),async()=>{try{await api(`/admin/users/${b.dataset.d}`,{method:'DELETE'});PAGES.adminUsers()}catch(e){showToast(errMsg(e))}}));
+  }catch(e){showToast(errMsg(e))}
 };
-
 PAGES.adminBills=async()=>{
-  setMain(head('全部账单','全站用量与费用明细。')+`<div class="panel"><div class="panel-head"><h2>账单明细</h2><div class="tools"><select class="select" id="abDays" style="width:auto"><option value="1">近 24 小时</option><option value="7" selected>近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option></select><button class="btn btn-ghost btn-sm" id="abRefresh">${ic('refresh',15)} 查询</button></div></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>时间</th><th>用户 ID</th><th>模型</th><th>输入</th><th>输出</th><th>费用</th></tr></thead><tbody id="abRows"></tbody></table></div></div>`);
-  const load=async()=>{try{const r=await api(`/admin/bills?days=${$('#abDays').value}&limit=200`);const tb=$('#abRows');if(!r.data.length){tb.innerHTML=`<tr><td colspan="6"><div class="empty">暂无账单</div></td></tr>`;return}tb.innerHTML=r.data.map(b=>`<tr><td class="num">${fmtDate(b.created_at)}</td><td class="num">${b.user_id||'已去关联'}</td><td class="cell-main">${esc(b.model)}</td><td class="num">${b.input_tokens}</td><td class="num">${b.output_tokens}</td><td class="num">${money(b.amount,b.currency,b.minor_digits)}</td></tr>`).join('')}catch(e){showToast(e.message)}};
-  $('#abRefresh').onclick=load;$('#abDays').onchange=load;load();
+  setMain(head(t('p_adminbills'),t('adminbills_sub'))+`<div class="panel"><div class="panel-head"><h2>${t('bills_detail')}</h2><div class="tools">${daysSel('abDays',7)}<button class="btn btn-ghost btn-sm" id="abR">${ic('refresh',15)} ${t('query')}</button></div></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${t('th_time')}</th><th>${t('th_uid')}</th><th>${t('th_model')}</th><th>${t('th_in_tok')}</th><th>${t('th_out_tok')}</th><th>${t('th_fee')}</th></tr></thead><tbody id="abRows"></tbody></table></div></div>`);
+  const load=async()=>{try{const r=await api(`/admin/bills?days=${$('#abDays').value}&limit=100`);const tb=$('#abRows');if(!r.data.length){tb.innerHTML=emptyRow(6,'chart',t('empty'));return}tb.innerHTML=r.data.map(b=>`<tr><td class="num">${fmtDate(b.created_at)}</td><td class="num">${b.user_id||'—'}</td><td class="cell-main">${esc(b.model)}</td><td class="num">${b.input_tokens}</td><td class="num">${b.output_tokens}</td><td class="num">${money(b.amount,b.currency,b.minor_digits)}</td></tr>`).join('')}catch(e){showToast(errMsg(e))}};
+  $('#abR').onclick=load;$('#abDays').onchange=load;load();
 };
-
 PAGES.adminMarket=async()=>{
-  setMain(head('市场管理','查看全部上架商品与状态。')+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>商品</th><th>卖家</th><th>价格</th><th>状态</th><th>时间</th></tr></thead><tbody id="amRows"></tbody></table></div></div>`);
-  try{const r=await api('/admin/market/listings');const tb=$('#amRows');const ST={active:['在售','green'],sold:['已售出','brand'],removed:['已下架','gray']};
-    if(!r.data.length){tb.innerHTML=`<tr><td colspan="5"><div class="empty">暂无商品</div></td></tr>`;return}
-    tb.innerHTML=r.data.map(l=>{const s=ST[l.status]||[l.status,'gray'];return `<tr><td class="cell-main">${esc(l.title)}</td><td>${esc(l.seller)}</td><td class="num">${l.price}</td><td>${badge(s[0],s[1])}</td><td class="num">${fmtDate(l.created_at)}</td></tr>`}).join('');
-  }catch(e){showToast(e.message)}
+  setMain(head(t('p_adminmarket'),t('adminmarket_sub'),`<button class="btn btn-primary btn-sm" id="amNew">${ic('plus',15)} ${t('tab_official')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${t('th_model')}</th><th>${t('th_seller')}</th><th>${t('th_price')}</th><th>${t('th_status')}</th><th>${t('th_created')}</th></tr></thead><tbody id="amRows"></tbody></table></div></div>`);
+  $('#amNew').onclick=()=>{openModal(`<h3>${t('tab_official')}</h3><div class="field"><label>${t('fp_title')}</label><input class="input" id="amTitle"></div><div class="field"><label>${t('fp_url')}</label><input class="input" id="amUrl"></div><div class="field"><label>${t('fp_key')}</label><input class="input" id="amKey"></div><div class="field"><label>${t('th_price')}</label><input class="input" id="amPrice" type="number" min="1"></div><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${t('cancel')}</button><button class="btn btn-primary" id="amOk">${t('create')}</button></div>`);
+    $('#mCancel').onclick=closeModal;$('#amOk').onclick=async()=>{const body={title:$('#amTitle').value.trim(),base_url:$('#amUrl').value.trim(),key:$('#amKey').value.trim(),models:'',price:parseInt($('#amPrice').value)};try{await api('/admin/market/official',{method:'POST',body:JSON.stringify(body)});closeModal();PAGES.adminMarket()}catch(e){showToast(errMsg(e))}}};
+  try{const r=await api('/admin/market/listings');const tb=$('#amRows');const ST={active:['st_active','green'],sold:['st_sold','brand'],removed:['st_removed','gray']};
+    if(!r.data.length){tb.innerHTML=emptyRow(5,'store',t('empty'));return}
+    tb.innerHTML=r.data.map(l=>{const s=ST[l.status]||[l.status,'gray'];return `<tr><td class="cell-main">${esc(l.title)}</td><td>${esc(l.seller)}</td><td class="num">${l.price}</td><td>${badge(t(s[0]),s[1])}</td><td class="num">${fmtDate(l.created_at)}</td></tr>`}).join('');
+  }catch(e){showToast(errMsg(e))}
 };
-
 PAGES.platform=async()=>{
-  setMain(head('平台统计','平台收益与运营概览。')+`<div class="stats" id="pfStats"></div>`);
-  try{const r=await api('/admin/platform');
+  setMain(head(t('p_platform'),t('platform_sub'))+`<div class="stats" id="pfStats"></div>`);
+  try{const [r,s]=await Promise.all([api('/admin/platform'),api('/admin/stats')]);
     $('#pfStats').innerHTML=`
-      <div class="stat"><div class="lb">${ic('wallet',15)} 平台服务费收益</div><div class="vl num">${r.platform_points}</div><div class="nt">积分 · 费率 ${r.fee_percent}%</div></div>
-      <div class="stat"><div class="lb">${ic('users',15)} 注册用户</div><div class="vl num">${r.users}</div><div class="nt">总账号数</div></div>
-      <div class="stat"><div class="lb">${ic('store',15)} 在售商品</div><div class="vl num">${r.active_listings}</div><div class="nt">市场活跃上架</div></div>
-      <div class="stat"><div class="lb">${ic('cart',15)} 累计成交</div><div class="vl num">${r.purchases}</div><div class="nt">笔交易</div></div>
-      <div class="stat"><div class="lb">${ic('chart',15)} 用户积分总量</div><div class="vl num">${r.total_user_points}</div><div class="nt">流通中积分</div></div>`;
-  }catch(e){showToast(e.message)}
+      <div class="stat"><div class="lb">${ic('wallet',15)} ${t('pf_fee')}</div><div class="vl num">${r.platform_points}</div><div class="nt">${t('pf_fee_nt',{p:r.fee_percent})}</div></div>
+      <div class="stat"><div class="lb">${ic('users',15)} ${t('pf_users')}</div><div class="vl num">${r.users}</div><div class="nt">${t('pf_users_nt')}</div></div>
+      <div class="stat"><div class="lb">${ic('chart',15)} ${t('st_bills24')}</div><div class="vl num">${s.requests}</div><div class="nt">${t('st_bills24_nt')}</div></div>
+      <div class="stat"><div class="lb">${ic('store',15)} ${t('pf_list')}</div><div class="vl num">${r.active_listings}</div><div class="nt">${t('pf_list_nt')}</div></div>
+      <div class="stat"><div class="lb">${ic('cart',15)} ${t('pf_deals')}</div><div class="vl num">${r.purchases}</div><div class="nt">${t('pf_deals_nt')}</div></div>
+      <div class="stat"><div class="lb">${ic('bolt',15)} ${t('pf_total')}</div><div class="vl num">${r.total_user_points}</div><div class="nt">${t('pf_total_nt')}</div></div>`;
+  }catch(e){showToast(errMsg(e))}
 };
-
 PAGES.settings=async()=>{
-  setMain(head('系统设置','数据保留、隐私清理与运行信息。')+`
-    <div class="panel"><div class="panel-head"><h2>运行配置</h2></div><div class="panel-body" style="color:var(--text2);font-size:13px;line-height:2">
-      存储引擎：SQLite（WAL 模式，事务账本）<br>密码哈希：PBKDF2-HMAC-SHA256 · 100,000 轮<br>密钥加密：ChaCha20-Poly1305（服务端主密钥）<br>会话有效期：7 天 · 请求体上限 2 MiB
-    </div></div>
-    <div class="panel"><div class="panel-head"><h2>隐私保留清理</h2><button class="btn btn-danger btn-sm" id="stClean">${ic('shield',15)} 执行清理</button></div><div class="panel-body" style="color:var(--text2);font-size:13px">删除 365 天未活跃且积分为零的普通用户及其令牌，账单去关联；账单仅保留 90 天。</div></div>`);
-  $('#stClean').onclick=()=>confirmModal('执行隐私清理','将移除无积分不活跃账户并清理过期账单，确定？',async()=>{try{const r=await api('/admin/privacy/cleanup',{method:'POST'});showToast(r.message)}catch(e){showToast(e.message)}});
+  setMain(head(t('p_settings'),t('settings_sub'))+`<div class="panel"><div class="panel-head"><h2>${t('run_cfg')}</h2></div><div class="panel-body" style="color:var(--text2);font-size:13px;line-height:2">${t('run_body')}</div></div><div class="panel"><div class="panel-head"><h2>${t('clean_t')}</h2><button class="btn btn-danger btn-sm" id="stC">${ic('shield',15)} ${t('clean_btn')}</button></div><div class="panel-body" style="color:var(--text2);font-size:13px">${t('clean_body')}</div></div>`);
+  $('#stC').onclick=()=>confirmModal(t('clean_confirm'),t('clean_confirm_s'),async()=>{try{const r=await api('/admin/privacy/cleanup',{method:'POST'});showToast(r.message)}catch(e){showToast(errMsg(e))}});
 };
 
-/* public pricing */
-async function loadPublicModels(){try{const r=await api('/v1/models');const tb=$('#publicModels');if(!r.data.length){tb.innerHTML=`<tr><td colspan="5"><div class="empty">暂无已启用模型</div></td></tr>`;return}tb.innerHTML=r.data.map(m=>`<tr><td><div class="cell-main">${esc(m.name)}</div><div class="cell-sub mono">${esc(m.id)}</div></td><td class="num">${money(m.input_price_per_million,m.currency,m.currency_minor_digits)}</td><td class="num">${money(m.output_price_per_million,m.currency,m.currency_minor_digits)}</td><td>${badge(m.currency,'brand')}</td><td>${badge('可用','green')}</td></tr>`).join('')}catch{}}
-
-/* bootstrap */
+/* public */
+async function renderPublic(){
+  $('#heroTitle').innerHTML=t('hero_t');$('#heroSub').textContent=t('hero_s');
+  $('#heroCta').innerHTML=session?`<button class="btn btn-primary" id="heroConsole">${lang==='zh'?'进入控制台':'Enter console'}</button>`:`<button class="btn btn-primary" id="heroRegister">${t('register')}</button><button class="btn btn-ghost" id="heroLogin">${t('login')}</button>`;
+  if(session){$('#heroConsole').onclick=()=>enterConsole()}else{$('#heroRegister').onclick=()=>openAuth('register');$('#heroLogin').onclick=()=>openAuth('login')}
+  $('#features').innerHTML=[['bolt','f1t','f1s'],['key','f2t','f2s'],['chart','f3t','f3s'],['store','f4t','f4s']].map(([i,kt,ks])=>`<div class="feature"><div class="ic">${ic(i,20)}</div><h3>${t(kt)}</h3><p>${t(ks)}</p></div>`).join('');
+  $('#pricingTitle').textContent=t('pricing_title');$('#rankTitle').textContent=t('rank_title');
+  $('#pubModelHead').innerHTML=`<tr><th>${t('th_model')}</th><th>${t('th_in')}</th><th>${t('th_out')}</th><th>${t('th_cur')}</th><th>${t('th_status')}</th></tr>`;
+  $('#pubRankHead').innerHTML=`<tr><th>${t('th_rank')}</th><th>${t('th_model')}</th><th>${t('th_requests')}</th><th>${t('th_tokens')}</th></tr>`;
+  try{const a=await api('/api/announcements');$('#publicAnn').innerHTML=a.data.slice(0,3).map(x=>`<div class="ann-item ${x.level}">${ic('megaphone',16)}<div><b>${esc(x.title)}</b> — ${esc(x.content)}</div></div>`).join('')}catch{}
+  try{const r=await api('/v1/models');$('#publicModels').innerHTML=r.data.length?r.data.map(m=>`<tr><td><div class="cell-main">${esc(m.name)}</div><div class="cell-sub mono">${esc(m.id)}</div></td><td class="num">${money(m.input_price_per_million,m.currency,m.currency_minor_digits)}</td><td class="num">${money(m.output_price_per_million,m.currency,m.currency_minor_digits)}</td><td>${badge(m.currency,'brand')}</td><td>${badge(t('available'),'green')}</td></tr>`).join(''):emptyRow(5,'list',t('empty_models'))}catch{}
+  try{const r=await api('/api/rankings?hours=24');$('#publicRank').innerHTML=r.top_models.length?r.top_models.slice(0,10).map((m,i)=>`<tr><td><span class="rank-num ${i<3?'top':''}">${i+1}</span></td><td class="cell-main mono">${esc(m.model)}</td><td class="num">${m.requests}</td><td class="num">${m.tokens}</td></tr>`).join(''):emptyRow(4,'trophy',t('empty_rank'))}catch{}
+}
+function renderAll(){renderTop();renderPublic()}
 (async()=>{
-  renderTop();loadPublicModels();
+  renderAll();
   if(session){
     try{const me=await api('/api/me');session.role=me.role;session.username=me.username;
-      if(me.must_change){show('view-force');return}
+      if(me.must_change){show('view-force');renderForce();return}
       enterConsole();return;
-    }catch{session=null;localStorage.removeItem('gw_session');renderTop()}
+    }catch{session=null;localStorage.removeItem('gw_session');renderAll()}
   }
   show('view-public');
 })();
