@@ -381,7 +381,18 @@ run_cfg:'运行配置',run_body:'存储：SQLite WAL，1 写 3 读<br>密码：P
 clean_t:'隐私保留清理',clean_btn:'执行清理',clean_body:'账单、账本、中转日志保留 60 天；30 天不活跃且积分为零的账户自动清退，级联删除其市场上架、密钥与中转日志，账单去关联。',clean_confirm:'执行隐私清理',clean_confirm_s:'按保留规则清理旧记录与不活跃账户，确定？',
 empty:'暂无数据',no_data:'—',copied:'已复制',copy_fail:'复制失败',err_generic:'操作失败',
 kind_register_bonus:'注册奖励',kind_admin_grant:'管理员发放',kind_admin_deduct:'管理员扣减',kind_transfer_in:'转入',kind_transfer_out:'转出',kind_sale:'中转收入',kind_usage:'调用扣费',kind_purchase:'购买支出',
-err_unauth:'请先登录',err_admin:'需要管理员权限',err_points:'积分余额不足',err_captcha_wrong:'验证码错误',err_captcha_invalid:'验证码不存在或已过期',err_user_exists:'用户名已存在',err_wrong_password:'原密码错误',err_weak_password:'密码不符合规则',err_self_transfer:'不能给自己转账',err_not_found:'不存在',err_conflict:'状态冲突',err_single_model:'玩家市场每个上架仅限一个模型',err_publish_condition:'发布玩家市场需积分不少于 100',err_unknown_model:'模型不在平台目录中',err_not_owner:'只能操作自己的上架',err_model_unavailable:'模型不可用',err_invalid_amount:'积分数量无效',err_invalid_username:'用户名需为 3 到 32 位，仅支持字母数字 _ - @ .',err_invalid_key:'API Key 无效或已撤销',
+err_unauth:'请先登录',err_admin:'需要管理员权限',err_points:'积分余额不足',err_captcha_wrong:'验证码错误',err_captcha_invalid:'验证码不存在或已过期',err_user_exists:'用户名已存在',err_wrong_password:'原密码错误',err_weak_password:'密码不符合规则',err_self_transfer:'不能给自己转账',err_not_found:'不存在',err_conflict:'状态冲突',err_single_model:'玩家市场每个上架仅限一个模型',err_publish_condition:'发布玩家市场需积分不少于 100',err_unknown_model:'模型不在平台目录中',err_not_owner:'只能操作自己的上架',err_model_unavailable:'模型不可用',err_invalid_amount:'积分数量无效',err_invalid_username:'用户名需为 3 到 32 位，仅支持字母数字 _ - @ .',col_quota:'额度',col_last_used:'最近使用',col_pw:'优先级 / 权重',col_tag:'标签',col_24h:'24h 请求 / 成功率',
+never:'永不过期',save:'保存',saved:'已保存',
+key_edit:'编辑',key_edit_t:'编辑令牌',key_pause:'暂停',key_enable:'启用',key_delete:'删除',key_del_t:'删除令牌',key_del_s:'删除后密钥立即失效且不可恢复，确定？',
+ks_active:'启用',ks_disabled:'已暂停',ks_expired:'已过期',ks_exhausted:'额度用尽',quota_unlimited:'不限',
+lb_quota:'额度（积分，0 = 不限）',lb_expires:'过期时间（留空 = 永不过期）',lb_models_allow:'允许的模型（逗号分隔，留空 = 全部）',
+ch_edit:'编辑',ch_edit_t:'编辑渠道',ch_pause:'暂停',ch_enable:'启用',ch_enabled:'启用',ch_paused:'已暂停',ch_key_keep:'上游 API Key（留空保持不变）',ch_priority:'优先级（大的优先）',ch_weight:'权重',ch_tag_lb:'标签（可选）',
+ma_pause:'暂停',ma_enable:'启用',ma_del:'删除',ma_del_t:'删除模型',ma_del_s:'模型将从目录移除，确定？',
+u_edit:'编辑',u_edit_t:'编辑用户',u_role_lb:'角色',u_pw_lb:'重置密码（留空则不修改）',u_pause:'暂停',u_enable:'启用',
+ann_edit:'编辑',ann_edit_t:'编辑公告',ann_enable:'启用',ann_disable:'停用',
+mk_del:'删除',mk_del_t:'删除上架',mk_del_s:'删除后该上架与中转记录一并清除，确定？',
+err_token_disabled:'令牌已暂停',err_token_expired:'令牌已过期',err_token_exhausted:'令牌额度已用尽',err_model_not_allowed:'该令牌不允许调用此模型',err_account_disabled:'账户已停用',err_self_role:'不能修改自己的角色',err_last_admin:'至少保留一个管理员',err_model_in_use:'模型仍被渠道或上架引用，请先移除后再删除',err_admin_protect:'不能停用管理员账号',err_self_disable:'不能停用当前登录的管理员',err_invalid_role:'角色无效',err_invalid_quota:'额度无效',err_invalid_expiry:'过期时间无效',err_invalid_weight:'权重无效',err_invalid_email:'邮箱过长',
+err_invalid_key:'API Key 无效或已撤销',
 },
 en:{
 nav_home:'Home',nav_pricing:'Models',nav_rankings:'Rankings',nav_official:'Official',nav_free:'Community',nav_console:'Console',
@@ -446,14 +457,27 @@ run_cfg:'Runtime',run_body:'Storage: SQLite WAL, 1 writer 3 readers<br>Password:
 clean_t:'Privacy retention cleanup',clean_btn:'Run cleanup',clean_body:'Bills, ledger and relay logs are kept 60 days; zero-point accounts inactive for 30 days are purged with their market listings, keys and relay logs; bills are anonymized.',clean_confirm:'Run privacy cleanup',clean_confirm_s:'Clean old records and inactive accounts according to the retention rules. Continue?',
 empty:'No data',no_data:'—',copied:'Copied',copy_fail:'Copy failed',err_generic:'Request failed',
 kind_register_bonus:'Signup bonus',kind_admin_grant:'Admin grant',kind_admin_deduct:'Admin deduct',kind_transfer_in:'Transfer in',kind_transfer_out:'Transfer out',kind_sale:'Relay income',kind_usage:'Usage charge',kind_purchase:'Purchase',
-err_unauth:'Please log in',err_admin:'Admin required',err_points:'Insufficient points',err_captcha_wrong:'Wrong captcha',err_captcha_invalid:'Captcha missing or expired',err_user_exists:'Username already taken',err_wrong_password:'Wrong current password',err_weak_password:'Password does not meet the rules',err_self_transfer:'Cannot transfer to yourself',err_not_found:'Not found',err_conflict:'Conflict',err_single_model:'One model per community listing',err_publish_condition:'Community listings need at least 100 points',err_unknown_model:'Model not in catalog',err_not_owner:'Only your own listings',err_model_unavailable:'Model unavailable',err_invalid_amount:'Invalid points amount',err_invalid_username:'Username must be 3 to 32 characters of letters, digits, _ - @ .',err_invalid_key:'Invalid or revoked API key',
+err_unauth:'Please log in',err_admin:'Admin required',err_points:'Insufficient points',err_captcha_wrong:'Wrong captcha',err_captcha_invalid:'Captcha missing or expired',err_user_exists:'Username already taken',err_wrong_password:'Wrong current password',err_weak_password:'Password does not meet the rules',err_self_transfer:'Cannot transfer to yourself',err_not_found:'Not found',err_conflict:'Conflict',err_single_model:'One model per community listing',err_publish_condition:'Community listings need at least 100 points',err_unknown_model:'Model not in catalog',err_not_owner:'Only your own listings',err_model_unavailable:'Model unavailable',err_invalid_amount:'Invalid points amount',err_invalid_username:'Username must be 3 to 32 characters of letters, digits, _ - @ .',col_quota:'Quota',col_last_used:'Last used',col_pw:'Priority / weight',col_tag:'Tag',col_24h:'24h calls / success',
+never:'Never',save:'Save',saved:'Saved',
+key_edit:'Edit',key_edit_t:'Edit key',key_pause:'Pause',key_enable:'Enable',key_delete:'Delete',key_del_t:'Delete key',key_del_s:'The key stops working immediately and cannot be restored. Continue?',
+ks_active:'Active',ks_disabled:'Paused',ks_expired:'Expired',ks_exhausted:'Quota used up',quota_unlimited:'Unlimited',
+lb_quota:'Quota (points, 0 = unlimited)',lb_expires:'Expires (empty = never)',lb_models_allow:'Allowed models (comma separated, empty = all)',
+ch_edit:'Edit',ch_edit_t:'Edit channel',ch_pause:'Pause',ch_enable:'Enable',ch_enabled:'Enabled',ch_paused:'Paused',ch_key_keep:'Upstream API key (leave empty to keep)',ch_priority:'Priority (higher first)',ch_weight:'Weight',ch_tag_lb:'Tag (optional)',
+ma_pause:'Pause',ma_enable:'Enable',ma_del:'Delete',ma_del_t:'Delete model',ma_del_s:'The model will be removed from the catalog. Continue?',
+u_edit:'Edit',u_edit_t:'Edit user',u_role_lb:'Role',u_pw_lb:'Reset password (leave empty to keep)',u_pause:'Pause',u_enable:'Enable',
+ann_edit:'Edit',ann_edit_t:'Edit announcement',ann_enable:'Enable',ann_disable:'Disable',
+mk_del:'Delete',mk_del_t:'Delete listing',mk_del_s:'The listing and its relay records will be removed. Continue?',
+err_token_disabled:'Token is paused',err_token_expired:'Token has expired',err_token_exhausted:'Token quota is used up',err_model_not_allowed:'This token is not allowed to call that model',err_account_disabled:'Account is disabled',err_self_role:'You cannot change your own role',err_last_admin:'At least one admin must remain',err_model_in_use:'The model is still referenced by a channel or listing; remove it first',err_admin_protect:'Admin accounts cannot be disabled',err_self_disable:'You cannot disable the signed-in admin',err_invalid_role:'Invalid role',err_invalid_quota:'Invalid quota',err_invalid_expiry:'Invalid expiry',err_invalid_weight:'Invalid weight',err_invalid_email:'Email too long',
+err_invalid_key:'Invalid or revoked API key',
 }};
 const T=k=>{const v=(D[lang]&&D[lang][k])!==undefined?D[lang][k]:D.zh[k];return v===undefined?k:v};
 const t=(k,vars)=>{let s=T(k);if(typeof s!=='string')return s;if(vars)for(const[a,b]of Object.entries(vars))s=s.replaceAll('{'+a+'}',b);return s};
-const ERRMAP={unauthorized:'err_unauth',admin_required:'err_admin',insufficient_points:'err_points',captcha_wrong:'err_captcha_wrong',captcha_invalid:'err_captcha_invalid',user_exists:'err_user_exists',wrong_password:'err_wrong_password',weak_password:'err_weak_password',self_transfer:'err_self_transfer',not_found:'err_not_found',conflict:'err_conflict',single_model:'err_single_model',publish_condition:'err_publish_condition',unknown_model:'err_unknown_model',not_owner:'err_not_owner',model_unavailable:'err_model_unavailable',invalid_amount:'err_invalid_amount',invalid_username:'err_invalid_username',invalid_key:'err_invalid_key'};
+const ERRMAP={unauthorized:'err_unauth',admin_required:'err_admin',insufficient_points:'err_points',captcha_wrong:'err_captcha_wrong',captcha_invalid:'err_captcha_invalid',user_exists:'err_user_exists',wrong_password:'err_wrong_password',weak_password:'err_weak_password',self_transfer:'err_self_transfer',not_found:'err_not_found',conflict:'err_conflict',single_model:'err_single_model',publish_condition:'err_publish_condition',unknown_model:'err_unknown_model',not_owner:'err_not_owner',model_unavailable:'err_model_unavailable',invalid_amount:'err_invalid_amount',invalid_username:'err_invalid_username',invalid_key:'err_invalid_key',token_disabled:'err_token_disabled',token_expired:'err_token_expired',token_exhausted:'err_token_exhausted',model_not_allowed:'err_model_not_allowed',account_disabled:'err_account_disabled',self_role:'err_self_role',last_admin:'err_last_admin',model_in_use:'err_model_in_use',admin_protect:'err_admin_protect',self_disable:'err_self_disable',invalid_role:'err_invalid_role',invalid_quota:'err_invalid_quota',invalid_expiry:'err_invalid_expiry',invalid_weight:'err_invalid_weight',invalid_email:'err_invalid_email'};
 const errMsg=e=>{if(e&&e.code&&ERRMAP[e.code])return t(ERRMAP[e.code]);return (e&&e.message)||T('err_generic')};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtDate=v=>v?new Date(v*1000).toLocaleString(lang==='zh'?'zh-CN':'en-US',{hour12:false}):T('no_data');
+const toLocalInput=ts=>{if(!ts)return '';const d=new Date(ts*1000),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
+const fromLocalInput=v=>v?Math.floor(new Date(v).getTime()/1000):0;
 const badge=(x,c)=>`<span class="badge ${c}"><span class="dot"></span>${esc(x)}</span>`;
 const emptyRow=(cols,iconName,msg)=>`<tr><td colspan="${cols}"><div class="empty">${ic(iconName,30)}${esc(msg)}</div></td></tr>`;
 const rateHtml=r=>r==null?`<span class="hint">${T('no_data')}</span>`:`<span class="rate-bar"><i style="width:${Math.round(r*100)}%"></i></span> <span class="num">${(r*100).toFixed(1)}%</span>`;
@@ -771,22 +795,37 @@ PAGES.overview=async m=>{
 };
 
 PAGES.keys=async m=>{
-  setMain(m,head(T('p_keys'),T('keys_s'),`<button class="btn btn-primary btn-sm" id="kNew">${ic('plus',15)} ${T('key_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_name')}</th><th>${T('col_prefix')}</th><th>${T('col_created')}</th><th>${T('col_status')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="kRows"></tbody></table></div></div>`);
-  $('#kNew').onclick=()=>{
-    openModal(`<h3>${T('key_new_t')}</h3><p class="sub">${T('key_new_s')}</p><label class="field"><span>${T('key_name_lb')}</span><input class="input" id="nkName"></label><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="nkOk">${T('create')}</button></div>`);
+  setMain(m,head(T('p_keys'),T('keys_s'),`<button class="btn btn-primary btn-sm" id="kNew">${ic('plus',15)} ${T('key_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_name')}</th><th>${T('col_prefix')}</th><th>${T('col_status')}</th><th>${T('col_quota')}</th><th>${T('col_expires')}</th><th>${T('col_last_used')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="kRows"></tbody></table></div></div>`);
+  const keyModal=k=>{
+    const edit=!!k;
+    openModal(`<h3>${edit?T('key_edit_t'):T('key_new_t')}</h3><p class="sub">${T('key_new_s')}</p>
+      <label class="field"><span>${T('key_name_lb')}</span><input class="input" id="nkName" value="${esc(edit?k.name:'')}"></label>
+      <div class="form-grid">
+        <label class="field"><span>${T('lb_quota')}</span><input class="input" id="nkQuota" type="number" min="0" value="${edit?k.quota_limit:0}"></label>
+        <label class="field"><span>${T('lb_expires')}</span><input class="input" id="nkExp" type="datetime-local" value="${edit?toLocalInput(k.expired_at):''}"></label>
+      </div>
+      <label class="field"><span>${T('lb_models_allow')}</span><input class="input" id="nkModels" value="${esc(edit?k.model_limits:'')}"></label>
+      <div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="nkOk">${edit?T('save'):T('create')}</button></div>`);
     $('#mCancel').onclick=closeModal;
-    $('#nkOk').onclick=async()=>{const name=$('#nkName').value.trim();if(!name)return showToast(T('key_name_lb'));try{const r=await api('/api/user/keys',{method:'POST',body:JSON.stringify({name})});closeModal();
-      openModal(`<h3>${T('key_created_t')}</h3><p class="sub">${T('key_created_s')}</p><div class="secret-box">${esc(r.secret)}</div><div class="modal-actions"><button class="btn btn-ghost" id="cpS">${ic('copy',15)} ${T('copy')}</button><button class="btn btn-primary" id="mDone">${T('done')}</button></div>`);
-      $('#cpS').onclick=()=>copyText(r.secret);$('#mDone').onclick=()=>{closeModal();PAGES.keys(m)}}catch(e){handleErr(e)}};
+    $('#nkOk').onclick=async()=>{
+      const body={name:$('#nkName').value.trim(),quota_limit:parseInt($('#nkQuota').value,10)||0,expired_at:fromLocalInput($('#nkExp').value),model_limits:$('#nkModels').value.trim()};
+      if(!body.name)return showToast(T('key_name_lb'));
+      try{
+        if(edit){await api('/api/user/keys/'+k.id,{method:'PUT',body:JSON.stringify(body)});closeModal();showToast(T('saved'));PAGES.keys(m)}
+        else{const r=await api('/api/user/keys',{method:'POST',body:JSON.stringify(body)});closeModal();openModal(`<h3>${T('key_created_t')}</h3><p class="sub">${T('key_created_s')}</p><div class="secret-box">${esc(r.secret)}</div><div class="modal-actions"><button class="btn btn-ghost" id="cpS">${ic('copy',15)} ${T('copy')}</button><button class="btn btn-primary" id="mDone">${T('done')}</button></div>`);$('#cpS').onclick=()=>copyText(r.secret);$('#mDone').onclick=()=>{closeModal();PAGES.keys(m)}}
+      }catch(e){handleErr(e)}
+    };
   };
+  $('#kNew').onclick=()=>keyModal(null);
   try{
     const r=await api('/api/user/keys');const tb=$('#kRows');
-    if(!(r.data||[]).length){tb.innerHTML=emptyRow(5,'key',T('empty'));return}
-    tb.innerHTML=r.data.map(k=>`<tr><td class="cell-main">${esc(k.name)}</td><td class="mono">${esc(k.prefix)}…</td><td class="num">${fmtDate(k.created_at)}</td><td>${k.active?badge(T('st_active'),'green'):badge(T('st_removed'),'gray')}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-rev="${k.id}">${ic('eye',14)} ${T('reveal')}</button> ${k.active?`<button type="button" class="btn btn-danger btn-sm" data-rv="${k.id}">${T('revoke')}</button>`:''}</td></tr>`).join('');
-    tb.querySelectorAll('[data-rev]').forEach(b=>b.onclick=async()=>{try{const r=await api('/api/user/keys/'+b.dataset.rev+'/reveal',{method:'POST'});
-      openModal(`<h3>${T('key_reveal_t')}</h3><div class="secret-box">${esc(r.secret)}</div><div class="modal-actions"><button class="btn btn-ghost" id="cpS">${ic('copy',15)} ${T('copy')}</button><button class="btn btn-primary" id="mDone">${T('close')}</button></div>`);
-      $('#cpS').onclick=()=>copyText(r.secret);$('#mDone').onclick=closeModal}catch(e){handleErr(e)}});
-    tb.querySelectorAll('[data-rv]').forEach(b=>b.onclick=()=>confirmModal(T('revoke_t'),T('revoke_s'),async()=>{try{await api('/api/user/keys/'+b.dataset.rv,{method:'DELETE'});PAGES.keys(m)}catch(e){handleErr(e)}}));
+    if(!(r.data||[]).length){tb.innerHTML=emptyRow(7,'key',T('empty'));return}
+    const KB={active:['ks_active','green'],disabled:['ks_disabled','amber'],expired:['ks_expired','amber'],exhausted:['ks_exhausted','red']};
+    tb.innerHTML=r.data.map(k=>{const b=KB[k.status]||['ks_disabled','gray'];return `<tr><td class="cell-main">${esc(k.name)}</td><td class="mono">${esc(k.prefix)}…</td><td>${badge(T(b[0]),b[1])}</td><td class="num">${k.quota_limit>0?`${k.quota_used} / ${k.quota_limit}`:T('quota_unlimited')}</td><td class="num">${k.expired_at?fmtDate(k.expired_at):T('never')}</td><td class="num">${k.last_used_at?fmtDate(k.last_used_at):T('no_data')}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-rev="${k.id}">${ic('eye',14)} ${T('reveal')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ke="${k.id}">${T('key_edit')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ks="${k.id}">${k.active?T('key_pause'):T('key_enable')}</button> <button type="button" class="btn btn-danger btn-sm" data-kd="${k.id}">${T('key_delete')}</button></td></tr>`}).join('');
+    tb.querySelectorAll('[data-rev]').forEach(b=>b.onclick=async()=>{try{const rv=await api('/api/user/keys/'+b.dataset.rev+'/reveal',{method:'POST'});openModal(`<h3>${T('key_reveal_t')}</h3><div class="secret-box">${esc(rv.secret)}</div><div class="modal-actions"><button class="btn btn-ghost" id="cpS">${ic('copy',15)} ${T('copy')}</button><button class="btn btn-primary" id="mDone">${T('close')}</button></div>`);$('#cpS').onclick=()=>copyText(rv.secret);$('#mDone').onclick=closeModal}catch(e){handleErr(e)}});
+    tb.querySelectorAll('[data-ke]').forEach(b=>b.onclick=()=>keyModal(r.data.find(x=>String(x.id)===b.dataset.ke)));
+    tb.querySelectorAll('[data-ks]').forEach(b=>b.onclick=async()=>{const k=r.data.find(x=>String(x.id)===b.dataset.ks);try{const r2=await api('/api/user/keys/'+k.id+'/status',{method:'POST',body:JSON.stringify({active:!k.active})});showToast(r2.message||'✓');PAGES.keys(m)}catch(e){handleErr(e)}});
+    tb.querySelectorAll('[data-kd]').forEach(b=>b.onclick=()=>confirmModal(T('key_del_t'),T('key_del_s'),async()=>{try{await api('/api/user/keys/'+b.dataset.kd,{method:'DELETE'});showToast(T('saved'));PAGES.keys(m)}catch(e){handleErr(e)}}));
   }catch(e){handleErr(e);setMain(m,head(T('p_keys'),T('keys_s'))+'<div class="empty">'+esc(errMsg(e))+'</div>')}
 };
 
@@ -826,19 +865,36 @@ PAGES.listings=async m=>{
 };
 
 PAGES.announcements=async m=>{
-  setMain(m,head(T('p_ann'),T('ann_s'),`<button class="btn btn-primary btn-sm" id="anNew">${ic('plus',15)} ${T('ann_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('ann_title_lb')}</th><th>${T('ann_level_lb')}</th><th>${T('ann_pinned')}</th><th>${T('col_created')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="anRows"></tbody></table></div></div>`);
-  $('#anNew').onclick=()=>{
-    openModal(`<h3>${T('ann_new')}</h3><label class="field"><span>${T('ann_title_lb')}</span><input class="input" id="anTitle"></label><label class="field"><span>${T('ann_content_lb')}</span><textarea class="input" id="anContent" rows="4"></textarea></label><label class="field"><span>${T('ann_level_lb')}</span><select class="select" id="anLevel"><option value="info">${T('lv_info')}</option><option value="warn">${T('lv_warn')}</option><option value="success">${T('lv_success')}</option></select></label><label class="field" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="anPin"><span>${T('ann_pin_lb')}</span></label><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="anOk">${T('create')}</button></div>`);
+  setMain(m,head(T('p_ann'),T('ann_s'),`<button class="btn btn-primary btn-sm" id="anNew">${ic('plus',15)} ${T('ann_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('ann_title_lb')}</th><th>${T('ann_level_lb')}</th><th>${T('ann_pinned')}</th><th>${T('col_status')}</th><th>${T('col_created')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="anRows"></tbody></table></div></div>`);
+  const anModal=a=>{
+    const edit=!!a;
+    openModal(`<h3>${edit?T('ann_edit_t'):T('ann_new')}</h3>
+      <label class="field"><span>${T('ann_title_lb')}</span><input class="input" id="anTitle" value="${esc(edit?a.title:'')}"></label>
+      <label class="field"><span>${T('ann_content_lb')}</span><textarea class="input" id="anContent" rows="4">${esc(edit?a.content:'')}</textarea></label>
+      <label class="field"><span>${T('ann_level_lb')}</span><select class="select" id="anLevel">${[['info','lv_info'],['warn','lv_warn'],['success','lv_success']].map(([v,k])=>`<option value="${v}"${edit&&a.level===v?' selected':''}>${T(k)}</option>`).join('')}</select></label>
+      <label class="field" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="anPin"${edit&&a.pinned?' checked':''}><span>${T('ann_pin_lb')}</span></label>
+      <div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="anOk">${edit?T('save'):T('create')}</button></div>`);
     $('#mCancel').onclick=closeModal;
-    $('#anOk').onclick=async()=>{const body={title:$('#anTitle').value.trim(),content:$('#anContent').value,level:$('#anLevel').value,pinned:$('#anPin').checked};if(!body.title)return showToast(T('ann_title_lb'));try{await api('/admin/announcements',{method:'POST',body:JSON.stringify(body)});closeModal();PAGES.announcements(m)}catch(e){handleErr(e)}};
+    $('#anOk').onclick=async()=>{
+      const body={title:$('#anTitle').value.trim(),content:$('#anContent').value,level:$('#anLevel').value,pinned:$('#anPin').checked};
+      if(!body.title)return showToast(T('ann_title_lb'));
+      try{
+        if(edit){await api('/admin/announcements/'+a.id,{method:'PUT',body:JSON.stringify({...body,enabled:a.enabled})});showToast(T('saved'))}
+        else{await api('/admin/announcements',{method:'POST',body:JSON.stringify(body)})}
+        closeModal();PAGES.announcements(m)
+      }catch(e){handleErr(e)}
+    };
   };
-  try{const r=await api('/admin/announcements');const tb=$('#anRows');
-    if(!(r.data||[]).length){tb.innerHTML=emptyRow(5,'megaphone',T('empty'));return}
-    tb.innerHTML=r.data.map(a=>`<tr><td class="cell-main">${esc(a.title)}</td><td>${badge(T('lv_'+a.level),{info:'blue',warn:'amber',success:'green'}[a.level]||'gray')}</td><td>${a.pinned?badge(T('ann_pinned'),'brass'):T('no_data')}</td><td class="num">${fmtDate(a.created_at)}</td><td style="text-align:right"><button type="button" class="btn btn-danger btn-sm" data-an="${a.id}">${T('ann_delete')}</button></td></tr>`).join('');
+  $('#anNew').onclick=()=>anModal(null);
+  try{
+    const r=await api('/admin/announcements');const tb=$('#anRows');
+    if(!(r.data||[]).length){tb.innerHTML=emptyRow(6,'megaphone',T('empty'));return}
+    tb.innerHTML=r.data.map(a=>`<tr><td class="cell-main">${esc(a.title)}</td><td>${badge(T('lv_'+a.level),{info:'blue',warn:'amber',success:'green'}[a.level]||'gray')}</td><td>${a.pinned?badge(T('ann_pinned'),'brass'):T('no_data')}</td><td>${a.enabled?badge(T('ch_enabled'),'green'):badge(T('ch_paused'),'amber')}</td><td class="num">${fmtDate(a.created_at)}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-ae="${a.id}">${T('ann_edit')}</button> <button type="button" class="btn btn-ghost btn-sm" data-as="${a.id}">${a.enabled?T('ann_disable'):T('ann_enable')}</button> <button type="button" class="btn btn-danger btn-sm" data-an="${a.id}">${T('ann_delete')}</button></td></tr>`).join('');
+    tb.querySelectorAll('[data-ae]').forEach(b=>b.onclick=()=>anModal(r.data.find(x=>String(x.id)===b.dataset.ae)));
+    tb.querySelectorAll('[data-as]').forEach(b=>b.onclick=async()=>{const a=r.data.find(x=>String(x.id)===b.dataset.as);try{const r2=await api('/admin/announcements/'+a.id+'/status',{method:'POST',body:JSON.stringify({enabled:!a.enabled})});showToast(r2.message||'✓');PAGES.announcements(m)}catch(e){handleErr(e)}});
     tb.querySelectorAll('[data-an]').forEach(b=>b.onclick=()=>confirmModal(T('ann_delete'),'',async()=>{try{await api('/admin/announcements/'+b.dataset.an,{method:'DELETE'});PAGES.announcements(m)}catch(e){handleErr(e)}}));
   }catch(e){handleErr(e)}
 };
-
 PAGES.modeladmin=async m=>{
   setMain(m,head(T('p_modeladmin'),T('modeladmin_s'))+`<div class="panel"><div class="pb"><div class="form-grid">
     <label class="field"><span>${T('ma_id')}</span><input class="input" id="maId"></label>
@@ -855,48 +911,81 @@ PAGES.modeladmin=async m=>{
   $('#maSave').onclick=async()=>{
     const id=$('#maId').value.trim();if(!id)return showToast(T('ma_id'));
     const body={id,name:$('#maName').value.trim()||id,provider:$('#maProv').value.trim(),description:$('#maDesc').value,input_price:parseInt($('#maIn').value,10)||0,output_price:parseInt($('#maOut').value,10)||0,currency:'POINTS',minor_digits:0,enabled:$('#maEn').value==='1'};
-    try{await api('/admin/models/save',{method:'POST',body:JSON.stringify(body)});showToast(T('ma_save')+' ✓');PAGES.modeladmin(m)}catch(e){handleErr(e)}
+    try{await api('/admin/models/save',{method:'POST',body:JSON.stringify(body)});showToast(T('saved'));PAGES.modeladmin(m)}catch(e){handleErr(e)}
   };
   try{const r=await api('/admin/models');const tb=$('#maRows');
     if(!(r.data||[]).length){tb.innerHTML=emptyRow(6,'list',T('empty_models'));return}
-    tb.innerHTML=r.data.map(x=>`<tr><td><div class="cell-main">${esc(x.name)}</div><div class="cell-sub mono">${esc(x.id)}</div></td><td>${esc(x.provider||T('no_data'))}</td><td class="num">${x.input_price}</td><td class="num">${x.output_price}</td><td>${x.enabled?badge(T('enabled_lb'),'green'):badge(T('disabled_lb'),'gray')}</td><td style="text-align:right"><button type="button" class="btn btn-ghost btn-sm" data-ed="${esc(x.id)}">${T('ma_edit')}</button></td></tr>`).join('');
+    tb.innerHTML=r.data.map(x=>`<tr><td><div class="cell-main">${esc(x.name)}</div><div class="cell-sub mono">${esc(x.id)}</div></td><td>${esc(x.provider||T('no_data'))}</td><td class="num">${x.input_price}</td><td class="num">${x.output_price}</td><td>${x.enabled?badge(T('enabled_lb'),'green'):badge(T('disabled_lb'),'gray')}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-ed="${esc(x.id)}">${T('ma_edit')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ms="${esc(x.id)}">${x.enabled?T('ma_pause'):T('ma_enable')}</button> <button type="button" class="btn btn-danger btn-sm" data-md="${esc(x.id)}">${T('ma_del')}</button></td></tr>`).join('');
     tb.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{const x=r.data.find(z=>z.id===b.dataset.ed);if(!x)return;$('#maId').value=x.id;$('#maName').value=x.name;$('#maProv').value=x.provider||'';$('#maDesc').value=x.description||'';$('#maIn').value=x.input_price;$('#maOut').value=x.output_price;$('#maEn').value=x.enabled?'1':'0';window.scrollTo({top:0,behavior:'smooth'})});
+    tb.querySelectorAll('[data-ms]').forEach(b=>b.onclick=async()=>{const x=r.data.find(z=>z.id===b.dataset.ms);try{const r2=await api('/admin/models/'+encodeURIComponent(x.id)+'/status',{method:'POST',body:JSON.stringify({enabled:!x.enabled})});showToast(r2.message||'✓');PAGES.modeladmin(m)}catch(e){handleErr(e)}});
+    tb.querySelectorAll('[data-md]').forEach(b=>b.onclick=()=>confirmModal(T('ma_del_t'),T('ma_del_s'),async()=>{try{await api('/admin/models/'+encodeURIComponent(b.dataset.md),{method:'DELETE'});showToast(T('saved'));PAGES.modeladmin(m)}catch(e){handleErr(e)}}));
   }catch(e){handleErr(e)}
 };
-
 PAGES.channels=async m=>{
-  setMain(m,head(T('p_channels'),T('channels_s'),`<button class="btn btn-primary btn-sm" id="chNew">${ic('plus',15)} ${T('ch_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('ch_name')}</th><th>${T('ch_provider')}</th><th>${T('ch_url')}</th><th>${T('ch_models')}</th><th>${T('col_status')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="chRows"></tbody></table></div></div>`);
-  $('#chNew').onclick=()=>{
-    openModal(`<h3>${T('ch_new')}</h3><label class="field"><span>${T('ch_name')}</span><input class="input" id="chName"></label><label class="field"><span>${T('ch_provider')}</span><input class="input" id="chProv"></label><label class="field"><span>${T('ch_url')}</span><input class="input" id="chUrl"></label><label class="field"><span>${T('ch_key')}</span><input class="input" id="chKey"></label><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="chOk">${T('ch_add')}</button></div>`);
+  setMain(m,head(T('p_channels'),T('channels_s'),`<button class="btn btn-primary btn-sm" id="chNew">${ic('plus',15)} ${T('ch_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('ch_name')}</th><th>${T('ch_provider')}</th><th>${T('ch_url')}</th><th>${T('ch_models')}</th><th>${T('col_pw')}</th><th>${T('col_tag')}</th><th>${T('col_24h')}</th><th>${T('col_status')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="chRows"></tbody></table></div></div>`);
+  const chModal=c=>{
+    const edit=!!c;
+    openModal(`<h3>${edit?T('ch_edit_t'):T('ch_new')}</h3>
+      <label class="field"><span>${T('ch_name')}</span><input class="input" id="chName" value="${esc(edit?c.name:'')}"></label>
+      <div class="form-grid">
+        <label class="field"><span>${T('ch_provider')}</span><input class="input" id="chProv" value="${esc(edit?c.provider:'')}"></label>
+        <label class="field"><span>${T('ch_priority')}</span><input class="input" id="chPrio" type="number" value="${edit?c.priority:0}"></label>
+        <label class="field"><span>${T('ch_weight')}</span><input class="input" id="chW" type="number" min="0" value="${edit?c.weight:1}"></label>
+        <label class="field"><span>${T('ch_tag_lb')}</span><input class="input" id="chTag" value="${esc(edit?c.tag:'')}"></label>
+      </div>
+      <label class="field"><span>${T('ch_url')}</span><input class="input" id="chUrl" value="${esc(edit?c.base_url:'')}"></label>
+      <label class="field"><span>${edit?T('ch_key_keep'):T('ch_key')}</span><input class="input" id="chKey"></label>
+      <div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="chOk">${edit?T('save'):T('ch_add')}</button></div>`);
     $('#mCancel').onclick=closeModal;
-    $('#chOk').onclick=async()=>{const body={name:$('#chName').value.trim(),provider:$('#chProv').value.trim(),base_url:$('#chUrl').value.trim(),key:$('#chKey').value.trim(),models:'[]',enabled:true};if(!body.name||!body.base_url)return showToast(T('ch_name'));try{await api('/admin/channels',{method:'POST',body:JSON.stringify(body)});closeModal();PAGES.channels(m)}catch(e){handleErr(e)}};
+    $('#chOk').onclick=async()=>{
+      const base={name:$('#chName').value.trim(),provider:$('#chProv').value.trim(),base_url:$('#chUrl').value.trim(),key:$('#chKey').value.trim(),priority:parseInt($('#chPrio').value,10)||0,weight:parseInt($('#chW').value,10),tag:$('#chTag').value.trim()};
+      if(!base.name||!base.base_url)return showToast(T('ch_name'));
+      if(isNaN(base.weight)||base.weight<0)return showToast(T('ch_weight'));
+      try{
+        if(edit){await api('/admin/channels/'+c.id,{method:'PUT',body:JSON.stringify({...base,models:c.models,enabled:c.enabled})});closeModal();showToast(T('saved'));PAGES.channels(m)}
+        else{await api('/admin/channels',{method:'POST',body:JSON.stringify({...base,models:'[]',enabled:true})});closeModal();PAGES.channels(m)}
+      }catch(e){handleErr(e)}
+    };
   };
-  try{const r=await api('/admin/channels');const tb=$('#chRows');
-    if(!(r.data||[]).length){tb.innerHTML=emptyRow(6,'server',T('empty'));return}
-    tb.innerHTML=r.data.map(c=>{let n=0;try{n=JSON.parse(c.models).length}catch{}return `<tr><td class="cell-main">${esc(c.name)}</td><td>${esc(c.provider||T('no_data'))}</td><td class="mono">${esc(c.base_url)}</td><td class="num">${n}</td><td>${c.enabled?badge(T('st_active'),'green'):badge(T('st_removed'),'gray')}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-s="${c.id}">${ic('sync',14)} ${T('ch_sync')}</button> <button type="button" class="btn btn-danger btn-sm" data-d="${c.id}">${T('ch_del')}</button></td></tr>`}).join('');
-    tb.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent=T('ch_syncing');try{const r=await api('/admin/channels/'+b.dataset.s+'/sync',{method:'POST'});showToast('✓ '+r.synced);PAGES.channels(m)}catch(e){handleErr(e);PAGES.channels(m)}});
+  $('#chNew').onclick=()=>chModal(null);
+  try{
+    const r=await api('/admin/channels');const tb=$('#chRows');
+    if(!(r.data||[]).length){tb.innerHTML=emptyRow(9,'server',T('empty'));return}
+    tb.innerHTML=r.data.map(c=>{let n=0;try{n=JSON.parse(c.models).length}catch{}return `<tr><td class="cell-main">${esc(c.name)}</td><td>${esc(c.provider||T('no_data'))}</td><td class="mono">${esc(c.base_url)}</td><td class="num">${n}</td><td class="num">${c.priority} / ${c.weight}</td><td>${esc(c.tag||T('no_data'))}</td><td class="num">${c.requests_24h||0} · ${c.success_rate==null?T('no_data'):(c.success_rate*100).toFixed(1)+'%'}</td><td>${c.enabled?badge(T('ch_enabled'),'green'):badge(T('ch_paused'),'amber')}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-ce="${c.id}">${T('ch_edit')}</button> <button type="button" class="btn btn-ghost btn-sm" data-cs="${c.id}">${c.enabled?T('ch_pause'):T('ch_enable')}</button> <button type="button" class="btn btn-ghost btn-sm" data-s="${c.id}">${ic('sync',14)} ${T('ch_sync')}</button> <button type="button" class="btn btn-danger btn-sm" data-d="${c.id}">${T('ch_del')}</button></td></tr>`}).join('');
+    tb.querySelectorAll('[data-ce]').forEach(b=>b.onclick=()=>chModal(r.data.find(x=>String(x.id)===b.dataset.ce)));
+    tb.querySelectorAll('[data-cs]').forEach(b=>b.onclick=async()=>{const c=r.data.find(x=>String(x.id)===b.dataset.cs);try{const r2=await api('/admin/channels/'+c.id+'/status',{method:'POST',body:JSON.stringify({enabled:!c.enabled})});showToast(r2.message||'✓');PAGES.channels(m)}catch(e){handleErr(e)}});
+    tb.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent=T('ch_syncing');try{const r2=await api('/admin/channels/'+b.dataset.s+'/sync',{method:'POST'});showToast('✓ '+r2.synced);PAGES.channels(m)}catch(e){handleErr(e);PAGES.channels(m)}});
     tb.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>confirmModal(T('ch_del'),'',async()=>{try{await api('/admin/channels/'+b.dataset.d,{method:'DELETE'});PAGES.channels(m)}catch(e){handleErr(e)}}));
   }catch(e){handleErr(e)}
 };
-
 PAGES.users=async m=>{
-  setMain(m,head(T('p_users'),T('users_s'),`<button class="btn btn-primary btn-sm" id="uNew">${ic('plus',15)} ${T('u_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>ID</th><th>${T('la_user')}</th><th>${T('col_role')}</th><th>${T('col_points')}</th><th>${T('col_last')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="uRows"></tbody></table></div></div>`);
+  setMain(m,head(T('p_users'),T('users_s'),`<button class="btn btn-primary btn-sm" id="uNew">${ic('plus',15)} ${T('u_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>ID</th><th>${T('la_user')}</th><th>${T('col_role')}</th><th>${T('col_points')}</th><th>${T('col_status')}</th><th>${T('col_last')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="uRows"></tbody></table></div></div>`);
   $('#uNew').onclick=()=>{
     openModal(`<h3>${T('u_new')}</h3><label class="field"><span>${T('la_user')}</span><input class="input" id="uName"></label><label class="field"><span>${T('u_pass')}</span><input class="input" id="uPass" type="password"></label><label class="field"><span>${T('la_email')}</span><input class="input" id="uEmail"></label><label class="field"><span>${T('u_points')}</span><input class="input" id="uPoints" type="number" min="0" value="0"></label><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="uOk">${T('create')}</button></div>`);
     $('#mCancel').onclick=closeModal;
     $('#uOk').onclick=async()=>{const body={username:$('#uName').value.trim(),password:$('#uPass').value,email:$('#uEmail').value.trim(),points:parseInt($('#uPoints').value,10)||0};try{await api('/admin/users',{method:'POST',body:JSON.stringify(body)});closeModal();PAGES.users(m)}catch(e){handleErr(e)}};
   };
+  const userModal=u=>{
+    openModal(`<h3>${T('u_edit_t')}</h3><p class="sub">${esc(u.username)} · ID ${u.id}</p>
+      <label class="field"><span>${T('la_email')}</span><input class="input" id="ueEmail" value="${esc(u.email||'')}"></label>
+      <label class="field"><span>${T('u_role_lb')}</span><select class="select" id="ueRole"><option value="0"${u.role===0?' selected':''}>${T('u_role_user')}</option><option value="1"${u.role===1?' selected':''}>${T('u_role_admin')}</option></select></label>
+      <label class="field"><span>${T('u_pw_lb')}</span><input class="input" id="uePass" type="password" autocomplete="new-password"></label>
+      <div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="ueOk">${T('save')}</button></div>`);
+    $('#mCancel').onclick=closeModal;
+    $('#ueOk').onclick=async()=>{const body={email:$('#ueEmail').value.trim(),role:parseInt($('#ueRole').value,10),password:$('#uePass').value};try{await api('/admin/users/'+u.id,{method:'PUT',body:JSON.stringify(body)});closeModal();showToast(T('saved'));PAGES.users(m)}catch(e){handleErr(e)}};
+  };
   try{const r=await api('/admin/users');const tb=$('#uRows');
-    tb.innerHTML=r.data.map(u=>`<tr><td class="num">${u.id}</td><td><div class="cell-main">${esc(u.username)}</div><div class="cell-sub">${esc(u.email||T('no_data'))}</div></td><td>${u.role===1?badge(T('u_role_admin'),'brand'):badge(T('u_role_user'),'gray')}</td><td class="num" style="font-weight:600">${u.points}</td><td class="num">${fmtDate(u.last_active)}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-p="${u.id}" data-n="${esc(u.username)}">${T('u_pts_btn')}</button> ${u.role!==1?`<button type="button" class="btn btn-danger btn-sm" data-d="${u.id}">${T('u_del')}</button>`:''}</td></tr>`).join('');
+    tb.innerHTML=r.data.map(u=>`<tr><td class="num">${u.id}</td><td><div class="cell-main">${esc(u.username)}</div><div class="cell-sub">${esc(u.email||T('no_data'))}</div></td><td>${u.role===1?badge(T('u_role_admin'),'brand'):badge(T('u_role_user'),'gray')}</td><td class="num" style="font-weight:600">${u.points}</td><td>${u.active?badge(T('ch_enabled'),'green'):badge(T('ch_paused'),'amber')}</td><td class="num">${fmtDate(u.last_active)}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-p="${u.id}" data-n="${esc(u.username)}">${T('u_pts_btn')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ue="${u.id}">${T('u_edit')}</button>${u.role!==1?` <button type="button" class="btn btn-ghost btn-sm" data-us="${u.id}">${u.active?T('u_pause'):T('u_enable')}</button> <button type="button" class="btn btn-danger btn-sm" data-d="${u.id}">${T('u_del')}</button>`:''}</td></tr>`).join('');
     tb.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{
       openModal(`<h3>${t('up_t',{n:b.dataset.n})}</h3><p class="sub">${T('up_s')}</p><label class="field"><span>${T('up_delta')}</span><input class="input" id="apD" type="number"></label><label class="field"><span>${T('up_note')}</span><input class="input" id="apN"></label><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="apOk">${T('up_ok')}</button></div>`);
       $('#mCancel').onclick=closeModal;
       $('#apOk').onclick=async()=>{const d=parseInt($('#apD').value,10);if(!d)return showToast(T('up_delta'));try{await api('/admin/users/'+b.dataset.p+'/points',{method:'POST',body:JSON.stringify({delta:d,note:$('#apN').value.trim()})});closeModal();PAGES.users(m)}catch(e){handleErr(e)}};
     });
+    tb.querySelectorAll('[data-ue]').forEach(b=>b.onclick=()=>userModal(r.data.find(x=>String(x.id)===b.dataset.ue)));
+    tb.querySelectorAll('[data-us]').forEach(b=>b.onclick=async()=>{const u=r.data.find(x=>String(x.id)===b.dataset.us);try{const r2=await api('/admin/users/'+u.id+'/status',{method:'POST',body:JSON.stringify({active:!u.active})});showToast(r2.message||'✓');PAGES.users(m)}catch(e){handleErr(e)}});
     tb.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>confirmModal(T('ud_t'),T('ud_s'),async()=>{try{await api('/admin/users/'+b.dataset.d,{method:'DELETE'});PAGES.users(m)}catch(e){handleErr(e)}}));
   }catch(e){handleErr(e)}
 };
-
 PAGES.billsadmin=async m=>{
   setMain(m,head(T('p_billsadmin'),T('billsadmin_s'))+`<div class="panel"><div class="ph"><h2>${T('bills_detail')}</h2><div class="tools">${daysSel('abDays',7)}<button class="btn btn-ghost btn-sm" id="abR">${ic('refresh',15)} ${T('query')}</button></div></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_time')}</th><th>${T('col_user_id')}</th><th>${T('col_model')}</th><th>${T('col_in_tok')}</th><th>${T('col_out_tok')}</th><th>${T('col_cost')}</th></tr></thead><tbody id="abRows"></tbody></table></div></div>`);
   const load=async()=>{try{const r=await api('/admin/bills?days='+$('#abDays').value+'&limit=100');const tb=$('#abRows');if(!(r.data||[]).length){tb.innerHTML=emptyRow(6,'chart',T('empty'));return}
@@ -906,18 +995,18 @@ PAGES.billsadmin=async m=>{
 };
 
 PAGES.adminmarket=async m=>{
-  setMain(m,head(T('p_adminmarket'),T('adminmarket_s'),`<button class="btn btn-primary btn-sm" id="amNew">${ic('plus',15)} ${T('official_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_channel')}</th><th>${T('col_seller')}</th><th>${T('col_price')}</th><th>${T('col_status')}</th><th>${T('col_created')}</th></tr></thead><tbody id="amRows"></tbody></table></div></div>`);
+  setMain(m,head(T('p_adminmarket'),T('adminmarket_s'),`<button class="btn btn-primary btn-sm" id="amNew">${ic('plus',15)} ${T('official_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_channel')}</th><th>${T('col_seller')}</th><th>${T('col_price')}</th><th>${T('col_status')}</th><th>${T('col_created')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="amRows"></tbody></table></div></div>`);
   $('#amNew').onclick=()=>{
     openModal(`<h3>${T('official_new')}</h3><label class="field"><span>${T('fp_title')}</span><input class="input" id="amTitle"></label><label class="field"><span>${T('fp_url')}</span><input class="input" id="amUrl"></label><label class="field"><span>${T('fp_key')}</span><input class="input" id="amKey"></label><label class="field"><span>${T('fp_model')}</span><input class="input" id="amModels" placeholder="model-a,model-b"></label><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="amOk">${T('create')}</button></div>`);
     $('#mCancel').onclick=closeModal;
     $('#amOk').onclick=async()=>{const models=$('#amModels').value.split(',').map(s=>s.trim()).filter(Boolean);const body={title:$('#amTitle').value.trim(),base_url:$('#amUrl').value.trim(),key:$('#amKey').value.trim(),models:JSON.stringify(models),price:0};if(!body.title||!body.base_url||!body.key)return showToast(T('fp_title'));try{await api('/admin/market/official',{method:'POST',body:JSON.stringify(body)});closeModal();PAGES.adminmarket(m)}catch(e){handleErr(e)}};
   };
   try{const r=await api('/admin/market/listings');const tb=$('#amRows');const ST={active:['st_active','green'],sold:['st_sold','brand'],removed:['st_removed','gray']};
-    if(!(r.data||[]).length){tb.innerHTML=emptyRow(5,'store',T('empty'));return}
-    tb.innerHTML=r.data.map(l=>{const s=ST[l.status]||[l.status,'gray'];return `<tr><td class="cell-main">${esc(l.title)}</td><td>${esc(l.seller)}</td><td class="num">${l.price}</td><td>${badge(T(s[0]),s[1])}</td><td class="num">${fmtDate(l.created_at)}</td></tr>`}).join('');
+    if(!(r.data||[]).length){tb.innerHTML=emptyRow(6,'store',T('empty'));return}
+    tb.innerHTML=r.data.map(l=>{const s=ST[l.status]||[l.status,'gray'];return `<tr><td class="cell-main">${esc(l.title)}</td><td>${esc(l.seller)}</td><td class="num">${l.price}</td><td>${badge(T(s[0]),s[1])}</td><td class="num">${fmtDate(l.created_at)}</td><td style="text-align:right"><button type="button" class="btn btn-danger btn-sm" data-amd="${l.id}">${T('mk_del')}</button></td></tr>`}).join('');
+    tb.querySelectorAll('[data-amd]').forEach(b=>b.onclick=()=>confirmModal(T('mk_del_t'),T('mk_del_s'),async()=>{try{await api('/admin/market/listings/'+b.dataset.amd,{method:'DELETE'});showToast(T('saved'));PAGES.adminmarket(m)}catch(e){handleErr(e)}}));
   }catch(e){handleErr(e)}
 };
-
 PAGES.platform=async m=>{
   setMain(m,head(T('p_platform'),T('platform_s'))+`<div class="stats" id="pfStats"></div>`);
   try{const [r,s]=await Promise.all([api('/admin/platform'),api('/admin/stats')]);
