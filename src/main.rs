@@ -19,7 +19,7 @@ const CAPTCHA_TTL: Duration = Duration::from_secs(300);
 const FEE_PERCENT: i64 = 20;
 const FREE_LISTING_DAYS: i64 = 30;
 const FREE_LISTING_CAP: i64 = 1000;
-const FREE_PUBLISH_MIN_POINTS: i64 = 100;
+const FREE_PUBLISH_MIN_POINTS: i64 = 1_000_000;
 const READ_POOL: usize = 3;
 const RETENTION_DAYS: i64 = 60;
 const INACTIVE_DAYS: i64 = 30;
@@ -161,14 +161,15 @@ fn init_db(conn: &Connection) -> rusqlite::Result<()> {
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, email TEXT DEFAULT '', password_hash TEXT NOT NULL, role INTEGER DEFAULT 0, points INTEGER DEFAULT 0, must_change INTEGER DEFAULT 0, active INTEGER DEFAULT 1, created_at INTEGER, last_active INTEGER);
         CREATE TABLE IF NOT EXISTS api_keys(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT, enc_key TEXT, prefix TEXT, hash TEXT DEFAULT '', active INTEGER DEFAULT 1, created_at INTEGER, expired_at INTEGER DEFAULT 0, quota_limit INTEGER DEFAULT 0, quota_used INTEGER DEFAULT 0, model_limits TEXT DEFAULT '', last_used_at INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS channels(id INTEGER PRIMARY KEY, name TEXT, provider TEXT, base_url TEXT, enc_key TEXT, models TEXT DEFAULT '[]', enabled INTEGER DEFAULT 1, created_at INTEGER, priority INTEGER DEFAULT 0, weight INTEGER DEFAULT 1, tag TEXT DEFAULT '');
-        CREATE TABLE IF NOT EXISTS models(id TEXT PRIMARY KEY, name TEXT, description TEXT DEFAULT '', provider TEXT DEFAULT '', input_price INTEGER DEFAULT 0, output_price INTEGER DEFAULT 0, currency TEXT DEFAULT 'POINTS', minor_digits INTEGER DEFAULT 0, enabled INTEGER DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS models(id TEXT PRIMARY KEY, name TEXT, description TEXT DEFAULT '', provider TEXT DEFAULT '', input_price INTEGER DEFAULT 0, output_price INTEGER DEFAULT 0, currency TEXT DEFAULT 'USD', minor_digits INTEGER DEFAULT 0, enabled INTEGER DEFAULT 1, cache_read_price INTEGER DEFAULT 0, cache_write_price INTEGER DEFAULT 0, offpeak_input_price INTEGER DEFAULT 0, offpeak_output_price INTEGER DEFAULT 0, offpeak_start INTEGER DEFAULT 0, offpeak_end INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY, user_id INTEGER, delta INTEGER, balance_after INTEGER, kind TEXT, note TEXT DEFAULT '', ref INTEGER DEFAULT 0, created_at INTEGER);
         CREATE TABLE IF NOT EXISTS announcements(id INTEGER PRIMARY KEY, title TEXT, content TEXT, level TEXT DEFAULT 'info', pinned INTEGER DEFAULT 0, enabled INTEGER DEFAULT 1, created_at INTEGER);
         CREATE TABLE IF NOT EXISTS listings(id INTEGER PRIMARY KEY, seller_id INTEGER, kind TEXT DEFAULT 'free', title TEXT, base_url TEXT, enc_key TEXT, model TEXT DEFAULT '', models TEXT DEFAULT '', price INTEGER DEFAULT 0, usage INTEGER DEFAULT 0, status TEXT DEFAULT 'active', expires_at INTEGER DEFAULT 0, created_at INTEGER);
         CREATE TABLE IF NOT EXISTS purchases(id INTEGER PRIMARY KEY, buyer_id INTEGER, listing_id INTEGER, price INTEGER, fee INTEGER, created_at INTEGER);
-        CREATE TABLE IF NOT EXISTS bills(id INTEGER PRIMARY KEY, user_id INTEGER, model TEXT, input_tokens INTEGER, output_tokens INTEGER, amount INTEGER, currency TEXT, minor_digits INTEGER DEFAULT 2, status TEXT DEFAULT 'recorded', ref INTEGER DEFAULT 0, created_at INTEGER);
+        CREATE TABLE IF NOT EXISTS bills(id INTEGER PRIMARY KEY, user_id INTEGER, model TEXT, input_tokens INTEGER, output_tokens INTEGER, amount INTEGER, currency TEXT, minor_digits INTEGER DEFAULT 2, status TEXT DEFAULT 'recorded', ref INTEGER DEFAULT 0, created_at INTEGER, cached_tokens INTEGER DEFAULT 0, cache_write_tokens INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
-        CREATE TABLE IF NOT EXISTS relay_events(id INTEGER PRIMARY KEY, listing_id INTEGER DEFAULT 0, channel_id INTEGER DEFAULT 0, ok INTEGER, created_at INTEGER);
+        CREATE TABLE IF NOT EXISTS relay_events(id INTEGER PRIMARY KEY, listing_id INTEGER DEFAULT 0, channel_id INTEGER DEFAULT 0, ok INTEGER, created_at INTEGER, model TEXT DEFAULT '', latency_ms INTEGER DEFAULT 0, duration_ms INTEGER DEFAULT 0, tokens INTEGER DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT DEFAULT '');
         CREATE INDEX IF NOT EXISTS idx_relay_time ON relay_events(created_at);
         CREATE INDEX IF NOT EXISTS idx_relay_listing ON relay_events(listing_id, created_at);
         CREATE INDEX IF NOT EXISTS idx_ledger_user ON ledger(user_id, id);
@@ -191,8 +192,8 @@ fn init_db(conn: &Connection) -> rusqlite::Result<()> {
     if has_ref == 0 { conn.execute_batch("ALTER TABLE bills ADD COLUMN ref INTEGER DEFAULT 0;")?; }
     let has_provider: i64 = conn.query_row("SELECT COUNT(*) FROM pragma_table_info('models') WHERE name='provider'", [], |r| r.get(0)).unwrap_or(0);
     if has_provider == 0 { conn.execute_batch("ALTER TABLE models ADD COLUMN provider TEXT DEFAULT '';")?; }
-    // unify currency to points (1 point = 1 billing unit)
-    conn.execute_batch("UPDATE models SET currency='POINTS', minor_digits=0 WHERE currency<>'POINTS'; UPDATE bills SET currency='POINTS', minor_digits=0 WHERE currency<>'POINTS';")?;
+    // currency: USD, stored as integer micro-USD (1 USD = 1_000_000)
+    conn.execute_batch("UPDATE models SET currency='USD', minor_digits=0 WHERE currency<>'USD'; UPDATE bills SET currency='USD', minor_digits=0 WHERE currency<>'USD';")?;
     // token/渠道与 New API 对齐的增量列（幂等）
     let migrations: &[(&str, &str, &str)] = &[
         ("api_keys", "expired_at", "INTEGER DEFAULT 0"),
@@ -203,10 +204,35 @@ fn init_db(conn: &Connection) -> rusqlite::Result<()> {
         ("channels", "priority", "INTEGER DEFAULT 0"),
         ("channels", "weight", "INTEGER DEFAULT 1"),
         ("channels", "tag", "TEXT DEFAULT ''"),
+        ("models", "cache_read_price", "INTEGER DEFAULT 0"),
+        ("models", "cache_write_price", "INTEGER DEFAULT 0"),
+        ("models", "offpeak_input_price", "INTEGER DEFAULT 0"),
+        ("models", "offpeak_output_price", "INTEGER DEFAULT 0"),
+        ("models", "offpeak_start", "INTEGER DEFAULT 0"),
+        ("models", "offpeak_end", "INTEGER DEFAULT 0"),
+        ("bills", "cached_tokens", "INTEGER DEFAULT 0"),
+        ("bills", "cache_write_tokens", "INTEGER DEFAULT 0"),
+        ("relay_events", "model", "TEXT DEFAULT ''"),
+        ("relay_events", "latency_ms", "INTEGER DEFAULT 0"),
+        ("relay_events", "duration_ms", "INTEGER DEFAULT 0"),
+        ("relay_events", "tokens", "INTEGER DEFAULT 0"),
     ];
     for (table, col, def) in migrations {
         let has: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM pragma_table_info('{}') WHERE name='{}'", table, col), [], |r| r.get(0)).unwrap_or(0);
         if has == 0 { conn.execute_batch(&format!("ALTER TABLE {} ADD COLUMN {} {}", table, col, def))?; }
+    }
+    // one-time migration: points -> micro-USD (1 point = 1 USD)
+    let usd_flag: i64 = conn.query_row("SELECT COUNT(*) FROM meta WHERE key='usd_v1'", [], |r| r.get(0)).unwrap_or(0);
+    if usd_flag == 0 {
+        conn.execute_batch("
+            UPDATE users SET points=points*1000000;
+            UPDATE ledger SET delta=delta*1000000, balance_after=balance_after*1000000;
+            UPDATE models SET input_price=input_price*1000000, output_price=output_price*1000000;
+            UPDATE bills SET amount=amount*1000000;
+            UPDATE listings SET price=price*1000000;
+            UPDATE meta SET value=CAST(CAST(value AS INTEGER)*1000000 AS TEXT) WHERE key IN ('platform_points','register_bonus');
+            INSERT OR REPLACE INTO meta(key,value) VALUES('usd_v1','1');
+        ")?;
     }
     let count: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
     if count == 0 {
@@ -215,6 +241,7 @@ fn init_db(conn: &Connection) -> rusqlite::Result<()> {
         conn.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('platform_points','0')", [])?;
         conn.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('register_bonus','0')", [])?;
     }
+    for (k, v) in SITE_DEFAULTS { conn.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?1,?2)", params![k, v])?; }
     Ok(())
 }
 fn open_conn(path: &PathBuf) -> rusqlite::Result<Connection> {
@@ -254,10 +281,10 @@ fn run_retention(conn: &Connection) -> rusqlite::Result<(usize, usize, usize, us
     for id in &ids { purge_user(conn, *id)?; }
     Ok((bills, ledger, relay, ids.len()))
 }
-fn record_relay(state: AppState, listing_id: i64, channel_id: i64, ok: i64) {
+fn record_relay(state: AppState, listing_id: i64, channel_id: i64, model: String, ok: i64, latency_ms: i64, duration_ms: i64, tokens: i64) {
     tokio::spawn(async move {
         let _ = db(&state, move |c| {
-            c.execute("INSERT INTO relay_events(listing_id,channel_id,ok,created_at) VALUES(?1,?2,?3,?4)", params![listing_id, channel_id, ok, now()]).map_err(|_| internal("relay"))?;
+            c.execute("INSERT INTO relay_events(listing_id,channel_id,ok,created_at,model,latency_ms,duration_ms,tokens) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)", params![listing_id, channel_id, ok, now(), model, latency_ms, duration_ms, tokens]).map_err(|_| internal("relay"))?;
             Ok(())
         }).await;
     });
@@ -268,6 +295,23 @@ fn meta_get(conn: &Connection, key: &str) -> i64 {
 fn meta_set(conn: &Connection, key: &str, val: i64) -> rusqlite::Result<()> {
     conn.execute("INSERT INTO meta(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2", params![key, val.to_string()])?; Ok(())
 }
+fn get_setting(conn: &Connection, key: &str, default: &str) -> String {
+    conn.query_row("SELECT value FROM settings WHERE key=?1", params![key], |r| r.get::<_, String>(0)).unwrap_or_else(|_| default.to_string())
+}
+fn set_setting(conn: &Connection, key: &str, value: &str) -> rusqlite::Result<()> {
+    conn.execute("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2", params![key, value])?;
+    Ok(())
+}
+fn html_escape(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
+const SITE_DEFAULTS: &[(&str, &str)] = &[
+    ("site_name", "Rust Gateway"),
+    ("hero_title", "一个 Key，接通全部模型"),
+    ("hero_subtitle", "把一个入口、一份账单和一套密钥，交给一个单二进制网关。按量计费以美元结算，官方渠道与玩家市场分开计价。"),
+    ("seo_title", "Rust Gateway · AI API 网关"),
+    ("seo_description", "轻量 AI API 网关：Rust 单二进制、按量美元计费、模型广场与玩家市场。"),
+    ("seo_keywords", "AI API 网关,模型聚合,OpenAI 兼容,Rust,New API"),
+    ("terms", "使用本站即表示你同意以下条款。\n\n一、账号\n你需要妥善保管账号与 API Key，因泄露造成的损失由账号持有人承担。\n\n二、计费\n所有调用按模型单价以美元计费，费用从账户余额扣除。价格以模型广场展示为准。\n\n三、市场\n玩家市场由上架者提供渠道，平台按约定比例分成并收取服务费；发布内容须合法合规。\n\n四、隐私\n本站不记录请求正文，账单与日志保留 60 天后自动删除。\n\n五、变更\n本站可随时调整条款与价格，重大变更将在公告中通知。"),
+];
 fn add_ledger(conn: &Connection, user: i64, delta: i64, kind: &str, note: &str, refid: i64) -> R<()> {
     let bal: i64 = conn.query_row("SELECT points FROM users WHERE id=?1", params![user], |r| r.get(0)).map_err(|_| notfound("用户不存在"))?;
     let after = bal + delta;
@@ -301,7 +345,7 @@ async fn new_session(state: &AppState, uid: i64) -> String {
 
 // ---------- DTOs ----------
 #[derive(Deserialize)] struct LoginReq { username: String, password: String }
-#[derive(Deserialize)] struct RegisterReq { username: String, password: String, email: String, captcha_id: String, captcha_code: String }
+#[derive(Deserialize)] struct RegisterReq { username: String, password: String, email: String, captcha_id: String, captcha_code: String, #[serde(default)] agree_terms: bool }
 #[derive(Deserialize)] struct ChangePwReq { old_password: String, new_password: String }
 #[derive(Deserialize)] struct KeyReq { name: String, #[serde(default)] expired_at: i64, #[serde(default)] quota_limit: i64, #[serde(default)] model_limits: String }
 #[derive(Deserialize)] struct KeyEditReq { name: String, #[serde(default)] expired_at: i64, #[serde(default)] quota_limit: i64, #[serde(default)] model_limits: String }
@@ -320,8 +364,8 @@ fn norm_limits(s: &str) -> String {
 fn token_status(active: i64, expired_at: i64, quota_limit: i64, quota_used: i64, t: i64) -> &'static str {
     if active != 1 { "disabled" } else if expired_at > 0 && expired_at <= t { "expired" } else if quota_limit > 0 && quota_used >= quota_limit { "exhausted" } else { "active" }
 }
-#[derive(Deserialize)] struct ModelReq { id: String, name: String, #[serde(default)] description: String, #[serde(default)] provider: String, input_price: i64, output_price: i64, #[serde(default = "dflt_currency")] currency: String, #[serde(default)] minor_digits: i64, #[serde(default = "dflt_true")] enabled: bool }
-fn dflt_currency() -> String { "POINTS".into() }
+#[derive(Deserialize)] struct ModelReq { id: String, name: String, #[serde(default)] description: String, #[serde(default)] provider: String, input_price: i64, output_price: i64, #[serde(default = "dflt_currency")] currency: String, #[serde(default)] minor_digits: i64, #[serde(default = "dflt_true")] enabled: bool, #[serde(default)] cache_read_price: i64, #[serde(default)] cache_write_price: i64, #[serde(default)] offpeak_input_price: i64, #[serde(default)] offpeak_output_price: i64, #[serde(default)] offpeak_start: i64, #[serde(default)] offpeak_end: i64 }
+fn dflt_currency() -> String { "USD".into() }
 fn dflt_true() -> bool { true }
 #[derive(Deserialize)] struct CatalogReq { models: Vec<ModelReq> }
 #[derive(Deserialize)] struct TransferReq { to_username: String, amount: i64, note: String }
@@ -360,6 +404,7 @@ async fn login(State(state): State<AppState>, Json(req): Json<LoginReq>) -> R<Js
     Ok(Json(SessionResp { token, id: uid, username, role, must_change: must == 1 }))
 }
 async fn register(State(state): State<AppState>, Json(req): Json<RegisterReq>) -> R<Json<SessionResp>> {
+    if !req.agree_terms { return Err(bad("terms_required", "请先阅读并同意用户条款")); }
     verify_captcha(&state, &req.captcha_id, &req.captcha_code).await?;
     username_ok(&req.username)?;
     password_ok(&req.password, &req.username)?;
@@ -561,7 +606,7 @@ async fn market_free_create(State(state): State<AppState>, h: HeaderMap, Json(re
     let (title, base_url) = (req.title.trim().to_string(), req.base_url);
     let id = db(&state, move |c| {
         let points: i64 = c.query_row("SELECT points FROM users WHERE id=?1", params![uid], |r| r.get(0)).map_err(|_| notfound("用户"))?;
-        if points < FREE_PUBLISH_MIN_POINTS { return Err(bad("publish_condition", &format!("发布自由市场需积分 ≥ {}", FREE_PUBLISH_MIN_POINTS))); }
+        if points < FREE_PUBLISH_MIN_POINTS { return Err(bad("publish_condition", "发布玩家市场需账户余额 ≥ $1")); }
         let exists: i64 = c.query_row("SELECT COUNT(*) FROM models WHERE id=?1 AND enabled=1", params![model], |r| r.get(0)).unwrap_or(0);
         if exists == 0 { return Err(bad("unknown_model", "模型不在平台目录中")); }
         let active: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1", params![now()], |r| r.get(0)).unwrap_or(0);
@@ -674,10 +719,10 @@ async fn quota_dates(state: &AppState, uid_filter: Option<i64>, q: RangeQuery) -
     let (start, end) = clamp_range(&q);
     let uid = uid_filter.unwrap_or(0);
     rdb(state, move |c| {
-        let mut stmt = c.prepare("SELECT model, (created_at/3600)*3600 AS bucket, COUNT(*), COALESCE(SUM(amount),0), COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0) FROM bills WHERE created_at>=?1 AND created_at<=?2 AND (?3=0 OR user_id=?3) GROUP BY model, bucket ORDER BY bucket, model").map_err(|_| internal("q"))?;
+        let mut stmt = c.prepare("SELECT model, (created_at/3600)*3600 AS bucket, COUNT(*), COALESCE(SUM(amount),0), COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0), COALESCE(SUM(cached_tokens),0), COALESCE(SUM(cache_write_tokens),0) FROM bills WHERE created_at>=?1 AND created_at<=?2 AND (?3=0 OR user_id=?3) GROUP BY model, bucket ORDER BY bucket, model").map_err(|_| internal("q"))?;
         let rows = stmt.query_map(params![start, end, uid], |r| {
-            let it: i64 = r.get(4)?; let ot: i64 = r.get(5)?;
-            Ok(serde_json::json!({"model_name":r.get::<_,String>(0)?,"created_at":r.get::<_,i64>(1)?,"count":r.get::<_,i64>(2)?,"quota":r.get::<_,i64>(3)?,"prompt_tokens":it,"completion_tokens":ot,"token_used":it+ot}))
+            let it: i64 = r.get(4)?; let ot: i64 = r.get(5)?; let cached: i64 = r.get(6)?; let cwrite: i64 = r.get(7)?;
+            Ok(serde_json::json!({"model_name":r.get::<_,String>(0)?,"created_at":r.get::<_,i64>(1)?,"count":r.get::<_,i64>(2)?,"quota":r.get::<_,i64>(3)?,"prompt_tokens":it,"completion_tokens":ot,"token_used":it+ot,"cached_tokens":cached,"cache_write_tokens":cwrite}))
         }).map_err(|_| internal("q"))?;
         let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
         Ok(Json(serde_json::json!({"success":true,"data":data,"start_timestamp":start,"end_timestamp":end})))
@@ -695,8 +740,8 @@ async fn user_log_stat(State(state): State<AppState>, h: HeaderMap, Query(q): Qu
     let uid = require_user(&state, &h).await?;
     let (start, end) = clamp_range(&q);
     rdb(&state, move |c| {
-        let (n, q_sum, it, ot): (i64, i64, i64, i64) = c.query_row("SELECT COUNT(*), COALESCE(SUM(amount),0), COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0) FROM bills WHERE user_id=?1 AND created_at>=?2 AND created_at<=?3", params![uid, start, end], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap_or((0, 0, 0, 0));
-        Ok(Json(serde_json::json!({"success":true,"data":{"total_count":n,"total_quota":q_sum,"prompt_tokens":it,"completion_tokens":ot,"total_tokens":it+ot,"start_timestamp":start,"end_timestamp":end}})))
+        let (n, q_sum, it, ot, cached, cwrite): (i64, i64, i64, i64, i64, i64) = c.query_row("SELECT COUNT(*), COALESCE(SUM(amount),0), COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0), COALESCE(SUM(cached_tokens),0), COALESCE(SUM(cache_write_tokens),0) FROM bills WHERE user_id=?1 AND created_at>=?2 AND created_at<=?3", params![uid, start, end], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))).unwrap_or((0, 0, 0, 0, 0, 0));
+        Ok(Json(serde_json::json!({"success":true,"data":{"total_count":n,"total_quota":q_sum,"prompt_tokens":it,"completion_tokens":ot,"total_tokens":it+ot,"cached_tokens":cached,"cache_write_tokens":cwrite,"start_timestamp":start,"end_timestamp":end}})))
     }).await
 }
 
@@ -737,10 +782,41 @@ async fn rankings(State(state): State<AppState>, Query(q): Query<RankQuery>) -> 
 }
 
 // ---------- relay proxy ----------
-async fn settle_usage(state: AppState, uid: i64, key_id: i64, model: String, listing: Option<(i64, i64)>, in_t: u64, out_t: u64, status: String) {
+#[derive(Clone, Copy)]
+struct Usage { prompt: u64, completion: u64, cached: u64, cache_write: u64 }
+fn parse_usage(v: &serde_json::Value) -> Usage {
+    let u = v.get("usage");
+    let prompt = u.and_then(|x| x.get("prompt_tokens")).and_then(|x| x.as_u64()).unwrap_or(0);
+    let completion = u.and_then(|x| x.get("completion_tokens")).and_then(|x| x.as_u64()).unwrap_or(0);
+    let cached = u.and_then(|x| x.get("prompt_tokens_details")).and_then(|d| d.get("cached_tokens")).and_then(|x| x.as_u64())
+        .or_else(|| u.and_then(|x| x.get("cache_read_input_tokens")).and_then(|x| x.as_u64())).unwrap_or(0);
+    let cache_write = u.and_then(|x| x.get("cache_creation_input_tokens")).and_then(|x| x.as_u64())
+        .or_else(|| u.and_then(|x| x.get("prompt_tokens_details")).and_then(|d| d.get("cache_creation_tokens")).and_then(|x| x.as_u64())).unwrap_or(0);
+    Usage { prompt, completion, cached, cache_write }
+}
+struct PriceSet { input: i64, output: i64, cache_read: i64, cache_write: i64, off_in: i64, off_out: i64, off_start: i64, off_end: i64 }
+fn in_offpeak(hour: i64, start: i64, end: i64) -> bool {
+    if start == end || start < 0 || end < 0 || start > 23 || end > 23 { return false; }
+    if start < end { hour >= start && hour < end } else { hour >= start || hour < end }
+}
+fn compute_cost_micro(p: &PriceSet, hour: i64, u: &Usage) -> i64 {
+    let off = in_offpeak(hour, p.off_start, p.off_end);
+    let ip = if off && p.off_in > 0 { p.off_in } else { p.input };
+    let op = if off && p.off_out > 0 { p.off_out } else { p.output };
+    let cpr = if p.cache_read > 0 { p.cache_read } else { ip };
+    let cpw = if p.cache_write > 0 { p.cache_write } else { ip };
+    let cached = u.cached.min(u.prompt);
+    let cw = u.cache_write.min(u.prompt.saturating_sub(cached));
+    let normal = u.prompt.saturating_sub(cached + cw);
+    let num = normal as i128 * ip as i128 + cached as i128 * cpr as i128 + cw as i128 * cpw as i128 + u.completion as i128 * op as i128;
+    if num <= 0 { return 0; }
+    ((num + 999_999) / 1_000_000) as i64
+}
+async fn settle_usage(state: AppState, uid: i64, key_id: i64, model: String, listing: Option<(i64, i64)>, usage: Usage, status: String) {
     let _ = db(&state, move |c| {
-        let (ip, op, cur, dig): (i64, i64, String, i64) = c.query_row("SELECT input_price,output_price,currency,minor_digits FROM models WHERE id=?1", params![model], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap_or((0, 0, "POINTS".into(), 0));
-        let cost = ((in_t as i128 * ip as i128 + out_t as i128 * op as i128 + 999_999) / 1_000_000) as i64;
+        let hour = (now() % 86400) / 3600;
+        let ps = c.query_row("SELECT input_price,output_price,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end FROM models WHERE id=?1", params![model], |r| Ok(PriceSet{ input:r.get(0)?, output:r.get(1)?, cache_read:r.get(2)?, cache_write:r.get(3)?, off_in:r.get(4)?, off_out:r.get(5)?, off_start:r.get(6)?, off_end:r.get(7)? })).unwrap_or(PriceSet{ input:0, output:0, cache_read:0, cache_write:0, off_in:0, off_out:0, off_start:0, off_end:0 });
+        let cost = compute_cost_micro(&ps, hour, &usage);
         let bal: i64 = c.query_row("SELECT points FROM users WHERE id=?1", params![uid], |r| r.get(0)).unwrap_or(0);
         let charge = cost.min(bal.max(0));
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
@@ -752,24 +828,26 @@ async fn settle_usage(state: AppState, uid: i64, key_id: i64, model: String, lis
             if seller_gets > 0 { add_ledger(&tx, seller, seller_gets, "sale", &format!("中转售出 {}", model), lid)?; }
             let plat = meta_get(&tx, "platform_points") + (charge - seller_gets);
             meta_set(&tx, "platform_points", plat).map_err(|_| internal("meta"))?;
-            tx.execute("UPDATE listings SET usage=usage+?1 WHERE id=?2", params![(in_t + out_t) as i64, lid]).map_err(|_| internal("usage"))?;
+            tx.execute("UPDATE listings SET usage=usage+?1 WHERE id=?2", params![(usage.prompt + usage.completion) as i64, lid]).map_err(|_| internal("usage"))?;
         } else {
             let plat = meta_get(&tx, "platform_points") + charge;
             meta_set(&tx, "platform_points", plat).map_err(|_| internal("meta"))?;
         }
-        tx.execute("INSERT INTO bills(user_id,model,input_tokens,output_tokens,amount,currency,minor_digits,status,ref,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
-            params![uid, model, in_t as i64, out_t as i64, charge, cur, dig, status, listing.map(|l| l.0).unwrap_or(0), now()]).map_err(|_| internal("bill"))?;
+        tx.execute("INSERT INTO bills(user_id,model,input_tokens,output_tokens,amount,currency,minor_digits,status,ref,created_at,cached_tokens,cache_write_tokens) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+            params![uid, model, usage.prompt as i64, usage.completion as i64, charge, "USD", 0, status, listing.map(|l| l.0).unwrap_or(0), now(), usage.cached as i64, usage.cache_write as i64]).map_err(|_| internal("bill"))?;
         tx.commit().map_err(|_| internal("commit"))?;
         Ok(())
     }).await;
 }
-struct StreamGuard { state: AppState, uid: i64, key_id: i64, model: String, listing: Option<(i64, i64)>, usage: Arc<Mutex<Option<(u64, u64)>>>, resp_len: Arc<AtomicU64>, prompt_est: u64, done: Arc<AtomicBool> }
+struct StreamGuard { state: AppState, uid: i64, key_id: i64, model: String, listing: Option<(i64, i64)>, channel_id: i64, t_start: Instant, ttfb_ms: i64, usage: Arc<Mutex<Option<Usage>>>, resp_len: Arc<AtomicU64>, prompt_est: u64, done: Arc<AtomicBool> }
 impl Drop for StreamGuard {
     fn drop(&mut self) {
         if self.done.swap(true, Ordering::SeqCst) { return; }
-        let (i, o) = match *self.usage.lock().unwrap() { Some(v) => v, None => (self.prompt_est, self.resp_len.load(Ordering::Relaxed) / 4) };
+        let u = match *self.usage.lock().unwrap() { Some(v) => v, None => Usage { prompt: self.prompt_est, completion: self.resp_len.load(Ordering::Relaxed) / 4, cached: 0, cache_write: 0 } };
+        let dur = (self.t_start.elapsed().as_millis() as i64).max(1);
+        record_relay(self.state.clone(), self.listing.map(|l| l.0).unwrap_or(0), self.channel_id, self.model.clone(), 0, self.ttfb_ms, dur, u.completion as i64);
         let st = self.state.clone(); let uid = self.uid; let key_id = self.key_id; let model = self.model.clone(); let listing = self.listing;
-        tokio::spawn(async move { settle_usage(st, uid, key_id, model, listing, i, o, "estimated".into()).await; });
+        tokio::spawn(async move { settle_usage(st, uid, key_id, model, listing, u, "estimated".into()).await; });
     }
 }
 async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::body::Bytes) -> R<Response> {
@@ -794,7 +872,6 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
     }
     let stream = req.get("stream").and_then(|s| s.as_bool()).unwrap_or(false);
     let prompt_est = (req.get("messages").map(|m| m.to_string().len()).unwrap_or(0) / 4) as u64;
-    // route: official channel containing model (priority desc), else official listing, else free listing (ranked by usage)
     let cipher = state.cipher.clone();
     let model_for_route = model.clone();
     let route = rdb(&state, move |c| {
@@ -804,7 +881,6 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
             let list: Vec<String> = serde_json::from_str(&ms).unwrap_or_default();
             if list.iter().any(|m| m == &model_for_route) { return Ok(Some((bu, ek, None::<(i64, i64)>, cid))); }
         }
-        // official market listings (metered, platform-owned): seller=0 => platform keeps all
         let mut off = c.prepare("SELECT id,base_url,enc_key,models FROM listings WHERE kind='official' AND status='active' ORDER BY usage DESC").map_err(|_| internal("q"))?;
         let offs: Vec<(i64, String, String, String)> = off.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
         for (lid, bu, ek, ms) in offs {
@@ -818,7 +894,7 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
     let relay_lid = listing.map(|l| l.0).unwrap_or(0);
     let up_key = decrypt(&cipher, &enc_key)?;
     let bal: i64 = rdb(&state, move |c| Ok(c.query_row("SELECT points FROM users WHERE id=?1", params![uid], |r| r.get(0)).unwrap_or(0))).await?;
-    if bal <= 0 { return Err(err(StatusCode::PAYMENT_REQUIRED, "insufficient_points", "积分余额不足")); }
+    if bal <= 0 { return Err(err(StatusCode::PAYMENT_REQUIRED, "insufficient_points", "账户余额不足")); }
     if stream {
         if let Some(obj) = req.as_object_mut() {
             let so = obj.entry("stream_options").or_insert_with(|| serde_json::json!({}));
@@ -826,30 +902,33 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
         }
     }
     let url = format!("{}/chat/completions", base_url.trim_end_matches('/'));
+    let t_start = Instant::now();
     let resp = match state.http.post(&url).bearer_auth(&up_key).header("Content-Type", "application/json").body(req.to_string()).timeout(Duration::from_secs(300)).send().await {
         Ok(r) => r,
-        Err(e) => { record_relay(state.clone(), relay_lid, channel_id, 0); return Err(bad("upstream_unreachable", format!("上游连接失败: {}", e))); }
+        Err(e) => { let dur = (t_start.elapsed().as_millis() as i64).max(1); record_relay(state.clone(), relay_lid, channel_id, model.clone(), 0, dur, dur, 0); return Err(bad("upstream_unreachable", format!("上游连接失败: {}", e))); }
     };
     let up_status = resp.status();
+    let ttfb_ms = t_start.elapsed().as_millis() as i64;
     if !up_status.is_success() {
-        record_relay(state.clone(), relay_lid, channel_id, 0);
+        record_relay(state.clone(), relay_lid, channel_id, model.clone(), 0, ttfb_ms, ttfb_ms, 0);
         let txt = resp.text().await.unwrap_or_default();
         return Err(err(StatusCode::BAD_GATEWAY, "upstream_error", format!("上游返回 {}: {}", up_status, txt.chars().take(300).collect::<String>())));
     }
-    record_relay(state.clone(), relay_lid, channel_id, 1);
     if !stream {
         let v: serde_json::Value = resp.json().await.map_err(|_| bad("upstream_bad_json", "上游响应非 JSON"))?;
-        let it = v.get("usage").and_then(|u| u.get("prompt_tokens")).and_then(|x| x.as_u64()).unwrap_or(prompt_est);
-        let ot = v.get("usage").and_then(|u| u.get("completion_tokens")).and_then(|x| x.as_u64()).unwrap_or(0);
+        let mut u = parse_usage(&v);
+        if u.prompt == 0 && u.completion == 0 { u.prompt = prompt_est; }
+        let dur = (t_start.elapsed().as_millis() as i64).max(1);
+        record_relay(state.clone(), relay_lid, channel_id, model.clone(), 1, ttfb_ms.max(1), dur, u.completion as i64);
         let st2 = state.clone(); let m2 = model.clone(); let l2 = listing;
-        tokio::spawn(async move { settle_usage(st2, uid, key_id, m2, l2, it, ot, "ok".into()).await; });
+        tokio::spawn(async move { settle_usage(st2, uid, key_id, m2, l2, u, "ok".into()).await; });
         return Ok(Json(v).into_response());
     }
-    let usage = Arc::new(Mutex::new(None::<(u64, u64)>));
+    let usage = Arc::new(Mutex::new(None::<Usage>));
     let resp_len = Arc::new(AtomicU64::new(0));
     let done = Arc::new(AtomicBool::new(false));
-    let guard = StreamGuard { state: state.clone(), uid, key_id, model: model.clone(), listing, usage: usage.clone(), resp_len: resp_len.clone(), prompt_est, done: done.clone() };
-    let st = state.clone(); let m = model.clone(); let l = listing;
+    let guard = StreamGuard { state: state.clone(), uid, key_id, model: model.clone(), listing, channel_id, t_start, ttfb_ms, usage: usage.clone(), resp_len: resp_len.clone(), prompt_est, done: done.clone() };
+    let st = state.clone(); let srec = state.clone(); let m = model.clone(); let mrec = model.clone(); let l = listing;
     let inner = resp.bytes_stream().map(move |chunk| {
         if let Ok(b) = &chunk {
             resp_len.fetch_add(b.len() as u64, Ordering::Relaxed);
@@ -859,17 +938,15 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
                     let data = data.trim();
                     if data == "[DONE]" {
                         if !done.swap(true, Ordering::SeqCst) {
-                            let (i, o) = usage.lock().unwrap().unwrap_or((prompt_est, resp_len.load(Ordering::Relaxed) / 4));
+                            let u = usage.lock().unwrap().unwrap_or(Usage { prompt: prompt_est, completion: resp_len.load(Ordering::Relaxed) / 4, cached: 0, cache_write: 0 });
+                            let dur = (t_start.elapsed().as_millis() as i64).max(1);
+                            record_relay(srec.clone(), relay_lid, channel_id, mrec.clone(), 1, ttfb_ms.max(1), dur, u.completion as i64);
                             let st = st.clone(); let m = m.clone(); let l = l;
-                            tokio::spawn(async move { settle_usage(st, uid, key_id, m, l, i, o, "ok".into()).await; });
+                            tokio::spawn(async move { settle_usage(st, uid, key_id, m, l, u, "ok".into()).await; });
                         }
                     } else if data.contains("\"usage\"") {
                         if let Ok(v) = serde_json::from_str::<serde_json::Value>(data) {
-                            if let Some(u) = v.get("usage") {
-                                let i = u.get("prompt_tokens").and_then(|x| x.as_u64());
-                                let o = u.get("completion_tokens").and_then(|x| x.as_u64());
-                                if let (Some(i), Some(o)) = (i, o) { *usage.lock().unwrap() = Some((i, o)); }
-                            }
+                            if v.get("usage").is_some() { *usage.lock().unwrap() = Some(parse_usage(&v)); }
                         }
                     }
                 }
@@ -885,12 +962,16 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
     Ok(Response::builder().status(200).header("Content-Type", "text/event-stream").header("Cache-Control", "no-cache").body(axum::body::Body::from_stream(out)).unwrap())
 }
 
-
 // ---------- models / channels ----------
 async fn public_models(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
     rdb(&state, |c| {
-        let mut stmt = c.prepare("SELECT id,name,description,provider,input_price,output_price,currency,minor_digits FROM models WHERE enabled=1 ORDER BY provider, id").map_err(|_| internal("q"))?;
-        let rows = stmt.query_map([], |r| Ok(serde_json::json!({"id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"description":r.get::<_,String>(2)?,"provider":r.get::<_,String>(3)?,"input_price_per_million":r.get::<_,i64>(4)?,"output_price_per_million":r.get::<_,i64>(5)?,"currency":r.get::<_,String>(6)?,"currency_minor_digits":r.get::<_,i64>(7)?}))).map_err(|_| internal("q"))?;
+        let mut stmt = c.prepare("SELECT id,name,description,provider,input_price,output_price,currency,minor_digits,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end FROM models WHERE enabled=1 ORDER BY provider, id").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map([], |r| Ok(serde_json::json!({
+            "id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"description":r.get::<_,String>(2)?,"provider":r.get::<_,String>(3)?,
+            "input_price_per_million":r.get::<_,i64>(4)?,"output_price_per_million":r.get::<_,i64>(5)?,"currency":r.get::<_,String>(6)?,"currency_minor_digits":r.get::<_,i64>(7)?,
+            "cache_read_price":r.get::<_,i64>(8)?,"cache_write_price":r.get::<_,i64>(9)?,
+            "offpeak_input_price":r.get::<_,i64>(10)?,"offpeak_output_price":r.get::<_,i64>(11)?,"offpeak_start":r.get::<_,i64>(12)?,"offpeak_end":r.get::<_,i64>(13)?
+        }))).map_err(|_| internal("q"))?;
         let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
         let mut vs = c.prepare("SELECT DISTINCT provider FROM models WHERE enabled=1 AND provider<>'' ORDER BY provider").map_err(|_| internal("q"))?;
         let vendors: Vec<String> = vs.query_map([], |r| r.get::<_,String>(0)).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
@@ -900,23 +981,27 @@ async fn public_models(State(state): State<AppState>) -> R<Json<serde_json::Valu
 async fn admin_models(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
     require_admin(&state, &h).await?;
     rdb(&state, |c| {
-        let mut stmt = c.prepare("SELECT id,name,description,provider,input_price,output_price,currency,minor_digits,enabled FROM models ORDER BY provider, id").map_err(|_| internal("q"))?;
-        let rows = stmt.query_map([], |r| Ok(serde_json::json!({"id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"description":r.get::<_,String>(2)?,"provider":r.get::<_,String>(3)?,"input_price":r.get::<_,i64>(4)?,"output_price":r.get::<_,i64>(5)?,"currency":r.get::<_,String>(6)?,"minor_digits":r.get::<_,i64>(7)?,"enabled":r.get::<_,i64>(8)?==1}))).map_err(|_| internal("q"))?;
+        let mut stmt = c.prepare("SELECT id,name,description,provider,input_price,output_price,currency,minor_digits,enabled,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end FROM models ORDER BY provider, id").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map([], |r| Ok(serde_json::json!({
+            "id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"description":r.get::<_,String>(2)?,"provider":r.get::<_,String>(3)?,
+            "input_price":r.get::<_,i64>(4)?,"output_price":r.get::<_,i64>(5)?,"currency":r.get::<_,String>(6)?,"minor_digits":r.get::<_,i64>(7)?,"enabled":r.get::<_,i64>(8)?==1,
+            "cache_read_price":r.get::<_,i64>(9)?,"cache_write_price":r.get::<_,i64>(10)?,"offpeak_input_price":r.get::<_,i64>(11)?,"offpeak_output_price":r.get::<_,i64>(12)?,"offpeak_start":r.get::<_,i64>(13)?,"offpeak_end":r.get::<_,i64>(14)?
+        }))).map_err(|_| internal("q"))?;
         let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
         Ok(Json(serde_json::json!({"data":data})))
     }).await
 }
 fn currency_digits(cur: &str) -> R<i64> {
-    match cur { "POINTS" => Ok(0), "CNY" | "USD" | "EUR" => Ok(2), "JPY" => Ok(0), "KWD" => Ok(3), _ => Err(bad("invalid_currency", "不支持的币种")) }
+    match cur { "USD" | "POINTS" => Ok(0), "CNY" | "EUR" => Ok(2), "JPY" => Ok(0), "KWD" => Ok(3), _ => Err(bad("invalid_currency", "不支持的币种")) }
 }
 async fn admin_save_model(State(state): State<AppState>, h: HeaderMap, Json(req): Json<ModelReq>) -> R<Json<Msg>> {
     require_admin(&state, &h).await?;
     if req.id.trim().is_empty() || req.id.len() > 128 { return Err(bad("invalid_model", "模型 ID 无效")); }
-    let digits = currency_digits(&req.currency)?;
-    if req.input_price < 0 || req.output_price < 0 { return Err(bad("invalid_price", "价格不能为负")); }
+    if req.input_price < 0 || req.output_price < 0 || req.cache_read_price < 0 || req.cache_write_price < 0 || req.offpeak_input_price < 0 || req.offpeak_output_price < 0 { return Err(bad("invalid_price", "价格不能为负")); }
+    if !(0..=23).contains(&req.offpeak_start) || !(0..=23).contains(&req.offpeak_end) { return Err(bad("invalid_offpeak", "谷时小时需在 0–23 之间")); }
     db(&state, move |c| {
-        c.execute("INSERT INTO models(id,name,description,provider,input_price,output_price,currency,minor_digits,enabled) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9) ON CONFLICT(id) DO UPDATE SET name=?2,description=?3,provider=?4,input_price=?5,output_price=?6,currency=?7,minor_digits=?8,enabled=?9",
-            params![req.id.trim(), req.name, req.description, req.provider, req.input_price, req.output_price, req.currency, digits, req.enabled as i64]).map_err(|_| internal("save model"))?;
+        c.execute("INSERT INTO models(id,name,description,provider,input_price,output_price,currency,minor_digits,enabled,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end) VALUES(?1,?2,?3,?4,?5,?6,'USD',0,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(id) DO UPDATE SET name=?2,description=?3,provider=?4,input_price=?5,output_price=?6,currency='USD',minor_digits=0,enabled=?7,cache_read_price=?8,cache_write_price=?9,offpeak_input_price=?10,offpeak_output_price=?11,offpeak_start=?12,offpeak_end=?13",
+            params![req.id.trim(), req.name, req.description, req.provider, req.input_price, req.output_price, req.enabled as i64, req.cache_read_price, req.cache_write_price, req.offpeak_input_price, req.offpeak_output_price, req.offpeak_start, req.offpeak_end]).map_err(|_| internal("save model"))?;
         Ok(())
     }).await?;
     Ok(ok_msg("模型已保存"))
@@ -953,8 +1038,7 @@ async fn admin_replace_catalog(State(state): State<AppState>, h: HeaderMap, Json
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
         tx.execute("DELETE FROM models", []).map_err(|_| internal("clear"))?;
         for m in &req.models {
-            let digits = currency_digits(&m.currency)?;
-            tx.execute("INSERT INTO models(id,name,description,provider,input_price,output_price,currency,minor_digits,enabled) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)", params![m.id, m.name, m.description, m.provider, m.input_price, m.output_price, m.currency, digits, m.enabled as i64]).map_err(|_| internal("insert"))?;
+            tx.execute("INSERT INTO models(id,name,description,provider,input_price,output_price,currency,minor_digits,enabled,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end) VALUES(?1,?2,?3,?4,?5,?6,'USD',0,?7,?8,?9,?10,?11,?12,?13)", params![m.id, m.name, m.description, m.provider, m.input_price, m.output_price, m.enabled as i64, m.cache_read_price, m.cache_write_price, m.offpeak_input_price, m.offpeak_output_price, m.offpeak_start, m.offpeak_end]).map_err(|_| internal("insert"))?;
         }
         tx.commit().map_err(|_| internal("commit"))?;
         Ok(())
@@ -1009,14 +1093,14 @@ async fn admin_channel_status(State(state): State<AppState>, h: HeaderMap, Path(
     if n == 0 { return Err(notfound("渠道不存在")); }
     Ok(ok_msg(if req.enabled { "渠道已启用" } else { "渠道已暂停" }))
 }
-fn ratio_to_points(model_ratio: f64, completion_ratio: f64) -> Option<(i64, i64)> {
+fn ratio_to_usd_micro(model_ratio: f64, completion_ratio: f64) -> Option<(i64, i64)> {
     if !model_ratio.is_finite() || model_ratio <= 0.0 { return None; }
-    let ip = (model_ratio * 2.0).round().max(1.0) as i64;
+    let ip = (model_ratio * 2.0 * 1_000_000.0).round().max(1.0) as i64;
     let cr = if completion_ratio.is_finite() && completion_ratio > 0.0 { completion_ratio } else { 1.0 };
     let op = ((ip as f64) * cr).round().max(1.0) as i64;
     Some((ip, op))
 }
-async fn fetch_upstream_pricing(state: &AppState, base_url: &str, key: &str) -> Option<Vec<(String, i64, i64)>> {
+async fn fetch_upstream_pricing(state: &AppState, base_url: &str, key: &str) -> Option<Vec<(String, i64, i64, i64)>> {
     let base = base_url.trim_end_matches('/');
     let root = base.strip_suffix("/v1").unwrap_or(base);
     let url = format!("{}/api/pricing", root);
@@ -1032,7 +1116,11 @@ async fn fetch_upstream_pricing(state: &AppState, base_url: &str, key: &str) -> 
                         if qt != 0 { continue; }
                         let mr = m.get("model_ratio").and_then(|x| x.as_f64()).unwrap_or(0.0);
                         let cr = m.get("completion_ratio").and_then(|x| x.as_f64()).unwrap_or(0.0);
-                        if let Some((ip, op)) = ratio_to_points(mr, cr) { out.push((name, ip, op)); }
+                        let cache_ratio = m.get("cache_ratio").and_then(|x| x.as_f64()).unwrap_or(0.0);
+                        if let Some((ip, op)) = ratio_to_usd_micro(mr, cr) {
+                            let crp = if cache_ratio > 0.0 && cache_ratio.is_finite() { ((ip as f64) * cache_ratio).round().max(1.0) as i64 } else { 0 };
+                            out.push((name, ip, op, crp));
+                        }
                     }
                 }
                 if !out.is_empty() { return Some(out); }
@@ -1046,11 +1134,16 @@ async fn fetch_upstream_pricing(state: &AppState, base_url: &str, key: &str) -> 
                 let data = v.get("data").cloned().unwrap_or(serde_json::Value::Null);
                 if let Some(map) = data.get("model_ratio").and_then(|x| x.as_object()) {
                     let crs = data.get("completion_ratio").and_then(|x| x.as_object());
+                    let chs = data.get("cache_ratio").and_then(|x| x.as_object());
                     let mut out = Vec::new();
                     for (name, mr) in map {
                         let mr = mr.as_f64().unwrap_or(0.0);
                         let cr = crs.and_then(|c| c.get(name)).and_then(|x| x.as_f64()).unwrap_or(0.0);
-                        if let Some((ip, op)) = ratio_to_points(mr, cr) { out.push((name.clone(), ip, op)); }
+                        let cache_ratio = chs.and_then(|c| c.get(name)).and_then(|x| x.as_f64()).unwrap_or(0.0);
+                        if let Some((ip, op)) = ratio_to_usd_micro(mr, cr) {
+                            let crp = if cache_ratio > 0.0 && cache_ratio.is_finite() { ((ip as f64) * cache_ratio).round().max(1.0) as i64 } else { 0 };
+                            out.push((name.clone(), ip, op, crp));
+                        }
                     }
                     if !out.is_empty() { return Some(out); }
                 }
@@ -1114,13 +1207,13 @@ async fn admin_sync_channel_prices(State(state): State<AppState>, h: HeaderMap, 
     let (updated, inserted) = db(&state, move |c| {
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
         let mut updated = 0usize; let mut inserted = 0usize;
-        for (name, ip, op) in &prices {
+        for (name, ip, op, crp) in &prices {
             let exists: i64 = tx.query_row("SELECT COUNT(*) FROM models WHERE id=?1", params![name], |r| r.get(0)).unwrap_or(0);
             if exists > 0 {
-                tx.execute("UPDATE models SET input_price=?1, output_price=?2, currency='POINTS', minor_digits=0 WHERE id=?3", params![ip, op, name]).map_err(|_| internal("update price"))?;
+                tx.execute("UPDATE models SET input_price=?1, output_price=?2, cache_read_price=?3, currency='USD', minor_digits=0 WHERE id=?4", params![ip, op, crp, name]).map_err(|_| internal("update price"))?;
                 updated += 1;
             } else {
-                tx.execute("INSERT INTO models(id,name,description,provider,input_price,output_price,currency,minor_digits,enabled) VALUES(?1,?1,'',?2,?3,?4,'POINTS',0,0)", params![name, provider, ip, op]).map_err(|_| internal("insert price"))?;
+                tx.execute("INSERT INTO models(id,name,description,provider,input_price,output_price,currency,minor_digits,enabled,cache_read_price) VALUES(?1,?1,'',?2,?3,?4,'USD',0,0,?5)", params![name, provider, ip, op, crp]).map_err(|_| internal("insert price"))?;
                 inserted += 1;
             }
         }
@@ -1153,12 +1246,150 @@ async fn admin_sync_channel(State(state): State<AppState>, h: HeaderMap, Path(id
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
         tx.execute("UPDATE channels SET models=?1 WHERE id=?2", params![models_json, id]).map_err(|_| internal("update"))?;
         for mid in &ids {
-            tx.execute("INSERT INTO models(id,name,provider,input_price,output_price,currency,minor_digits,enabled) VALUES(?1,?1,?2,0,0,'POINTS',0,1) ON CONFLICT(id) DO UPDATE SET provider=CASE WHEN models.provider='' THEN ?2 ELSE models.provider END", params![mid, provider]).map_err(|_| internal("insert model"))?;
+            tx.execute("INSERT INTO models(id,name,provider,input_price,output_price,currency,minor_digits,enabled) VALUES(?1,?1,?2,0,0,'USD',0,1) ON CONFLICT(id) DO UPDATE SET provider=CASE WHEN models.provider='' THEN ?2 ELSE models.provider END", params![mid, provider]).map_err(|_| internal("insert model"))?;
         }
         tx.commit().map_err(|_| internal("commit"))?;
         Ok(())
     }).await?;
     Ok(Json(serde_json::json!({"synced":count,"models":ids_resp})))
+}
+
+// ---------- site settings / metrics / model batch ----------
+#[derive(Deserialize)] struct ModelBatchReq { ids: Vec<String>, action: String }
+#[derive(Deserialize)] struct SiteReq { #[serde(default)] site_name: String, #[serde(default)] hero_title: String, #[serde(default)] hero_subtitle: String, #[serde(default)] seo_title: String, #[serde(default)] seo_description: String, #[serde(default)] seo_keywords: String, #[serde(default)] terms: String }
+#[derive(Deserialize)] struct LogoReq { #[serde(default)] data_url: String }
+
+async fn admin_models_batch(State(state): State<AppState>, h: HeaderMap, Json(req): Json<ModelBatchReq>) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    if req.ids.is_empty() || req.ids.len() > 500 { return Err(bad("invalid_ids", "模型列表为空或过多")); }
+    let action = req.action.clone();
+    if !["enable","disable","delete"].contains(&action.as_str()) { return Err(bad("invalid_action", "未知批量操作")); }
+    let (done, skipped) = db(&state, move |c| {
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        let mut done = 0usize; let mut skipped: Vec<String> = Vec::new();
+        for id in &req.ids {
+            let exists: i64 = tx.query_row("SELECT COUNT(*) FROM models WHERE id=?1", params![id], |r| r.get(0)).unwrap_or(0);
+            if exists == 0 { skipped.push(id.clone()); continue; }
+            match action.as_str() {
+                "enable" => { tx.execute("UPDATE models SET enabled=1 WHERE id=?1", params![id]).map_err(|_| internal("batch"))?; done += 1; }
+                "disable" => { tx.execute("UPDATE models SET enabled=0 WHERE id=?1", params![id]).map_err(|_| internal("batch"))?; done += 1; }
+                _ => {
+                    let t = now();
+                    let listings: i64 = tx.query_row("SELECT COUNT(*) FROM listings WHERE status='active' AND kind='free' AND expires_at>?1 AND model=?2", params![t, id], |r| r.get(0)).unwrap_or(0);
+                    if listings > 0 { skipped.push(id.clone()); continue; }
+                    let mut st = tx.prepare("SELECT models FROM channels WHERE enabled=1").map_err(|_| internal("q"))?;
+                    let chs: Vec<String> = st.query_map([], |r| r.get::<_,String>(0)).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
+                    drop(st);
+                    let mut in_use = false;
+                    for ms in chs { let list: Vec<String> = serde_json::from_str(&ms).unwrap_or_default(); if list.iter().any(|m| m == id) { in_use = true; break; } }
+                    if in_use { skipped.push(id.clone()); continue; }
+                    tx.execute("DELETE FROM models WHERE id=?1", params![id]).map_err(|_| internal("batch"))?; done += 1;
+                }
+            }
+        }
+        tx.commit().map_err(|_| internal("commit"))?;
+        Ok((done, skipped))
+    }).await?;
+    Ok(Json(serde_json::json!({"done":done,"skipped":skipped})))
+}
+async fn public_metrics(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
+    rdb(&state, |c| {
+        let cut = now() - 86400;
+        let (reqs, ok, avg_lat, tok_sum, ok_dur, ok_tok): (i64,i64,f64,i64,i64,i64) = c.query_row(
+          "SELECT COUNT(*), COALESCE(SUM(ok),0), COALESCE(AVG(CASE WHEN ok=1 THEN latency_ms END),0), COALESCE(SUM(tokens),0), COALESCE(SUM(CASE WHEN ok=1 THEN duration_ms END),0), COALESCE(SUM(CASE WHEN ok=1 THEN tokens END),0) FROM relay_events WHERE created_at>=?1", params![cut],
+          |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))).unwrap_or((0,0,0.0,0,0,0));
+        let tps = if ok_dur > 0 { ok_tok as f64 * 1000.0 / ok_dur as f64 } else { 0.0 };
+        let mut st = c.prepare("SELECT model, COUNT(*), COALESCE(SUM(ok),0), COALESCE(AVG(CASE WHEN ok=1 THEN latency_ms END),0), COALESCE(SUM(CASE WHEN ok=1 THEN duration_ms END),0), COALESCE(SUM(CASE WHEN ok=1 THEN tokens END),0) FROM relay_events WHERE created_at>=?1 AND model<>'' GROUP BY model").map_err(|_| internal("q"))?;
+        let mut models = serde_json::Map::new();
+        let rows = st.query_map(params![cut], |r| Ok((r.get::<_,String>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,f64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?))).map_err(|_| internal("q"))?;
+        for row in rows.filter_map(|x| x.ok()) {
+            let (name, n, okc, lat, dsum, tsum) = row;
+            models.insert(name, serde_json::json!({"requests":n,"success_rate":if n>0{okc as f64/n as f64}else{0.0},"latency_ms":lat,"tps":if dsum>0{tsum as f64*1000.0/dsum as f64}else{0.0}}));
+        }
+        Ok(Json(serde_json::json!({"window_hours":24,"requests":reqs,"success_rate":if reqs>0{ok as f64/reqs as f64}else{0.0},"latency_ms":avg_lat,"tps":tps,"tokens":tok_sum,"models":serde_json::Value::Object(models)})))
+    }).await
+}
+async fn site_public(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
+    rdb(&state, |c| {
+        let logo = get_setting(c, "logo", "");
+        Ok(Json(serde_json::json!({
+            "site_name": get_setting(c,"site_name","Rust Gateway"),
+            "hero_title": get_setting(c,"hero_title",""),
+            "hero_subtitle": get_setting(c,"hero_subtitle",""),
+            "seo_title": get_setting(c,"seo_title",""),
+            "seo_description": get_setting(c,"seo_description",""),
+            "seo_keywords": get_setting(c,"seo_keywords",""),
+            "terms": get_setting(c,"terms",""),
+            "has_logo": !logo.is_empty(),
+            "logo_version": get_setting(c,"logo_updated","0").parse::<i64>().unwrap_or(0)
+        })))
+    }).await
+}
+async fn admin_site_get(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    rdb(&state, |c| {
+        let logo = get_setting(c, "logo", "");
+        Ok(Json(serde_json::json!({
+            "site_name": get_setting(c,"site_name",""),
+            "hero_title": get_setting(c,"hero_title",""),
+            "hero_subtitle": get_setting(c,"hero_subtitle",""),
+            "seo_title": get_setting(c,"seo_title",""),
+            "seo_description": get_setting(c,"seo_description",""),
+            "seo_keywords": get_setting(c,"seo_keywords",""),
+            "terms": get_setting(c,"terms",""),
+            "has_logo": !logo.is_empty(),
+            "logo_version": get_setting(c,"logo_updated","0").parse::<i64>().unwrap_or(0)
+        })))
+    }).await
+}
+async fn admin_site_update(State(state): State<AppState>, h: HeaderMap, Json(req): Json<SiteReq>) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    if req.site_name.len() > 80 || req.hero_title.len() > 200 || req.hero_subtitle.len() > 600 || req.seo_title.len() > 200 || req.seo_description.len() > 500 || req.seo_keywords.len() > 300 || req.terms.len() > 20000 { return Err(bad("too_long", "内容超出长度限制")); }
+    db(&state, move |c| {
+        let pairs = [
+            ("site_name", req.site_name.trim()), ("hero_title", req.hero_title.trim()), ("hero_subtitle", req.hero_subtitle.trim()),
+            ("seo_title", req.seo_title.trim()), ("seo_description", req.seo_description.trim()), ("seo_keywords", req.seo_keywords.trim()), ("terms", req.terms.trim()),
+        ];
+        for (k, v) in pairs { set_setting(c, k, v).map_err(|_| internal("save settings"))?; }
+        Ok(())
+    }).await?;
+    Ok(ok_msg("站点设置已保存"))
+}
+async fn admin_site_logo(State(state): State<AppState>, h: HeaderMap, Json(req): Json<LogoReq>) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    let d = req.data_url.trim().to_string();
+    if d.is_empty() { return Err(bad("invalid_logo", "缺少图片数据")); }
+    let rest = d.strip_prefix("data:image/").ok_or_else(|| bad("invalid_logo", "仅支持 data:image/... 格式"))?;
+    let (mt, bpart) = rest.split_once(";base64,").ok_or_else(|| bad("invalid_logo", "仅支持 base64 图片"))?;
+    if !["png","jpeg","jpg","webp","svg+xml","gif"].contains(&mt) { return Err(bad("invalid_logo", "不支持的图片类型")); }
+    let bytes = B64.decode(bpart.trim()).map_err(|_| bad("invalid_logo", "图片解码失败"))?;
+    if bytes.len() > 512 * 1024 { return Err(bad("logo_too_large", "图片不得超过 512 KB")); }
+    db(&state, move |c| {
+        set_setting(c, "logo", &d).map_err(|_| internal("save logo"))?;
+        set_setting(c, "logo_updated", &now().to_string()).map_err(|_| internal("save logo"))?;
+        Ok(())
+    }).await?;
+    Ok(ok_msg("Logo 已更新"))
+}
+async fn admin_site_logo_delete(State(state): State<AppState>, h: HeaderMap) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    db(&state, move |c| {
+        set_setting(c, "logo", "").map_err(|_| internal("save logo"))?;
+        set_setting(c, "logo_updated", &now().to_string()).map_err(|_| internal("save logo"))?;
+        Ok(())
+    }).await?;
+    Ok(ok_msg("已恢复默认闪电图标"))
+}
+async fn site_logo(State(state): State<AppState>) -> Response {
+    let d = rdb(&state, |c| Ok(get_setting(c, "logo", ""))).await.unwrap_or_default();
+    if let Some(rest) = d.strip_prefix("data:image/") {
+        if let Some((mt, b64)) = rest.split_once(";base64,") {
+            if let Ok(bytes) = B64.decode(b64) {
+                return Response::builder().status(200).header("Content-Type", format!("image/{}", mt)).header("Cache-Control", "no-cache").body(axum::body::Body::from(bytes)).unwrap();
+            }
+        }
+    }
+    (StatusCode::NOT_FOUND, Json(serde_json::json!({"error":{"code":"not_found","message":"未设置 Logo"}}))).into_response()
 }
 
 // ---------- bills ----------
@@ -1173,8 +1404,8 @@ async fn bills_query(state: &AppState, uid_filter: Option<i64>, q: ListQuery) ->
         let (total, total_amount): (i64, i64) = c.query_row(
             "SELECT COUNT(*), COALESCE(SUM(amount),0) FROM bills WHERE created_at>=?1 AND (?2=0 OR user_id=?2) AND (?3='' OR model=?3)",
             params![cutoff, uid, model], |r| Ok((r.get(0)?, r.get(1)?))).unwrap_or((0, 0));
-        let mut stmt = c.prepare("SELECT id,user_id,model,input_tokens,output_tokens,amount,currency,minor_digits,status,created_at FROM bills WHERE created_at>=?1 AND (?2=0 OR user_id=?2) AND (?3='' OR model=?3) ORDER BY id DESC LIMIT ?4 OFFSET ?5").map_err(|_| internal("q"))?;
-        let map = |r: &rusqlite::Row| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"user_id":r.get::<_,i64>(1)?,"model":r.get::<_,String>(2)?,"input_tokens":r.get::<_,i64>(3)?,"output_tokens":r.get::<_,i64>(4)?,"amount":r.get::<_,i64>(5)?,"currency":r.get::<_,String>(6)?,"minor_digits":r.get::<_,i64>(7)?,"status":r.get::<_,String>(8)?,"created_at":r.get::<_,i64>(9)?}));
+        let mut stmt = c.prepare("SELECT id,user_id,model,input_tokens,output_tokens,amount,currency,minor_digits,status,created_at,cached_tokens,cache_write_tokens FROM bills WHERE created_at>=?1 AND (?2=0 OR user_id=?2) AND (?3='' OR model=?3) ORDER BY id DESC LIMIT ?4 OFFSET ?5").map_err(|_| internal("q"))?;
+        let map = |r: &rusqlite::Row| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"user_id":r.get::<_,i64>(1)?,"model":r.get::<_,String>(2)?,"input_tokens":r.get::<_,i64>(3)?,"output_tokens":r.get::<_,i64>(4)?,"amount":r.get::<_,i64>(5)?,"currency":r.get::<_,String>(6)?,"minor_digits":r.get::<_,i64>(7)?,"status":r.get::<_,String>(8)?,"created_at":r.get::<_,i64>(9)?,"cached_tokens":r.get::<_,i64>(10)?,"cache_write_tokens":r.get::<_,i64>(11)?}));
         let data: Vec<_> = stmt.query_map(params![cutoff, uid, model, limit, offset], map).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
         Ok(Json(serde_json::json!({"data":data,"count":data.len(),"total":total,"total_amount":total_amount,"days":days,"limit":limit,"offset":offset})))
     }).await
@@ -1318,13 +1549,28 @@ async fn privacy_cleanup(State(state): State<AppState>, h: HeaderMap) -> R<Json<
 
 // ---------- misc ----------
 async fn health() -> Json<serde_json::Value> { Json(serde_json::json!({"status":"ok","version":env!("CARGO_PKG_VERSION")})) }
-async fn home() -> Html<&'static str> { Html(include_str!("../web/index.html")) }
-async fn spa_fallback(uri: axum::http::Uri) -> Response {
+async fn index_html(state: &AppState) -> String {
+    let (name, title, desc, kw) = rdb(state, |c| Ok((
+        get_setting(c, "site_name", "Rust Gateway"),
+        get_setting(c, "seo_title", ""),
+        get_setting(c, "seo_description", ""),
+        get_setting(c, "seo_keywords", ""),
+    ))).await.unwrap_or_else(|_| ("Rust Gateway".into(), "".into(), "".into(), "".into()));
+    let name = if name.trim().is_empty() { "Rust Gateway".to_string() } else { name };
+    let title = if title.trim().is_empty() { format!("{} · AI API 网关", name) } else { title };
+    include_str!("../web/index.html")
+        .replace("__SITE_NAME__", &html_escape(&name))
+        .replace("__SEO_TITLE__", &html_escape(&title))
+        .replace("__SEO_DESC__", &html_escape(&desc))
+        .replace("__SEO_KEYWORDS__", &html_escape(&kw))
+}
+async fn home(State(state): State<AppState>) -> Html<String> { Html(index_html(&state).await) }
+async fn spa_fallback(State(state): State<AppState>, uri: axum::http::Uri) -> Response {
     let p = uri.path();
     if p.starts_with("/api") || p.starts_with("/admin") || p.starts_with("/v1") {
         return (StatusCode::NOT_FOUND, Json(serde_json::json!({"error":{"code":"not_found","message":"接口不存在"}}))).into_response();
     }
-    Html(include_str!("../web/index.html")).into_response()
+    Html(index_html(&state).await).into_response()
 }
 async fn setup_status(State(state): State<AppState>) -> Json<serde_json::Value> {
     let must = db(&state, |c| Ok(c.query_row("SELECT must_change FROM users WHERE username='admin'", [], |r| r.get::<_,i64>(0)).unwrap_or(0))).await.unwrap_or(0);
@@ -1398,6 +1644,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/", get(home))
         .route("/healthz", get(health))
         .route("/api/setup/status", get(setup_status))
+        .route("/api/site", get(site_public))
+        .route("/site/logo", get(site_logo))
+        .route("/api/metrics", get(public_metrics))
         .route("/api/captcha", get(captcha_new))
         .route("/api/login", post(login))
         .route("/api/register", post(register))
@@ -1423,6 +1672,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/api/market/my-listings", get(market_my_listings))
         .route("/v1/models", get(public_models))
         .route("/admin/models", get(admin_models).put(admin_replace_catalog))
+        .route("/admin/models/batch", post(admin_models_batch))
         .route("/admin/models/save", post(admin_save_model))
         .route("/admin/models/{id}/status", post(admin_model_status))
         .route("/admin/models/{id}", delete(admin_delete_model))
@@ -1449,14 +1699,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/admin/announcements", get(announcements_admin).post(announcements_create))
         .route("/admin/announcements/{id}", put(announcements_edit).delete(announcements_delete))
         .route("/admin/announcements/{id}/status", post(announcements_status))
+        .route("/admin/site", get(admin_site_get).put(admin_site_update))
+        .route("/admin/site/logo", put(admin_site_logo).delete(admin_site_logo_delete))
         .route("/admin/privacy/cleanup", post(privacy_cleanup))
         .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(60)));
     // relay proxy: long-lived SSE must NOT be bound by the 60s API timeout
     let proxy = Router::new().route("/v1/chat/completions", post(proxy_chat));
     let app = api.merge(proxy)
-        .with_state(state)
         .layer(RequestBodyLimitLayer::new(2 * 1024 * 1024))
-        .fallback(get(spa_fallback));
+        .fallback(get(spa_fallback))
+        .with_state(state);
     let listener = TcpListener::bind(addr).await?;
     tracing::info!(address=%addr, "gateway listening (sqlite WAL)");
     axum::serve(listener, app).with_graceful_shutdown(shutdown()).await?;
@@ -1508,12 +1760,28 @@ mod tests {
         let (s3, e3) = clamp_range(&q3);
         assert!(s3 <= e3);
     }
-    #[test] fn ratio_to_points_cases() {
-        assert_eq!(ratio_to_points(1.25, 4.0), Some((3, 12)));
-        assert_eq!(ratio_to_points(0.5, 2.0), Some((1, 2)));
-        assert_eq!(ratio_to_points(0.0, 4.0), None);
-        assert_eq!(ratio_to_points(f64::NAN, 1.0), None);
-        assert_eq!(ratio_to_points(1.0, 0.0), Some((2, 2)));
+    #[test] fn ratio_to_usd_micro_cases() {
+        assert_eq!(ratio_to_usd_micro(1.25, 4.0), Some((2_500_000, 10_000_000)));
+        assert_eq!(ratio_to_usd_micro(0.005, 2.0), Some((10_000, 20_000)));
+        assert_eq!(ratio_to_usd_micro(0.0, 4.0), None);
+        assert_eq!(ratio_to_usd_micro(f64::NAN, 1.0), None);
+        assert_eq!(ratio_to_usd_micro(1.0, 0.0), Some((2_000_000, 2_000_000)));
+    }
+    #[test] fn cost_cache_offpeak() {
+        let p = PriceSet { input: 2_000_000, output: 8_000_000, cache_read: 500_000, cache_write: 2_500_000, off_in: 1_000_000, off_out: 4_000_000, off_start: 23, off_end: 7 };
+        // 1M prompt: 0.5M normal, 0.4M cached, 0.1M cache write; 0.5M completion, peak hour 12 -> 5,450,000 micro ($5.45)
+        let u = Usage { prompt: 1_000_000, completion: 500_000, cached: 400_000, cache_write: 100_000 };
+        assert_eq!(compute_cost_micro(&p, 12, &u), 5_450_000);
+        // off-peak hour 2 (window 23..7): input 1.0, output 4.0 -> 2,950,000 micro
+        assert_eq!(compute_cost_micro(&p, 2, &u), 2_950_000);
+        // hour 7 is outside window (end exclusive) -> peak
+        assert_eq!(compute_cost_micro(&p, 7, &u), 5_450_000);
+        // cache read falls back to input price when no dedicated cache price -> 6,050,000
+        let p2 = PriceSet { cache_read: 0, ..p };
+        assert_eq!(compute_cost_micro(&p2, 12, &u), 6_050_000);
+        // cached subset capped by prompt; zero usage costs zero
+        let u0 = Usage { prompt: 0, completion: 0, cached: 0, cache_write: 0 };
+        assert_eq!(compute_cost_micro(&p, 12, &u0), 0);
     }
     #[test] fn channel_priority_order() {
         let c = Connection::open_in_memory().unwrap();
