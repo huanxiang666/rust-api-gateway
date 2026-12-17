@@ -135,7 +135,7 @@ h2{font-size:clamp(24px,3vw,32px);font-weight:700}
 .foot{padding:22px 0 40px;border-top:1px solid var(--border2);color:var(--text3);font-family:var(--sans);font-size:12px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 
 /* page header for public pages */
-.phead{padding:38px 0 6px}
+.phead{padding-top:40px;padding-bottom:8px}
 .phead h1{font-size:clamp(28px,3.4vw,38px)}
 .phead .head-sub{margin-top:8px}
 
@@ -316,6 +316,40 @@ textarea.input{height:auto;padding:10px 12px;resize:vertical}
 .mtag.off{background:var(--brass-soft);color:var(--brass)}
 @media(max-width:900px){.metrics{grid-template-columns:repeat(2,1fr)}}
 
+
+.techgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:20px}
+.tcard{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;display:flex;gap:12px;box-shadow:var(--shadow)}
+.tcard .tchip{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex-shrink:0}
+.tcard h3{margin:0 0 4px;font-size:15px}
+.tcard p{margin:0;font-family:var(--sans);font-size:13px;color:var(--text2);line-height:1.6}
+.featgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:20px}
+.fcard{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+.fcard .fchip{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;margin-bottom:10px}
+.fcard h3{font-size:14.5px;margin:0 0 4px}
+.fcard p{font-family:var(--sans);font-size:12.5px;color:var(--text2);line-height:1.6;margin:0}
+.tchip.a,.fchip.a{background:var(--brand-soft);color:var(--brand)}
+.tchip.b,.fchip.b{background:var(--blue-soft);color:var(--blue)}
+.tchip.c,.fchip.c{background:var(--green-soft);color:var(--green)}
+.tchip.d,.fchip.d{background:var(--brass-soft);color:var(--brass)}
+.why{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:18px}
+.why-item{padding:15px 16px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);display:flex;gap:12px;box-shadow:var(--shadow)}
+.why-item i{flex:0 0 32px;height:32px;border-radius:10px;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand);margin:0}
+.why-item:nth-child(2) i{background:var(--blue-soft);color:var(--blue)}
+.why-item:nth-child(3) i{background:var(--green-soft);color:var(--green)}
+.why-item:nth-child(4) i{background:var(--brass-soft);color:var(--brass)}
+.why-item:nth-child(5) i{background:var(--blue-soft);color:var(--blue)}
+.why-item h3{font-size:14.5px;margin:0}
+.why-item p{font-family:var(--sans);font-size:12.5px;color:var(--text2);margin:4px 0 0;line-height:1.6}
+.casegrid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:20px}
+.casecard{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+.casecard .art{padding:12px 12px 4px;display:grid;place-items:center}
+.casecard .art svg{width:100%;max-width:170px;height:auto}
+.casecard .cb{padding:6px 14px 14px}
+.casecard h3{font-size:14px;margin:0 0 4px}
+.casecard p{font-family:var(--sans);font-size:12px;color:var(--text2);line-height:1.55;margin:0}
+@media(max-width:900px){.techgrid,.featgrid,.casegrid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:620px){.techgrid,.featgrid,.casegrid,.why{grid-template-columns:1fr}}
+
 /* responsive */
 @media(max-width:980px){
   .hero-grid{grid-template-columns:1fr;gap:26px}
@@ -363,7 +397,7 @@ textarea.input{height:auto;padding:10px 12px;resize:vertical}
 const $=s=>document.querySelector(s);
 const app=$('#app');
 const ICONS={bolt:'<path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/>',key:'<circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2m-4 2l3 3"/>',chart:'<path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/>',store:'<path d="M3 9l1.5-5h15L21 9M4 9v11h16V9M9 20v-6h6v6"/>',grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',wallet:'<rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20M16 15h2"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M16 14.5c2.8.3 5 2.3 5 5.5"/>',server:'<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',box:'<path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',moon:'<path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/>',logout:'<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>',eye:'<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/>',copy:'<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>',refresh:'<path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0114.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15"/>',plus:'<path d="M12 5v14M5 12h14"/>',sync:'<path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0115-6.7L21 8M3 22v-6h6"/><path d="M21 12a9 9 0 01-15 6.7L3 16"/>',shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',megaphone:'<path d="M3 11l18-7v16L3 13v-2z"/><path d="M11.6 16.8a3 3 0 11-5.8-1.6"/>',trophy:'<path d="M8 21h8M12 17v4M7 4h10v6a5 5 0 01-10 0V4z"/><path d="M7 6H4a2 2 0 002 4h1M17 6h3a2 2 0 01-2 4h-1"/>',palette:'<circle cx="12" cy="12" r="10"/><circle cx="8.5" cy="10.5" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="15.5" cy="10.5" r="1"/><path d="M12 22a2 2 0 002-2c0-1.5-1-2-1-3h3a4 4 0 004-4"/>',home:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',menu:'<path d="M4 7h16M4 12h16M4 17h16"/>'};
-ICONS.activity='<path d="M3 12h4l3-8 4 16 3-8h4"/>';ICONS.bars='<path d="M4 20V10M10 20V4M16 20v-8M22 20V7"/>';ICONS.globe='<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 010 20 15 15 0 010-20z"/>';
+ICONS.activity='<path d="M3 12h4l3-8 4 16 3-8h4"/>';ICONS.bars='<path d="M4 20V10M10 20V4M16 20v-8M22 20V7"/>';ICONS.globe='<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 010 20 15 15 0 010-20z"/>';ICONS.clock='<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>';
 const ic=(n,sz=18)=>`<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]||''}</svg>`;
 $('#navToggle').innerHTML=ic('menu',18);
 
@@ -452,6 +486,7 @@ cache_read:'缓存命中',cache_write:'缓存写入',offpeak:'谷时',offpeak_ho
 batch_sel:'全选',batch_enable:'批量上架',batch_disable:'批量暂停',batch_delete:'批量删除',batch_done:'已处理 {n}，跳过 {m}',batch_none:'请先勾选模型',
 dash_cache:'缓存读取',dash_cache_write:'缓存写入',dash_cache_ratio:'缓存占比',
 err_terms_required:'请先阅读并同意用户条款',err_invalid_offpeak:'谷时小时需在 0–23 之间',err_invalid_logo:'不支持的 Logo 图片',err_logo_too_large:'Logo 不得超过 512 KB',
+feat_t:'能力一览',use_t:'适合这些场景',f1t:'按量计费',f1s:'按 token 计费，账单精确到每一次调用；以美元结算，余额一变就写进账本。',f2t:'缓存命中价',f2s:'缓存读取单独计价，账单记录缓存 token，用得多省得多。',f3t:'谷时折扣',f3s:'每个模型可设 UTC 谷时时段与谷时价，按请求时刻自动切换。',f4t:'两种市场',f4s:'官方渠道由平台直营，玩家市场发布单模型渠道；按用量排行，平台收 20% 服务费。',case1t:'智能客服',case1s:'多轮对话与流式输出，按 token 计费，前端只需一个 Key。',case2t:'代码助手',case2s:'代码补全与解释，用多少付多少，账单逐笔可查。',case3t:'多语翻译',case3s:'批量文档翻译统一走网关，缓存与谷时折扣照常生效。',case4t:'数据摘要',case4s:'长文摘要与结构化抽取，先在模型广场比价再选用。',
 err_invalid_key:'API Key 无效或已撤销',
 },
 en:{
@@ -536,6 +571,7 @@ cache_read:'Cache hit',cache_write:'Cache write',offpeak:'Off-peak',offpeak_hour
 batch_sel:'Select all',batch_enable:'Enable selected',batch_disable:'Disable selected',batch_delete:'Delete selected',batch_done:'Done {n}, skipped {m}',batch_none:'Select models first',
 dash_cache:'Cache read',dash_cache_write:'Cache write',dash_cache_ratio:'Cache share',
 err_terms_required:'Please read and accept the terms of service',err_invalid_offpeak:'Off-peak hours must be 0-23',err_invalid_logo:'Unsupported logo image',err_logo_too_large:'Logo must be 512 KB or smaller',
+feat_t:'Capabilities',use_t:'Built for these jobs',f1t:'Metered billing',f1s:'Per-token pricing recorded on every call; billed in USD, every balance change hits the ledger.',f2t:'Cache-hit pricing',f2s:'Cache reads have their own price; bills track cached tokens so the savings show up.',f3t:'Off-peak rates',f3s:'Each model can set a UTC off-peak window and price; billing switches automatically by request time.',f4t:'Two markets',f4s:'Official channels run by the platform plus community single-model listings ranked by usage, with a 20% fee.',case1t:'Support bot',case1s:'Multi-turn chat with streaming, billed per token behind one key.',case2t:'Code assistant',case2s:'Completion and explanation, pay as you go with a per-call ledger.',case3t:'Translation',case3s:'Batch translation through one gateway; cache and off-peak rates still apply.',case4t:'Summarization',case4s:'Long-doc summaries and extraction; compare prices in the plaza first.',
 err_invalid_key:'Invalid or revoked API key',
 }};
 const T=k=>{const v=(D[lang]&&D[lang][k])!==undefined?D[lang][k]:D.zh[k];return v===undefined?k:v};
@@ -643,10 +679,19 @@ const HERO_SVG=`<svg viewBox="0 0 480 320" role="img" aria-label="gateway relay 
 <g fill="none" stroke="var(--brass)" stroke-width="1.6"><rect x="406" y="100" width="34" height="20" rx="6"/><rect x="406" y="150" width="34" height="20" rx="6"/><rect x="406" y="200" width="34" height="20" rx="6"/></g>
 <g fill="var(--brass)" fill-opacity=".25"><rect x="24" y="238" width="90" height="6" rx="3"/><rect x="122" y="238" width="42" height="6" rx="3"/></g>
 </svg>`;
+const CASE_ART=[
+ {bg:'linear-gradient(135deg,var(--brand-soft),var(--surface))',svg:`<svg viewBox="0 0 160 96" aria-hidden="true"><rect x="14" y="12" width="84" height="38" rx="12" fill="var(--surface)" stroke="var(--brand)" stroke-opacity=".35"/><rect x="58" y="46" width="88" height="38" rx="12" fill="var(--brand)"/><circle cx="30" cy="26" r="4" fill="var(--brand)"/><rect x="40" y="22" width="44" height="5" rx="2.5" fill="var(--brand)" opacity=".55"/><rect x="40" y="32" width="30" height="5" rx="2.5" fill="var(--brand)" opacity=".3"/><rect x="70" y="56" width="56" height="5" rx="2.5" fill="#fff" opacity=".9"/><rect x="70" y="66" width="38" height="5" rx="2.5" fill="#fff" opacity=".6"/></svg>`},
+ {bg:'linear-gradient(135deg,var(--blue-soft),var(--surface))',svg:`<svg viewBox="0 0 160 96" aria-hidden="true"><rect x="14" y="14" width="132" height="68" rx="12" fill="var(--surface)" stroke="var(--blue)" stroke-opacity=".3"/><path d="M46 36L34 48l12 12M114 36l12 12-12 12M88 30L72 66" stroke="var(--blue)" stroke-width="4" fill="none" stroke-linecap="round"/></svg>`},
+ {bg:'linear-gradient(135deg,var(--green-soft),var(--surface))',svg:`<svg viewBox="0 0 160 96" aria-hidden="true"><circle cx="80" cy="48" r="30" fill="none" stroke="var(--green)" stroke-width="4"/><path d="M50 48h60M80 18c14 12 14 48 0 60M80 18c-14 12-14 48 0 60" stroke="var(--green)" stroke-width="3" fill="none" opacity=".7"/><rect x="106" y="12" width="36" height="22" rx="7" fill="var(--surface)" stroke="var(--green)" stroke-opacity=".4"/><text x="124" y="27" font-size="11" text-anchor="middle" fill="var(--green)" font-family="sans-serif">Aa</text></svg>`},
+ {bg:'linear-gradient(135deg,var(--brass-soft),var(--surface))',svg:`<svg viewBox="0 0 160 96" aria-hidden="true"><rect x="20" y="12" width="70" height="70" rx="8" fill="var(--surface)" stroke="var(--brass)" stroke-opacity=".35"/><rect x="32" y="28" width="46" height="5" rx="2.5" fill="var(--brass)" opacity=".7"/><rect x="32" y="40" width="46" height="5" rx="2.5" fill="var(--brass)" opacity=".5"/><rect x="32" y="52" width="30" height="5" rx="2.5" fill="var(--brass)" opacity=".4"/><rect x="82" y="48" width="56" height="34" rx="10" fill="var(--brass)"/><rect x="92" y="60" width="36" height="5" rx="2.5" fill="#fff" opacity=".9"/><rect x="92" y="70" width="24" height="5" rx="2.5" fill="#fff" opacity=".6"/></svg>`}
+];
 async function renderHome(){
   document.title=(SITE.seo_title||SITE.site_name||'Rust Gateway');
   const tech=T('tech'),why=T('why');
   const siteName=SITE.site_name||'Rust Gateway';
+  const ticons=[['bolt','a'],['wallet','b'],['server','c'],['key','d']];
+  const fic=[['bolt','a'],['eye','b'],['clock','c'],['store','d']];
+  const wicons=['shield','store','key','bolt','globe'];
   app.innerHTML=`<div class="page">
   <section class="hero"><div class="wrap">
     <div id="homeAnn" class="ann-bar"></div>
@@ -660,6 +705,9 @@ async function renderHome(){
     </div>
     <div class="metrics" id="homeMetrics"></div>
   </div></section>
+  <section class="sec"><div class="wrap"><h2>${T('feat_t')}</h2>
+    <div class="featgrid">${[1,2,3,4].map((n,i)=>`<div class="fcard"><div class="fchip ${fic[i][1]}">${ic(fic[i][0],18)}</div><h3>${T('f'+n+'t')}</h3><p>${T('f'+n+'s')}</p></div>`).join('')}</div>
+  </div></section>
   <section class="sec"><div class="wrap"><h2>${T('problem_t')}</h2>
     <div class="three">
       <article><h3>${T('p1h')}</h3><p>${T('p1p')}</p></article>
@@ -669,10 +717,13 @@ async function renderHome(){
     <div class="answer"><b>${T('answer_t')}</b><br>${T('answer')}</div>
   </div></section>
   <section class="sec"><div class="wrap"><h2>${T('tech_t')}</h2>
-    <div class="tech" style="margin-top:22px"><div></div><dl class="spec">${tech.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></div>
+    <div class="techgrid">${tech.map((x,i)=>`<div class="tcard"><div class="tchip ${(ticons[i]||['bolt','a'])[1]}">${ic((ticons[i]||['bolt','a'])[0],18)}</div><div><h3>${x[0]}</h3><p>${x[1]}</p></div></div>`).join('')}</div>
   </div></section>
   <section class="sec"><div class="wrap"><h2>${T('why_t')}</h2>
-    <div class="why" style="margin-top:18px">${why.map(([a,b])=>`<div class="why-item"><i></i><div><h3>${a}</h3><p>${b}</p></div></div>`).join('')}</div>
+    <div class="why">${why.map((x,i)=>`<div class="why-item"><i>${ic(wicons[i%wicons.length],16)}</i><div><h3>${x[0]}</h3><p>${x[1]}</p></div></div>`).join('')}</div>
+  </div></section>
+  <section class="sec"><div class="wrap"><h2>${T('use_t')}</h2>
+    <div class="casegrid">${CASE_ART.map((a,i)=>`<div class="casecard"><div class="art" style="background:${a.bg}">${a.svg}</div><div class="cb"><h3>${T('case'+(i+1)+'t')}</h3><p>${T('case'+(i+1)+'s')}</p></div></div>`).join('')}</div>
   </div></section>
   <section class="band"><div class="wrap band-in"><h2>${T('cta_band_t')}</h2><div class="tools">${session?`<a class="btn btn-primary" href="/console" data-link>${T('enter_console')}</a>`:`<a class="btn btn-primary" href="/register" data-link>${T('cta_register')}</a>`}<a class="btn btn-ghost" href="/pricing" data-link>${T('cta_models')}</a></div></div></section>
   <div class="wrap"><div class="foot"><span>${esc(siteName)}</span><span>${T('foot_note')}</span></div></div>
@@ -710,8 +761,8 @@ function pricingHTML(container,data,vendors,metrics){
     </div></div>`;
   const sidebar=`<div class="filterbox"><div class="fhead">${T('filter')}</div><div class="fsub">${T('all_vendors')}</div><div class="vendor-list">${vlist.map(v=>`<button type="button" class="vendor-item ${pstate.vendor===v?'active':''}" data-v="${esc(v)}">${v==='all'?'':vicon(v,18)}<span>${v==='all'?T('all_vendors'):esc(v)}</span><span class="cnt">${v==='all'?data.length:(counts[v]||0)}</span></button>`).join('')}</div></div>`;
   const body=pstate.view==='card'
-    ?`<div class="model-grid">${list.length?list.map(m=>`<div class="mcard"><div class="top">${vicon(provOf(m),34)}<div><h3>${esc(m.name)}</h3><div class="prov">${esc(provOf(m))}</div></div></div><div class="desc">${esc(m.description||T('no_desc'))}</div><p class="billtag">${T('bill_metered')}</p><div class="prices"><span><small>${T('col_in')}</small><b>${num(m.input_price_per_million)}</b><small>${T('per_m_pts')}</small></span><span><small>${T('col_out')}</small><b>${num(m.output_price_per_million)}</b><small>${T('per_m_pts')}</small></span></div><div class="mtags">${mTag(m)}</div><div class="mfoot">${metricHtml(m.id)}<button type="button" class="btn btn-ghost btn-sm" data-detail="${esc(m.id)}">${T('detail')}</button></div></div>`).join(''):`<div class="empty">${ic('list',30)}${T('empty_models')}</div>`}</div>`
-    :`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_model')}</th><th>${T('col_provider')}</th><th>${T('col_in')} (${pstate.unit})</th><th>${T('col_out')} (${pstate.unit})</th><th>${T('col_status')}</th><th></th></tr></thead><tbody>${list.length?list.map(m=>`<tr><td><div style="display:flex;align-items:center;gap:10px">${vicon(provOf(m),28)}<div><div class="cell-main">${esc(m.name)}</div><div class="cell-sub mono">${esc(m.id)}</div></div></div></td><td>${esc(provOf(m))}</td><td class="num">${num(m.input_price_per_million)}</td><td class="num">${num(m.output_price_per_million)}</td><td>${metricHtml(m.id)}</td><td style="text-align:right"><button type="button" class="btn btn-ghost btn-sm" data-detail="${esc(m.id)}">${T('detail')}</button></td></tr>`).join(''):emptyRow(6,'list',T('empty_models'))}</tbody></table></div></div>`;
+    ?`<div class="model-grid">${list.length?list.map(m=>`<div class="mcard"><div class="top">${vicon((m.provider||'')+' '+(m.id||m.name||''),34)}<div><h3>${esc(m.name)}</h3><div class="prov">${esc(provOf(m))}</div></div></div><div class="desc">${esc(m.description||T('no_desc'))}</div><p class="billtag">${T('bill_metered')}</p><div class="prices"><span><small>${T('col_in')}</small><b>${num(m.input_price_per_million)}</b><small>${T('per_m_pts')}</small></span><span><small>${T('col_out')}</small><b>${num(m.output_price_per_million)}</b><small>${T('per_m_pts')}</small></span></div><div class="mtags">${mTag(m)}</div><div class="mfoot">${metricHtml(m.id)}<button type="button" class="btn btn-ghost btn-sm" data-detail="${esc(m.id)}">${T('detail')}</button></div></div>`).join(''):`<div class="empty">${ic('list',30)}${T('empty_models')}</div>`}</div>`
+    :`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_model')}</th><th>${T('col_provider')}</th><th>${T('col_in')} (${pstate.unit})</th><th>${T('col_out')} (${pstate.unit})</th><th>${T('col_status')}</th><th></th></tr></thead><tbody>${list.length?list.map(m=>`<tr><td><div style="display:flex;align-items:center;gap:10px">${vicon((m.provider||'')+' '+(m.id||m.name||''),28)}<div><div class="cell-main">${esc(m.name)}</div><div class="cell-sub mono">${esc(m.id)}</div></div></div></td><td>${esc(provOf(m))}</td><td class="num">${num(m.input_price_per_million)}</td><td class="num">${num(m.output_price_per_million)}</td><td>${metricHtml(m.id)}</td><td style="text-align:right"><button type="button" class="btn btn-ghost btn-sm" data-detail="${esc(m.id)}">${T('detail')}</button></td></tr>`).join(''):emptyRow(6,'list',T('empty_models'))}</tbody></table></div></div>`;
   container.innerHTML=`<div class="pricing-layout"><div>${sidebar}</div><div>${toolbar}${body}</div></div>`;
   container.querySelectorAll('.vendor-item').forEach(b=>b.onclick=()=>{pstate.vendor=b.dataset.v;pricingHTML(container,data,vendors,metrics)});
   const ps=container.querySelector('#pSearch');
@@ -719,7 +770,7 @@ function pricingHTML(container,data,vendors,metrics){
   const sortEl=container.querySelector('#pSort');if(sortEl)sortEl.onchange=e=>{pstate.sort=e.target.value;pricingHTML(container,data,vendors,metrics)};
   container.querySelectorAll('#pUnit button').forEach(b=>b.onclick=()=>{pstate.unit=b.dataset.u;pricingHTML(container,data,vendors,metrics)});
   container.querySelectorAll('#pView button').forEach(b=>b.onclick=()=>{pstate.view=b.dataset.v;pricingHTML(container,data,vendors,metrics)});
-  container.querySelectorAll('[data-detail]').forEach(b=>b.onclick=()=>{const m=data.find(x=>x.id===b.dataset.detail);if(!m)return;openModal(`<h3 style="display:flex;align-items:center;gap:10px">${vicon(provOf(m),30)}<span>${esc(m.name)}</span></h3><p class="sub mono">${esc(m.id)}</p>
+  container.querySelectorAll('[data-detail]').forEach(b=>b.onclick=()=>{const m=data.find(x=>x.id===b.dataset.detail);if(!m)return;openModal(`<h3 style="display:flex;align-items:center;gap:10px">${vicon((m.provider||'')+' '+(m.id||m.name||''),30)}<span>${esc(m.name)}</span></h3><p class="sub mono">${esc(m.id)}</p>
     <dl class="spec"><div><dt>${T('provider')}</dt><dd>${esc(provOf(m))}</dd></div><div><dt>${T('description')}</dt><dd>${esc(m.description||T('no_data'))}</dd></div>
     <div><dt>${T('input_price')} · ${T('per_m')}</dt><dd><b class="num">${m.input_price_per_million}</b></dd></div>
     <div><dt>${T('output_price')} · ${T('per_m')}</dt><dd><b class="num">${m.output_price_per_million}</b></dd></div>
@@ -730,16 +781,46 @@ function pricingHTML(container,data,vendors,metrics){
     <div class="modal-actions"><button class="btn btn-primary" id="mDone">${T('close')}</button></div>`);$('#mDone').onclick=closeModal});
 }
 const provOf=m=>m.provider||T('no_data');
-const VENDOR_STYLE=[['openai',['#10a37f','O']],['anthropic',['#d97757','A']],['deepseek',['#4d6bfe','D']],['google',['#4285f4','G']],['gemini',['#4285f4','G']],['qwen',['#6f42c1','Q']],['alibaba',['#ff6a00','A']],['moonshot',['#1f2937','K']],['kimi',['#1f2937','K']],['zhipu',['#3b82f6','Z']],['glm',['#3b82f6','Z']],['meta',['#0866ff','M']],['mistral',['#f97316','M']],['xai',['#111827','X']],['minimax',['#7c3aed','M']],['bytedance',['#3b82f6','B']],['microsoft',['#0078d4','M']],['newapi',['#e37756','N']],['阿里',['#ff6a00','A']],['智谱',['#3b82f6','Z']],['月之暗面',['#1f2937','K']],['深度求索',['#4d6bfe','D']],['百川',['#0ea5e9','B']]];
+const BRAND_GLYPHS=[
+ ['openai',{c:'#10a37f',g:'<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9L12 3z"/><path d="M12 8.2l3.6 2.1v4.2L12 16.6l-3.6-2.1v-4.2L12 8.2z"/>'}],
+ ['anthropic',{c:'#d97757',g:'<path d="M9.4 5h2.8L17 19h-2.8l-1.1-3.2H8.6L7.5 19H4.7L9.4 5z"/><path d="M9.9 9.3L8.3 13.6h3.2L9.9 9.3z" fill="currentColor" stroke="none"/>'}],
+ ['deepseek',{c:'#4d6bfe',g:'<path d="M3.5 14.5c2.6 2.6 6.2 3.6 9.6 2.6 3.6-1 5.6-3.6 6.4-7.1-1.8.8-3.5.8-4.6-.2-1.8-1.6-4.4-2.4-7-1.6-2.8.9-4.6 3.1-4.4 6.3z"/><circle cx="16.2" cy="11.2" r="0.9" fill="currentColor" stroke="none"/>'}],
+ ['google',{c:'#4285f4',g:'<circle cx="7.2" cy="7.2" r="2.2" fill="#4285f4" stroke="none"/><circle cx="16.8" cy="7.2" r="2.2" fill="#ea4335" stroke="none"/><circle cx="7.2" cy="16.8" r="2.2" fill="#fbbc05" stroke="none"/><circle cx="16.8" cy="16.8" r="2.2" fill="#34a853" stroke="none"/>'}],
+ ['gemini',{c:'#4285f4',g:'<path d="M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4L12 3z" fill="currentColor" stroke="none"/>'}],
+ ['qwen',{c:'#6f42c1',g:'<path d="M12 3l7 4v10l-7 4-7-4V7z"/><path d="M12 8l4 2.3v5.4L12 18l-4-2.3v-5.4z" fill="currentColor" stroke="none" opacity=".35"/>'}],
+ ['alibaba',{c:'#ff6a00',g:'<path d="M4 12h16M12 4v16"/><path d="M6 6l12 12M18 6L6 18" opacity=".45"/>'}],
+ ['moonshot',{c:'#1f2937',g:'<path d="M16.5 4.5a8 8 0 108 11 6.5 6.5 0 01-8-11z" fill="currentColor" stroke="none"/>'}],
+ ['kimi',{c:'#1f2937',g:'<path d="M16.5 4.5a8 8 0 108 11 6.5 6.5 0 01-8-11z" fill="currentColor" stroke="none"/>'}],
+ ['zhipu',{c:'#3b82f6',g:'<path d="M5 6h14L7 18h12"/>'}],
+ ['glm',{c:'#3b82f6',g:'<path d="M5 6h14L7 18h12"/>'}],
+ ['meta',{c:'#0866ff',g:'<path d="M12 12c-2-3.5-4-5-6-4s-3 4-2 6 4 1.5 6-1 5-3 7-2 2 3 1 5-4 2-6-1z"/>'}],
+ ['mistral',{c:'#f97316',g:'<path d="M5 19V8l4 4 4-6 4 6 3-3v10"/>'}],
+ ['xai',{c:'#111827',g:'<path d="M5 5l14 14M19 5L5 19"/>'}],
+ ['minimax',{c:'#7c3aed',g:'<path d="M3 12h3l2-5 3 10 3-10 2 5h4"/>'}],
+ ['bytedance',{c:'#3b82f6',g:'<rect x="5" y="5" width="5" height="14" rx="1.5" fill="currentColor" stroke="none"/><rect x="12" y="5" width="5" height="14" rx="1.5" fill="currentColor" stroke="none" opacity=".55"/>'}],
+ ['microsoft',{c:'#0078d4',g:'<rect x="4" y="4" width="7" height="7" fill="currentColor" stroke="none"/><rect x="13" y="4" width="7" height="7" fill="currentColor" stroke="none" opacity=".75"/><rect x="4" y="13" width="7" height="7" fill="currentColor" stroke="none" opacity=".75"/><rect x="13" y="13" width="7" height="7" fill="currentColor" stroke="none" opacity=".5"/>'}],
+ ['newapi',{c:'#d9643f',g:'<path d="M13 3L5 14h5l-1 7 9-12h-5l1-6z" fill="currentColor" stroke="none"/>'}],
+ ['阿里',{c:'#ff6a00',g:'<path d="M4 12h16M12 4v16"/><path d="M6 6l12 12M18 6L6 18" opacity=".45"/>'}],
+ ['智谱',{c:'#3b82f6',g:'<path d="M5 6h14L7 18h12"/>'}],
+ ['月之暗面',{c:'#1f2937',g:'<path d="M16.5 4.5a8 8 0 108 11 6.5 6.5 0 01-8-11z" fill="currentColor" stroke="none"/>'}],
+ ['深度求索',{c:'#4d6bfe',g:'<path d="M3.5 14.5c2.6 2.6 6.2 3.6 9.6 2.6 3.6-1 5.6-3.6 6.4-7.1-1.8.8-3.5.8-4.6-.2-1.8-1.6-4.4-2.4-7-1.6-2.8.9-4.6 3.1-4.4 6.3z"/>'}],
+ ['百川',{c:'#0ea5e9',g:'<path d="M5 17l7-10 7 10"/><path d="M8 13h8"/>'}]
+];
 function vendorInfo(name){
   const s=String(name||'').toLowerCase();
-  for(const [k,v] of VENDOR_STYLE){ if(s.includes(k)) return {color:v[0],letter:v[1]}; }
+  for(const [k,v] of BRAND_GLYPHS){ if(s.includes(k)) return v; }
+  const alias=[['gpt','openai'],['claude','anthropic'],['deepseek','deepseek'],['qwen','qwen'],['glm','zhipu'],['kimi','moonshot'],['gemini','google'],['llama','meta'],['mistral','mistral'],['grok','xai'],['minimax','minimax'],['doubao','bytedance'],['o1-','openai'],['o3-','openai'],['o4-','openai']];
+  for(const [k,b] of alias){ if(s.includes(k)){ const v=BRAND_GLYPHS.find(x=>x[0]===b); if(v) return v[1]; } }
   let h=0; for(let i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))>>>0;
-  const pal=['#e37756','#6a9bc4','#6f8f5a','#b1832d','#8b5cf6','#0ea5e9','#d97757','#10b981'];
+  const pal=['#d9643f','#4d7ea8','#4f8055','#a9772a','#8b5cf6','#0ea5e9','#d97757','#10b981'];
   const nm=String(name||'?').trim();
-  return {color:pal[h%pal.length],letter:(nm[0]||'?').toUpperCase()};
+  return {c:pal[h%pal.length],g:null,letter:(nm[0]||'?').toUpperCase()};
 }
-function vicon(name,size=30){const {color,letter}=vendorInfo(name);return `<span class="vicon" style="width:${size}px;height:${size}px;font-size:${Math.round(size*0.46)}px;background:${color}22;color:${color}" aria-hidden="true">${esc(letter)}</span>`;}
+function vicon(name,size=30){
+  const info=vendorInfo(name);const color=info.c;
+  if(info.g){return `<span class="vicon" style="width:${size}px;height:${size}px;background:${color}1f;color:${color}" aria-hidden="true"><svg viewBox="0 0 24 24" width="${Math.round(size*0.62)}" height="${Math.round(size*0.62)}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${info.g}</svg></span>`;}
+  return `<span class="vicon" style="width:${size}px;height:${size}px;font-size:${Math.round(size*0.46)}px;background:${color}22;color:${color}" aria-hidden="true">${esc(info.letter||'?')}</span>`;
+}
 async function renderPricingPage(){
   document.title=T('nav_pricing')+' · '+(SITE.site_name||'Rust Gateway');
   app.innerHTML=`<div class="page">${phead(T('pricing_t'),T('pricing_s'))}<div class="wrap" style="padding-bottom:56px"><div id="pricingBox"><div class="empty">…</div></div></div></div>`;
@@ -756,12 +837,13 @@ async function renderRankingsPage(){
     <div class="panel"><div class="tbl-wrap"><table class="tbl"><thead id="rkHead"></thead><tbody id="rkRows"><tr><td><div class="empty">…</div></td></tr></tbody></table></div></div></div></div>`;
   app.querySelectorAll('[data-rt]').forEach(b=>{b.classList.toggle('active',b.dataset.rt===rankTab);b.onclick=()=>{rankTab=b.dataset.rt;renderRankingsPage()}});
   app.querySelectorAll('[data-rp]').forEach(b=>{b.classList.toggle('active',b.dataset.rp===rankPeriod);b.onclick=()=>{rankPeriod=b.dataset.rp;renderRankingsPage()}});
+  const ucolor=n=>{let h=0;for(let i=0;i<String(n).length;i++)h=(h*31+String(n).charCodeAt(i))>>>0;return ['#d9643f','#4d7ea8','#4f8055','#a9772a','#8b5cf6','#0ea5e9'][h%6]};
   try{const r=await api('/api/rankings?period='+rankPeriod);
-    if(rankTab==='models'){$('#rkHead').innerHTML=`<tr><th>${T('col_rank')}</th><th>${T('col_model')}</th><th>${T('col_provider')}</th><th>${T('col_calls')}</th><th>${T('col_tokens')}</th></tr>`;
-      $('#rkRows').innerHTML=(r.top_models||[]).length?r.top_models.map((m,i)=>`<tr><td><span class="rank-num ${i<3?'top':''}">${i+1}</span></td><td class="cell-main mono">${esc(m.model)}</td><td>${esc(m.vendor||T('no_data'))}</td><td class="num">${m.requests}</td><td class="num">${m.tokens}</td></tr>`).join(''):emptyRow(5,'trophy',T('empty_rank'));
+    if(rankTab==='models'){$('#rkHead').innerHTML=`<tr><th>${T('col_rank')}</th><th>${T('col_model')}</th><th>${T('col_calls')}</th><th>${T('col_tokens')}</th></tr>`;
+      $('#rkRows').innerHTML=(r.top_models||[]).length?r.top_models.map((m,i)=>`<tr><td><span class="rank-num ${i<3?'top':''}">${i+1}</span></td><td><div style="display:flex;align-items:center;gap:10px">${vicon((m.vendor||'')+' '+(m.model||''),32)}<div><div class="cell-main mono">${esc(m.model)}</div><div class="cell-sub">${esc(m.vendor||T('no_data'))}</div></div></div></td><td class="num">${m.requests}</td><td class="num">${m.tokens}</td></tr>`).join(''):emptyRow(4,'trophy',T('empty_rank'));
     }else{$('#rkHead').innerHTML=`<tr><th>${T('col_rank')}</th><th>${T('col_user')}</th><th>${T('col_calls')}</th><th>${T('col_tokens')}</th></tr>`;
-      $('#rkRows').innerHTML=(r.top_users||[]).length?r.top_users.map((u,i)=>`<tr><td><span class="rank-num ${i<3?'top':''}">${i+1}</span></td><td class="cell-main">${esc(u.username)}</td><td class="num">${u.requests}</td><td class="num">${u.tokens}</td></tr>`).join(''):emptyRow(4,'trophy',T('empty_rank'));}
-  }catch(e){$('#rkRows').innerHTML=emptyRow(6,'trophy',errMsg(e))}
+      $('#rkRows').innerHTML=(r.top_users||[]).length?r.top_users.map((u,i)=>`<tr><td><span class="rank-num ${i<3?'top':''}">${i+1}</span></td><td><div style="display:flex;align-items:center;gap:10px"><span class="avatar" style="background:${ucolor(u.username)}">${esc((u.username||'?')[0].toUpperCase())}</span><span class="cell-main">${esc(u.username)}</span></div></td><td class="num">${u.requests}</td><td class="num">${u.tokens}</td></tr>`).join(''):emptyRow(4,'trophy',T('empty_rank'));}
+  }catch(e){$('#rkRows').innerHTML=emptyRow(4,'trophy',errMsg(e))}
 }
 
 /* ---------- official market page ---------- */

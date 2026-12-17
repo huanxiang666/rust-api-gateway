@@ -4,6 +4,7 @@
 
 ![公开首页](docs/public.png)
 ![模型广场](docs/pricing.png)
+![排行榜](docs/rankings.png)
 ![数据看板](docs/dashboard.png)
 ![玩家市场](docs/market-free.png)
 ![管理控制台](docs/console.png)
@@ -49,6 +50,14 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 上游**价格**同步（New API ratio 兼容）；当前已支持模型名一键同步
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
+
+## v0.10 新增（品牌图标 + 首页密度 + 排行榜修正）
+
+- **品牌 SVG 图标**：模型广场卡片、表格、详情与排行榜按供商或模型名显示品牌风格 SVG 标记（OpenAI / Anthropic / DeepSeek / Google / Qwen / Moonshot / Zhipu / Meta / Mistral / xAI / MiniMax 等）；供商为空或为上游站名时按模型 ID 别名识别（gpt→OpenAI、claude→Anthropic、glm→Zhipu、kimi→Moonshot、qwen→Qwen…），无匹配才回退字母徽标
+- **排行榜**：模型行显示品牌图标 + 模型名 + 供商副标题，用户行显示彩色头像；修复 `.phead` 横向 padding 被覆盖导致的标题贴边（改为只设上下内边距，保留 `.wrap` 左右 28px）
+- **首页重排（更密、更有色彩）**：能力一览 4 张彩色图标卡 → 三处问题 → 底座 2×2 图标卡（去掉空左栏）→ 优势 5 张卡片（各自图标与色调）→ 适用场景 4 张 SVG 插画卡 → CTA；指标条继续显示真实 TPS / 延迟 / 成功率 / 请求数
+- 品牌图形为简化手绘识别标记，非官方商标拷贝
+- 验证：浏览器实测模型广场 10/10 卡片显示 SVG 图标、排行榜带图标与头像、首页 4+4+5+4 卡片与 0 JS 错误
 
 ## v0.9 新增（美元计费 + 缓存/谷时价 + 站点设置 + 指标 + 批量）
 
