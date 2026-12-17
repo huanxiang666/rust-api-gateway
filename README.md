@@ -3,6 +3,8 @@
 仿 [New API](https://github.com/QuantumNous/new-api) 模式的轻量 AI API 网关，用 Rust 重写。单二进制 + SQLite，为**有限服务器配置**与**高并发**设计：内存占用极低、SQLite WAL 事务账本、请求体/超时硬上限，面向成千上万并发不炸服务。
 
 ![公开首页](docs/public.png)
+![模型广场](docs/pricing.png)
+![玩家市场](docs/market-free.png)
 ![管理控制台](docs/console.png)
 
 ## 核心特性
@@ -32,7 +34,7 @@ GATEWAY_BIND=127.0.0.1:3000 GATEWAY_DATA_DIR="$PWD/data" ./target/release/rust-a
 
 ## 技术栈
 
-Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(rustls)。前端为内嵌单页应用，无独立构建步骤。
+Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(rustls)。前端为内嵌多页面 SPA（History API 路由，无独立构建步骤，单文件内联 CSS/JS/SVG）。
 
 ## 安全说明
 
@@ -46,6 +48,14 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 上游**价格**同步（New API ratio 兼容）；当前已支持模型名一键同步
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
+
+## v0.5 新增（独立页面 + 品牌叙事 + 西欧编辑式视觉）
+
+- **独立网页路由**：`/` 首页、`/pricing` 模型广场、`/rankings` 排行榜、`/market/official` 官方市场、`/market/free` 玩家市场、`/login`、`/register`、`/console/*` 控制台，均可用浏览器前进后退与直链访问；服务端对非 `/api`、`/admin`、`/v1` 路径回落首页，未知 API 仍返回 404 JSON
+- **首页重构**：项目介绍、要解决的问题（三处）、我们的做法、技术栈、为什么选择我们，配一幅内联 SVG 中继/账本示意图
+- **市场细分**：官方市场与玩家市场拆成各自页面；官方标「平台直营」，玩家市场显示排名、积分/百万（入/出）、用量、24h 成功率、到期与续期/下架
+- **西欧编辑式视觉**：冷瓷底色、松绿主色、黄铜点缀、衬线标题 + grotesque 界面字体、瑞士网格与清晰层级；背景为极淡 SVG 纹理（约 100 字节），无位图资源；三套配色（松绿/石青/石墨）+ 明暗 + 三种导航布局
+- 保持单文件交付：CSS/JS/SVG 全部内联，不增额外请求
 
 ## v0.3 新增
 

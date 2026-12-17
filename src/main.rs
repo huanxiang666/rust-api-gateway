@@ -947,6 +947,13 @@ async fn privacy_cleanup(State(state): State<AppState>, h: HeaderMap) -> R<Json<
 // ---------- misc ----------
 async fn health() -> Json<serde_json::Value> { Json(serde_json::json!({"status":"ok","version":env!("CARGO_PKG_VERSION")})) }
 async fn home() -> Html<&'static str> { Html(include_str!("../web/index.html")) }
+async fn spa_fallback(uri: axum::http::Uri) -> Response {
+    let p = uri.path();
+    if p.starts_with("/api") || p.starts_with("/admin") || p.starts_with("/v1") {
+        return (StatusCode::NOT_FOUND, Json(serde_json::json!({"error":{"code":"not_found","message":"接口不存在"}}))).into_response();
+    }
+    Html(include_str!("../web/index.html")).into_response()
+}
 async fn setup_status(State(state): State<AppState>) -> Json<serde_json::Value> {
     let must = db(&state, |c| Ok(c.query_row("SELECT must_change FROM users WHERE username='admin'", [], |r| r.get::<_,i64>(0)).unwrap_or(0))).await.unwrap_or(0);
     Json(serde_json::json!({"default_admin":true,"must_change":must==1}))
@@ -1061,7 +1068,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let proxy = Router::new().route("/v1/chat/completions", post(proxy_chat));
     let app = api.merge(proxy)
         .with_state(state)
-        .layer(RequestBodyLimitLayer::new(2 * 1024 * 1024));
+        .layer(RequestBodyLimitLayer::new(2 * 1024 * 1024))
+        .fallback(get(spa_fallback));
     let listener = TcpListener::bind(addr).await?;
     tracing::info!(address=%addr, "gateway listening (sqlite WAL)");
     axum::serve(listener, app).with_graceful_shutdown(shutdown()).await?;
