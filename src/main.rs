@@ -329,7 +329,8 @@ fn dflt_true() -> bool { true }
 #[derive(Deserialize)] struct ListingReq { title: String, base_url: String, key: String, #[serde(default)] models: String, #[serde(default)] price: i64 }
 #[derive(Deserialize)] struct AdminUserReq { username: String, email: String, password: String, points: i64 }
 #[derive(Deserialize)] struct BillReq { user_id: i64, model: String, input_tokens: i64, output_tokens: i64, amount: i64, currency: String }
-#[derive(Deserialize)] struct ListQuery { limit: Option<i64>, days: Option<i64> }
+#[derive(Deserialize)] struct ListQuery { limit: Option<i64>, days: Option<i64>, offset: Option<i64>, model: Option<String> }
+#[derive(Deserialize)] struct RangeQuery { start_timestamp: Option<i64>, end_timestamp: Option<i64> }
 #[derive(Serialize)] struct SessionResp { token: String, id: i64, username: String, role: i64, must_change: bool }
 #[derive(Serialize)] struct Msg { ok: bool, message: String }
 fn ok_msg(m: &str) -> Json<Msg> { Json(Msg { ok: true, message: m.into() }) }
@@ -657,6 +658,46 @@ async fn announcements_status(State(state): State<AppState>, h: HeaderMap, Path(
     let n = db(&state, move |c| c.execute("UPDATE announcements SET enabled=?1 WHERE id=?2", params![req.enabled as i64, id]).map_err(|_| internal("ann status"))).await?;
     if n == 0 { return Err(notfound("公告不存在")); }
     Ok(ok_msg(if req.enabled { "公告已启用" } else { "公告已停用" }))
+}
+
+fn clamp_range(q: &RangeQuery) -> (i64, i64) {
+    let t = now();
+    let mut end = q.end_timestamp.unwrap_or(t);
+    if end <= 0 || end > t + 60 { end = t; }
+    let mut start = q.start_timestamp.unwrap_or(end - 7 * 86400);
+    if start <= 0 { start = end - 7 * 86400; }
+    if end - start > 90 * 86400 { start = end - 90 * 86400; }
+    if start > end { start = end; }
+    (start, end)
+}
+async fn quota_dates(state: &AppState, uid_filter: Option<i64>, q: RangeQuery) -> R<Json<serde_json::Value>> {
+    let (start, end) = clamp_range(&q);
+    let uid = uid_filter.unwrap_or(0);
+    rdb(state, move |c| {
+        let mut stmt = c.prepare("SELECT model, (created_at/3600)*3600 AS bucket, COUNT(*), COALESCE(SUM(amount),0), COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0) FROM bills WHERE created_at>=?1 AND created_at<=?2 AND (?3=0 OR user_id=?3) GROUP BY model, bucket ORDER BY bucket, model").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map(params![start, end, uid], |r| {
+            let it: i64 = r.get(4)?; let ot: i64 = r.get(5)?;
+            Ok(serde_json::json!({"model_name":r.get::<_,String>(0)?,"created_at":r.get::<_,i64>(1)?,"count":r.get::<_,i64>(2)?,"quota":r.get::<_,i64>(3)?,"prompt_tokens":it,"completion_tokens":ot,"token_used":it+ot}))
+        }).map_err(|_| internal("q"))?;
+        let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
+        Ok(Json(serde_json::json!({"success":true,"data":data,"start_timestamp":start,"end_timestamp":end})))
+    }).await
+}
+async fn user_quota_dates(State(state): State<AppState>, h: HeaderMap, Query(q): Query<RangeQuery>) -> R<Json<serde_json::Value>> {
+    let uid = require_user(&state, &h).await?;
+    quota_dates(&state, Some(uid), q).await
+}
+async fn admin_quota_dates(State(state): State<AppState>, h: HeaderMap, Query(q): Query<RangeQuery>) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    quota_dates(&state, None, q).await
+}
+async fn user_log_stat(State(state): State<AppState>, h: HeaderMap, Query(q): Query<RangeQuery>) -> R<Json<serde_json::Value>> {
+    let uid = require_user(&state, &h).await?;
+    let (start, end) = clamp_range(&q);
+    rdb(&state, move |c| {
+        let (n, q_sum, it, ot): (i64, i64, i64, i64) = c.query_row("SELECT COUNT(*), COALESCE(SUM(amount),0), COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0) FROM bills WHERE user_id=?1 AND created_at>=?2 AND created_at<=?3", params![uid, start, end], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap_or((0, 0, 0, 0));
+        Ok(Json(serde_json::json!({"success":true,"data":{"total_count":n,"total_quota":q_sum,"prompt_tokens":it,"completion_tokens":ot,"total_tokens":it+ot,"start_timestamp":start,"end_timestamp":end}})))
+    }).await
 }
 
 // ---------- stats & rankings ----------
@@ -1124,13 +1165,18 @@ async fn admin_sync_channel(State(state): State<AppState>, h: HeaderMap, Path(id
 async fn bills_query(state: &AppState, uid_filter: Option<i64>, q: ListQuery) -> R<Json<serde_json::Value>> {
     let days = q.days.unwrap_or(7).clamp(1, 90);
     let limit = q.limit.unwrap_or(100).clamp(1, 500);
+    let offset = q.offset.unwrap_or(0).max(0);
+    let model = q.model.unwrap_or_default().trim().to_string();
     let cutoff = now() - days * 86400;
-    rdb(state, move |c| {
-        let (sql, has_user) = match uid_filter { Some(_) => ("SELECT id,user_id,model,input_tokens,output_tokens,amount,currency,minor_digits,status,created_at FROM bills WHERE user_id=?1 AND created_at>=?2 ORDER BY id DESC LIMIT ?3", true), None => ("SELECT id,user_id,model,input_tokens,output_tokens,amount,currency,minor_digits,status,created_at FROM bills WHERE created_at>=?1 ORDER BY id DESC LIMIT ?2", false) };
-        let mut stmt = c.prepare(sql).map_err(|_| internal("q"))?;
+    let uid = uid_filter.unwrap_or(0);
+    db(state, move |c| {
+        let (total, total_amount): (i64, i64) = c.query_row(
+            "SELECT COUNT(*), COALESCE(SUM(amount),0) FROM bills WHERE created_at>=?1 AND (?2=0 OR user_id=?2) AND (?3='' OR model=?3)",
+            params![cutoff, uid, model], |r| Ok((r.get(0)?, r.get(1)?))).unwrap_or((0, 0));
+        let mut stmt = c.prepare("SELECT id,user_id,model,input_tokens,output_tokens,amount,currency,minor_digits,status,created_at FROM bills WHERE created_at>=?1 AND (?2=0 OR user_id=?2) AND (?3='' OR model=?3) ORDER BY id DESC LIMIT ?4 OFFSET ?5").map_err(|_| internal("q"))?;
         let map = |r: &rusqlite::Row| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"user_id":r.get::<_,i64>(1)?,"model":r.get::<_,String>(2)?,"input_tokens":r.get::<_,i64>(3)?,"output_tokens":r.get::<_,i64>(4)?,"amount":r.get::<_,i64>(5)?,"currency":r.get::<_,String>(6)?,"minor_digits":r.get::<_,i64>(7)?,"status":r.get::<_,String>(8)?,"created_at":r.get::<_,i64>(9)?}));
-        let data: Vec<_> = if has_user { stmt.query_map(params![uid_filter.unwrap(), cutoff, limit], map) } else { stmt.query_map(params![cutoff, limit], map) }.map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
-        Ok(Json(serde_json::json!({"data":data,"total":data.len()})))
+        let data: Vec<_> = stmt.query_map(params![cutoff, uid, model, limit, offset], map).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
+        Ok(Json(serde_json::json!({"data":data,"count":data.len(),"total":total,"total_amount":total_amount,"days":days,"limit":limit,"offset":offset})))
     }).await
 }
 async fn user_bills(State(state): State<AppState>, h: HeaderMap, Query(q): Query<ListQuery>) -> R<Json<serde_json::Value>> {
@@ -1368,6 +1414,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/api/user/points/transfer", post(user_transfer))
         .route("/api/user/bills", get(user_bills))
         .route("/api/user/stats", get(user_stats))
+        .route("/api/data/self", get(user_quota_dates))
+        .route("/api/log/self/stat", get(user_log_stat))
         .route("/api/market/official", get(market_official_list))
         .route("/api/market/free", get(market_free_list).post(market_free_create))
         .route("/api/market/free/{id}/renew", post(market_free_renew))
@@ -1393,6 +1441,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/admin/users/{id}/points", post(admin_adjust_points))
         .route("/admin/bills", get(admin_bills).post(admin_add_bill))
         .route("/admin/stats", get(admin_stats))
+        .route("/admin/data", get(admin_quota_dates))
         .route("/admin/platform", get(admin_platform))
         .route("/admin/market/listings", get(admin_all_listings))
         .route("/admin/market/listings/{id}", delete(admin_delete_listing))
@@ -1445,6 +1494,19 @@ mod tests {
         for need in ["expired_at", "quota_limit", "quota_used", "model_limits", "last_used_at"] { assert!(cols.contains(&need.to_string()), "missing {}", need); }
         let cols2: Vec<String> = c.prepare("SELECT name FROM pragma_table_info('channels')").unwrap().query_map([], |r| r.get(0)).unwrap().filter_map(|x| x.ok()).collect();
         for need in ["priority", "weight", "tag"] { assert!(cols2.contains(&need.to_string()), "missing {}", need); }
+    }
+    #[test] fn clamp_range_bounds() {
+        let t = now();
+        let q = RangeQuery { start_timestamp: None, end_timestamp: None };
+        let (s, e) = clamp_range(&q);
+        assert!(e <= t && e >= t - 5);
+        assert_eq!(e - s, 7 * 86400);
+        let q2 = RangeQuery { start_timestamp: Some(e - 200 * 86400), end_timestamp: Some(e) };
+        let (s2, e2) = clamp_range(&q2);
+        assert_eq!(e2 - s2, 90 * 86400);
+        let q3 = RangeQuery { start_timestamp: Some(e + 100), end_timestamp: Some(e) };
+        let (s3, e3) = clamp_range(&q3);
+        assert!(s3 <= e3);
     }
     #[test] fn ratio_to_points_cases() {
         assert_eq!(ratio_to_points(1.25, 4.0), Some((3, 12)));

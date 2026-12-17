@@ -5,47 +5,47 @@
 <title>Rust Gateway</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232f6f5c'/%3E%3Cpath d='M9 21V11h8a4 4 0 010 8h-5l5 2' fill='none' stroke='%23f6faf7' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
-:root{
-  --bg:#eef1ec; --surface:#f8f9f6; --surface2:#e6ebe4; --pop:#fbfcf9;
-  --border:#d2d9cc; --border2:#dfe5d9;
-  --text:#1b2421; --text2:#4b5853; --text3:#7b8782;
-  --brand:#2f6f5c; --brand2:#255a4a; --brand-soft:#d8e9e1; --on-brand:#f6faf7;
-  --brass:#9f7422; --brass-soft:#f0e6d1;
-  --blue:#54788a; --blue-soft:#dde9ee;
-  --red:#a83a30; --red-soft:#f4e2de;
-  --green:#2f6f5c; --green-soft:#d8e9e1; --amber:#9f7422; --amber-soft:#f0e6d1;
-  --sidebar:#e5eae2; --sidebar-accent:#d7dfd4;
-  --radius:12px; --radius-s:8px;
-  --shadow:0 1px 2px rgba(20,30,26,.05),0 12px 32px -18px rgba(20,30,26,.28);
-  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,"Songti SC","Noto Serif SC",serif;
+ :root{
+  --bg:#f7f4ed; --surface:#f1ede4; --surface2:#e9e4d9; --pop:#fbf9f4;
+  --border:#e2dcd0; --border2:#ece7dc;
+  --text:#2c2824; --text2:#6f6a62; --text3:#9a948a;
+  --brand:#e37756; --brand2:#d06745; --brand-soft:#f8e6de; --on-brand:#fffaf5;
+  --brass:#b1832d; --brass-soft:#f3e9d4;
+  --blue:#6a9bc4; --blue-soft:#e4eef5;
+  --red:#bf4b3a; --red-soft:#f6e3df;
+  --green:#6f8f5a; --green-soft:#e9efe1; --amber:#b1832d; --amber-soft:#f3e9d4;
+  --sidebar:#f3efe6; --sidebar-accent:#e7e1d5;
+  --radius:16px; --radius-s:10px;
+  --shadow:0 1px 2px rgba(60,50,40,.04),0 10px 28px -18px rgba(60,50,40,.22);
+  --serif:"Avenir Next","Segoe UI","Helvetica Neue",Inter,"PingFang SC","Microsoft YaHei",sans-serif;
   --sans:"Avenir Next","Segoe UI","Helvetica Neue",Inter,"PingFang SC","Microsoft YaHei",sans-serif;
   --topbar-h:64px; --side-w:218px;
 }
 [data-theme="dark"]{
-  --bg:#111614; --surface:#18201d; --surface2:#1f2825; --pop:#1c2421;
-  --border:#2c3834; --border2:#232f2b;
-  --text:#e7ede9; --text2:#a9b5b0; --text3:#76837e;
-  --brand:#65b49b; --brand2:#7fc7b0; --brand-soft:#1c352d; --on-brand:#0d1512;
-  --brass:#d3a648; --brass-soft:#33290f;
+  --bg:#1b1918; --surface:#242221; --surface2:#2c2a28; --pop:#262422;
+  --border:#3a3633; --border2:#2f2c2a;
+  --text:#f4f2ee; --text2:#b3aea6; --text3:#8a857d;
+  --brand:#eb8561; --brand2:#f09a7a; --brand-soft:#3a2a24; --on-brand:#1a120f;
+  --brass:#d6a94a; --brass-soft:#33290f;
   --blue:#8fb2c3; --blue-soft:#1c2a31;
   --red:#e27166; --red-soft:#3a1c19;
-  --green:#65b49b; --green-soft:#1c352d; --amber:#d3a648; --amber-soft:#33290f;
-  --sidebar:#151b19; --sidebar-accent:#222b28;
+  --green:#8aa874; --green-soft:#24301c; --amber:#d6a94a; --amber-soft:#33290f;
+  --sidebar:#191715; --sidebar-accent:#2c2926;
   --shadow:0 1px 2px rgba(0,0,0,.45),0 14px 34px -16px rgba(0,0,0,.6);
 }
 [data-preset="slate"]{--brand:#415f86;--brand2:#34506f;--brand-soft:#dbe4ef;--on-brand:#f5f8fc}
 [data-preset="slate"][data-theme="dark"]{--brand:#7ea2cf;--brand2:#9bb8dc;--brand-soft:#1e2a3a;--on-brand:#0c121a}
-[data-preset="graphite"]{--brand:#3a4440;--brand2:#2c3532;--brand-soft:#dce2df;--on-brand:#f7f9f8}
-[data-preset="graphite"][data-theme="dark"]{--brand:#b9c4bf;--brand2:#d3dbd7;--brand-soft:#232a27;--on-brand:#0d1512}
+[data-preset="pine"]{--brand:#2f6f5c;--brand2:#255a4a;--brand-soft:#d8e9e1;--on-brand:#f6faf7}
+[data-preset="pine"][data-theme="dark"]{--brand:#65b49b;--brand2:#7fc7b0;--brand-soft:#1c352d;--on-brand:#0d1512}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
 body{
   font-family:var(--serif);font-size:15px;line-height:1.6;color:var(--text);
   background-color:var(--bg);
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Cpath d='M0 26L26 0' stroke='%232f6f5c' stroke-opacity='.05'/%3E%3C/svg%3E");
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Cpath d='M0 26L26 0' stroke='%23e37756' stroke-opacity='.05'/%3E%3C/svg%3E");
   -webkit-font-smoothing:antialiased;
 }
-[data-theme="dark"] body{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Cpath d='M0 26L26 0' stroke='%2365b49b' stroke-opacity='.045'/%3E%3C/svg%3E")}
+[data-theme="dark"] body{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Cpath d='M0 26L26 0' stroke='%23eb8561' stroke-opacity='.045'/%3E%3C/svg%3E")}
 button,input,select,textarea{font-family:var(--sans);color:var(--text)}
 a{color:var(--brand);text-decoration:none}
 button{cursor:pointer}
@@ -92,7 +92,7 @@ svg{display:block}
 .sec:first-of-type{border-top:0}
 html{scroll-behavior:smooth}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
-h1,h2,h3{margin:0;letter-spacing:-.015em;line-height:1.15}
+h1,h2,h3{margin:0;letter-spacing:-.01em;line-height:1.2;font-weight:700}
 h2{font-size:clamp(24px,3vw,32px);font-weight:700}
 .head-sub{color:var(--text2);font-family:var(--sans);font-size:14px;margin:10px 0 0;max-width:62ch}
 
@@ -218,7 +218,7 @@ textarea.input{height:auto;padding:10px 12px;resize:vertical}
 .side-group{font-family:var(--sans);font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.05em;padding:14px 10px 5px}
 .side-item{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:8px;color:var(--text2);font-family:var(--sans);font-size:13.5px;font-weight:500;margin-bottom:1px}
 .side-item:hover{background:var(--sidebar-accent);color:var(--text)}
-.side-item.active{background:var(--brand-soft);color:var(--brand);font-weight:600}
+.side-item.active{background:var(--sidebar-accent);color:var(--text);font-weight:600}
 .side-item svg{width:17px;height:17px;flex-shrink:0}
 .cmain{margin-left:var(--side-w);flex:1;min-width:0;padding:26px 30px 60px;max-width:1120px}
 [data-layout="top"] .shell{flex-direction:column}
@@ -264,6 +264,34 @@ textarea.input{height:auto;padding:10px 12px;resize:vertical}
 .secret-box{background:var(--surface2);border:1px dashed var(--border);border-radius:9px;padding:11px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;word-break:break-all;margin-top:9px}
 .section{display:none}
 .section.active{display:block}
+
+
+/* ---- reference-style additions ---- */
+.vicon{display:inline-grid;place-items:center;border-radius:9px;font-family:var(--sans);font-weight:700;flex-shrink:0;line-height:1;letter-spacing:0}
+.filterbox{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
+.filterbox .fhead{font-family:var(--sans);font-size:13.5px;font-weight:700}
+.filterbox .fsub{font-family:var(--sans);font-size:11.5px;color:var(--text3);margin:10px 0 6px}
+.vendor-list{display:flex;flex-wrap:wrap;gap:6px;position:static}
+.vendor-item{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:10px;background:var(--pop);padding:6px 10px;color:var(--text2);font-family:var(--sans);font-size:12.5px;font-weight:500}
+.vendor-item:hover{background:var(--surface2);color:var(--text)}
+.vendor-item.active{border-color:var(--brand);background:var(--brand-soft);color:var(--brand);font-weight:600}
+.vendor-item .cnt{color:var(--text3);font-size:11px;font-family:var(--sans)}
+.pricing-layout{grid-template-columns:236px 1fr}
+.mcard{border-radius:var(--radius);border-color:var(--border)}
+.mcard .billtag{font-family:var(--sans);font-size:11.5px;color:var(--amber);margin:0}
+.mcard .prices{display:flex;gap:24px}
+.mcard .prices span{display:flex;flex-direction:column;gap:2px}
+.mcard .prices small{font-family:var(--sans);font-size:10.5px;color:var(--text3)}
+.chart{display:flex;flex-direction:column;gap:8px}
+.chart-cols{display:flex;align-items:flex-end;gap:3px;height:190px}
+.chart-col{flex:1;min-width:4px;display:flex;flex-direction:column-reverse;height:100%;border-radius:4px 4px 0 0;overflow:hidden}
+.chart-col:hover{outline:1px solid var(--brand);outline-offset:-1px}
+.chart-col i{display:block;width:100%}
+.chart-axis{display:flex;gap:3px;font-family:var(--sans);font-size:10px;color:var(--text3)}
+.chart-axis span{flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-family:var(--sans);font-size:11.5px;color:var(--text2)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:middle}
+.mchart{width:100%;height:auto;display:block}
 
 /* responsive */
 @media(max-width:980px){
@@ -312,6 +340,7 @@ textarea.input{height:auto;padding:10px 12px;resize:vertical}
 const $=s=>document.querySelector(s);
 const app=$('#app');
 const ICONS={bolt:'<path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/>',key:'<circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2m-4 2l3 3"/>',chart:'<path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/>',store:'<path d="M3 9l1.5-5h15L21 9M4 9v11h16V9M9 20v-6h6v6"/>',grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',wallet:'<rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20M16 15h2"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M16 14.5c2.8.3 5 2.3 5 5.5"/>',server:'<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',box:'<path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',moon:'<path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/>',logout:'<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>',eye:'<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/>',copy:'<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>',refresh:'<path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0114.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15"/>',plus:'<path d="M12 5v14M5 12h14"/>',sync:'<path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0115-6.7L21 8M3 22v-6h6"/><path d="M21 12a9 9 0 01-15 6.7L3 16"/>',shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',megaphone:'<path d="M3 11l18-7v16L3 13v-2z"/><path d="M11.6 16.8a3 3 0 11-5.8-1.6"/>',trophy:'<path d="M8 21h8M12 17v4M7 4h10v6a5 5 0 01-10 0V4z"/><path d="M7 6H4a2 2 0 002 4h1M17 6h3a2 2 0 01-2 4h-1"/>',palette:'<circle cx="12" cy="12" r="10"/><circle cx="8.5" cy="10.5" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="15.5" cy="10.5" r="1"/><path d="M12 22a2 2 0 002-2c0-1.5-1-2-1-3h3a4 4 0 004-4"/>',home:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',menu:'<path d="M4 7h16M4 12h16M4 17h16"/>'};
+ICONS.activity='<path d="M3 12h4l3-8 4 16 3-8h4"/>';ICONS.bars='<path d="M4 20V10M10 20V4M16 20v-8M22 20V7"/>';
 const ic=(n,sz=18)=>`<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]||''}</svg>`;
 $('#navToggle').innerHTML=ic('menu',18);
 
@@ -393,6 +422,7 @@ ann_edit:'编辑',ann_edit_t:'编辑公告',ann_enable:'启用',ann_disable:'停
 mk_del:'删除',mk_del_t:'删除上架',mk_del_s:'删除后该上架与中转记录一并清除，确定？',
 err_token_disabled:'令牌已暂停',err_token_expired:'令牌已过期',err_token_exhausted:'令牌额度已用尽',err_model_not_allowed:'该令牌不允许调用此模型',err_account_disabled:'账户已停用',err_self_role:'不能修改自己的角色',err_last_admin:'至少保留一个管理员',err_model_in_use:'模型仍被渠道或上架引用，请先移除后再删除',err_admin_protect:'不能停用管理员账号',err_self_disable:'不能停用当前登录的管理员',err_invalid_role:'角色无效',err_invalid_quota:'额度无效',err_invalid_expiry:'过期时间无效',err_invalid_weight:'权重无效',err_invalid_email:'邮箱过长',
 ch_more:'更多',ch_test:'测试连接',ch_sync_prices:'同步价格',ch_copy:'复制渠道',ch_clean_disabled:'清理已暂停',ch_test_ok:'连接正常',ch_test_fail:'连接失败',ch_price_done:'价格已同步',ch_copy_done:'渠道已复制',ch_clean_done:'已清理已暂停渠道',price_rule:'价格同步按 New API 倍率换算：1 倍率 = 2 积分 / 百万 Token，四舍五入；按次计费模型跳过。',
+p_dashboard:'数据看板',dash_s:'用量与消耗的客观统计，数据来自平台真实的计费记录。',dash_chart:'消耗分布',dash_table:'按模型汇总',dash_share:'占比',dash_avg:'平均单次',dash_avg_nt:'积分 / 次',dash_range_nt:'所选时间范围',dash_tokens_nt:'输入 + 输出 Token',filter:'筛选',models_count:'个模型',no_desc:'暂无描述。',bill_metered:'按量计费',per_m_pts:'积分 / 百万',all_models:'全部模型',total_matched:'匹配记录',bills_range_nt:'所选时间范围',preset_warm:'暖砂',
 err_invalid_key:'API Key 无效或已撤销',
 },
 en:{
@@ -470,6 +500,7 @@ ann_edit:'Edit',ann_edit_t:'Edit announcement',ann_enable:'Enable',ann_disable:'
 mk_del:'Delete',mk_del_t:'Delete listing',mk_del_s:'The listing and its relay records will be removed. Continue?',
 err_token_disabled:'Token is paused',err_token_expired:'Token has expired',err_token_exhausted:'Token quota is used up',err_model_not_allowed:'This token is not allowed to call that model',err_account_disabled:'Account is disabled',err_self_role:'You cannot change your own role',err_last_admin:'At least one admin must remain',err_model_in_use:'The model is still referenced by a channel or listing; remove it first',err_admin_protect:'Admin accounts cannot be disabled',err_self_disable:'You cannot disable the signed-in admin',err_invalid_role:'Invalid role',err_invalid_quota:'Invalid quota',err_invalid_expiry:'Invalid expiry',err_invalid_weight:'Invalid weight',err_invalid_email:'Email too long',
 ch_more:'More',ch_test:'Test connection',ch_sync_prices:'Sync prices',ch_copy:'Copy channel',ch_clean_disabled:'Clean paused',ch_test_ok:'Connection OK',ch_test_fail:'Connection failed',ch_price_done:'Prices synced',ch_copy_done:'Channel copied',ch_clean_done:'Paused channels removed',price_rule:'Prices convert from New API ratios: 1 ratio = 2 points / M tokens, rounded; per-request models are skipped.',
+p_dashboard:'Dashboard',dash_s:'Objective usage and cost statistics from real billing records.',dash_chart:'Consumption distribution',dash_table:'Totals by model',dash_share:'Share',dash_avg:'Avg per call',dash_avg_nt:'points / call',dash_range_nt:'selected range',dash_tokens_nt:'input + output tokens',filter:'Filter',models_count:'models',no_desc:'No description.',bill_metered:'Metered billing',per_m_pts:'points / M',all_models:'All models',total_matched:'matched rows',bills_range_nt:'selected range',preset_warm:'Warm sand',
 err_invalid_key:'Invalid or revoked API key',
 }};
 const T=k=>{const v=(D[lang]&&D[lang][k])!==undefined?D[lang][k]:D.zh[k];return v===undefined?k:v};
@@ -491,7 +522,8 @@ const setMain=(m,h)=>{m.innerHTML=h};
 /* ---------- state & boot ---------- */
 let session=null;try{session=JSON.parse(localStorage.getItem('gw_session'))}catch{}
 let theme=localStorage.getItem('gw_theme')||'light';
-let preset=localStorage.getItem('gw_preset')||'pine';
+let preset=localStorage.getItem('gw_preset')||'warm';
+if(!['warm','slate','pine'].includes(preset))preset='warm';
 let layout=localStorage.getItem('gw_layout')||'sidebar';
 document.documentElement.dataset.theme=theme;
 document.documentElement.dataset.preset=preset;
@@ -545,7 +577,7 @@ function handleErr(e,opt={}){
 function openAppearance(){
   openModal(`<h3>${T('appearance')}</h3>
   <div class="field"><span>${T('layout')}</span><div class="seg" id="segLayout">${['sidebar','top','compact'].map(l=>`<button type="button" data-l="${l}" class="${layout===l?'active':''}">${T('layout_'+l)}</button>`).join('')}</div></div>
-  <div class="field"><span>${T('preset')}</span><div class="seg" id="segPreset">${['pine','slate','graphite'].map(p=>`<button type="button" data-p="${p}" class="${preset===p?'active':''}">${T('preset_'+p)}</button>`).join('')}</div></div>
+  <div class="field"><span>${T('preset')}</span><div class="seg" id="segPreset">${['warm','slate','pine'].map(p=>`<button type="button" data-p="${p}" class="${preset===p?'active':''}">${T('preset_'+p)}</button>`).join('')}</div></div>
   <div class="field"><span>${T('theme_mode')}</span><div class="seg" id="segTheme"><button type="button" data-t="light" class="${theme==='light'?'active':''}">Light</button><button type="button" data-t="dark" class="${theme==='dark'?'active':''}">Dark</button></div></div>
   <div class="modal-actions"><button class="btn btn-primary" id="mDone">${T('close')}</button></div>`);
   $('#mDone').onclick=closeModal;
@@ -612,16 +644,18 @@ function pricingHTML(container,data,vendors){
   if(pstate.sort==='price')list=[...list].sort((a,b)=>a.input_price_per_million-b.input_price_per_million);
   if(pstate.sort==='name')list=[...list].sort((a,b)=>a.id.localeCompare(b.id));
   const num=v=>pstate.unit==='K'?(v/1000).toFixed(3).replace(/\.?0+$/,''):String(v);
-  const toolbar=`<div class="tools" style="margin-bottom:14px">
-    <input class="input" id="pSearch" style="width:200px" placeholder="${T('search_ph')}" value="${esc(pstate.search)}">
+  const toolbar=`<div class="tools" style="justify-content:space-between;margin-bottom:14px">
+    <span class="hint"><b style="color:var(--text);font-size:13px">${list.length}</b> ${T('models_count')}</span>
+    <div class="tools">
+    <input class="input" id="pSearch" style="width:190px" placeholder="${T('search_ph')}" value="${esc(pstate.search)}">
     <select class="select" id="pSort" style="width:auto"><option value="default">${T('sort_default')}</option><option value="price"${pstate.sort==='price'?' selected':''}>${T('sort_price')}</option><option value="name"${pstate.sort==='name'?' selected':''}>${T('sort_name')}</option></select>
     <div class="seg" id="pUnit"><button type="button" data-u="M" class="${pstate.unit==='M'?'active':''}">${T('unit_m')}</button><button type="button" data-u="K" class="${pstate.unit==='K'?'active':''}">${T('unit_k')}</button></div>
     <div class="seg" id="pView"><button type="button" data-v="card" class="${pstate.view==='card'?'active':''}">${T('view_card')}</button><button type="button" data-v="table" class="${pstate.view==='table'?'active':''}">${T('view_table')}</button></div>
-    </div>`;
-  const sidebar=`<div class="vendor-list">${vlist.map(v=>`<button type="button" class="vendor-item ${pstate.vendor===v?'active':''}" data-v="${esc(v)}"><span>${v==='all'?T('all_vendors'):esc(v)}</span><span class="cnt">${v==='all'?data.length:(counts[v]||0)}</span></button>`).join('')}</div>`;
+    </div></div>`;
+  const sidebar=`<div class="filterbox"><div class="fhead">${T('filter')}</div><div class="fsub">${T('all_vendors')}</div><div class="vendor-list">${vlist.map(v=>`<button type="button" class="vendor-item ${pstate.vendor===v?'active':''}" data-v="${esc(v)}">${v==='all'?'':vicon(v,18)}<span>${v==='all'?T('all_vendors'):esc(v)}</span><span class="cnt">${v==='all'?data.length:(counts[v]||0)}</span></button>`).join('')}</div></div>`;
   const body=pstate.view==='card'
-    ?`<div class="model-grid">${list.length?list.map(m=>`<div class="mcard"><div class="top"><span class="mic">${esc((m.name||m.id)[0].toUpperCase())}</span><div><h3>${esc(m.name)}</h3><div class="prov">${esc(provOf(m))}</div></div></div><div class="desc">${esc(m.description||'')}</div><div class="prices"><span>${T('col_in')} <b>${num(m.input_price_per_million)}</b></span><span>${T('col_out')} <b>${num(m.output_price_per_million)}</b></span></div><div class="mfoot">${badge(T('available'),'green')}<button type="button" class="btn btn-ghost btn-sm" data-detail="${esc(m.id)}">${T('detail')}</button></div></div>`).join(''):`<div class="empty">${ic('list',30)}${T('empty_models')}</div>`}</div>`
-    :`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_model')}</th><th>${T('col_provider')}</th><th>${T('col_in')} (${pstate.unit})</th><th>${T('col_out')} (${pstate.unit})</th><th>${T('col_status')}</th><th></th></tr></thead><tbody>${list.length?list.map(m=>`<tr><td><div class="cell-main">${esc(m.name)}</div><div class="cell-sub mono">${esc(m.id)}</div></td><td>${esc(provOf(m))}</td><td class="num">${num(m.input_price_per_million)}</td><td class="num">${num(m.output_price_per_million)}</td><td>${badge(T('available'),'green')}</td><td style="text-align:right"><button type="button" class="btn btn-ghost btn-sm" data-detail="${esc(m.id)}">${T('detail')}</button></td></tr>`).join(''):emptyRow(6,'list',T('empty_models'))}</tbody></table></div></div>`;
+    ?`<div class="model-grid">${list.length?list.map(m=>`<div class="mcard"><div class="top">${vicon(provOf(m),34)}<div><h3>${esc(m.name)}</h3><div class="prov">${esc(provOf(m))}</div></div></div><div class="desc">${esc(m.description||T('no_desc'))}</div><p class="billtag">${T('bill_metered')}</p><div class="prices"><span><small>${T('col_in')}</small><b>${num(m.input_price_per_million)}</b><small>${T('per_m_pts')}</small></span><span><small>${T('col_out')}</small><b>${num(m.output_price_per_million)}</b><small>${T('per_m_pts')}</small></span></div><div class="mfoot">${badge(T('available'),'green')}<button type="button" class="btn btn-ghost btn-sm" data-detail="${esc(m.id)}">${T('detail')}</button></div></div>`).join(''):`<div class="empty">${ic('list',30)}${T('empty_models')}</div>`}</div>`
+    :`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_model')}</th><th>${T('col_provider')}</th><th>${T('col_in')} (${pstate.unit})</th><th>${T('col_out')} (${pstate.unit})</th><th>${T('col_status')}</th><th></th></tr></thead><tbody>${list.length?list.map(m=>`<tr><td><div style="display:flex;align-items:center;gap:10px">${vicon(provOf(m),28)}<div><div class="cell-main">${esc(m.name)}</div><div class="cell-sub mono">${esc(m.id)}</div></div></div></td><td>${esc(provOf(m))}</td><td class="num">${num(m.input_price_per_million)}</td><td class="num">${num(m.output_price_per_million)}</td><td>${badge(T('available'),'green')}</td><td style="text-align:right"><button type="button" class="btn btn-ghost btn-sm" data-detail="${esc(m.id)}">${T('detail')}</button></td></tr>`).join(''):emptyRow(6,'list',T('empty_models'))}</tbody></table></div></div>`;
   container.innerHTML=`<div class="pricing-layout"><div>${sidebar}</div><div>${toolbar}${body}</div></div>`;
   container.querySelectorAll('.vendor-item').forEach(b=>b.onclick=()=>{pstate.vendor=b.dataset.v;pricingHTML(container,data,vendors)});
   const ps=container.querySelector('#pSearch');
@@ -629,7 +663,7 @@ function pricingHTML(container,data,vendors){
   const sortEl=container.querySelector('#pSort');if(sortEl)sortEl.onchange=e=>{pstate.sort=e.target.value;pricingHTML(container,data,vendors)};
   container.querySelectorAll('#pUnit button').forEach(b=>b.onclick=()=>{pstate.unit=b.dataset.u;pricingHTML(container,data,vendors)});
   container.querySelectorAll('#pView button').forEach(b=>b.onclick=()=>{pstate.view=b.dataset.v;pricingHTML(container,data,vendors)});
-  container.querySelectorAll('[data-detail]').forEach(b=>b.onclick=()=>{const m=data.find(x=>x.id===b.dataset.detail);if(!m)return;openModal(`<h3>${esc(m.name)}</h3><p class="sub mono">${esc(m.id)}</p>
+  container.querySelectorAll('[data-detail]').forEach(b=>b.onclick=()=>{const m=data.find(x=>x.id===b.dataset.detail);if(!m)return;openModal(`<h3 style="display:flex;align-items:center;gap:10px">${vicon(provOf(m),30)}<span>${esc(m.name)}</span></h3><p class="sub mono">${esc(m.id)}</p>
     <dl class="spec"><div><dt>${T('provider')}</dt><dd>${esc(provOf(m))}</dd></div><div><dt>${T('description')}</dt><dd>${esc(m.description||T('no_data'))}</dd></div>
     <div><dt>${T('input_price')} · ${T('per_m')}</dt><dd><b class="num">${m.input_price_per_million}</b></dd></div>
     <div><dt>${T('output_price')} · ${T('per_m')}</dt><dd><b class="num">${m.output_price_per_million}</b></dd></div>
@@ -638,6 +672,16 @@ function pricingHTML(container,data,vendors){
     <div class="modal-actions"><button class="btn btn-primary" id="mDone">${T('close')}</button></div>`);$('#mDone').onclick=closeModal});
 }
 const provOf=m=>m.provider||T('no_data');
+const VENDOR_STYLE=[['openai',['#10a37f','O']],['anthropic',['#d97757','A']],['deepseek',['#4d6bfe','D']],['google',['#4285f4','G']],['gemini',['#4285f4','G']],['qwen',['#6f42c1','Q']],['alibaba',['#ff6a00','A']],['moonshot',['#1f2937','K']],['kimi',['#1f2937','K']],['zhipu',['#3b82f6','Z']],['glm',['#3b82f6','Z']],['meta',['#0866ff','M']],['mistral',['#f97316','M']],['xai',['#111827','X']],['minimax',['#7c3aed','M']],['bytedance',['#3b82f6','B']],['microsoft',['#0078d4','M']],['newapi',['#e37756','N']],['阿里',['#ff6a00','A']],['智谱',['#3b82f6','Z']],['月之暗面',['#1f2937','K']],['深度求索',['#4d6bfe','D']],['百川',['#0ea5e9','B']]];
+function vendorInfo(name){
+  const s=String(name||'').toLowerCase();
+  for(const [k,v] of VENDOR_STYLE){ if(s.includes(k)) return {color:v[0],letter:v[1]}; }
+  let h=0; for(let i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))>>>0;
+  const pal=['#e37756','#6a9bc4','#6f8f5a','#b1832d','#8b5cf6','#0ea5e9','#d97757','#10b981'];
+  const nm=String(name||'?').trim();
+  return {color:pal[h%pal.length],letter:(nm[0]||'?').toUpperCase()};
+}
+function vicon(name,size=30){const {color,letter}=vendorInfo(name);return `<span class="vicon" style="width:${size}px;height:${size}px;font-size:${Math.round(size*0.46)}px;background:${color}22;color:${color}" aria-hidden="true">${esc(letter)}</span>`;}
 async function renderPricingPage(){
   document.title=T('nav_pricing')+' · Rust Gateway';
   app.innerHTML=`<div class="page">${phead(T('pricing_t'),T('pricing_s'))}<div class="wrap" style="padding-bottom:56px"><div id="pricingBox"><div class="empty">…</div></div></div></div>`;
@@ -761,7 +805,7 @@ ROUTES['/login']=()=>renderAuth('login');
 ROUTES['/register']=()=>renderAuth('register');
 
 /* ---------- console ---------- */
-const NAV_USER=[['overview','grid','p_overview'],['keys','key','p_keys'],['points','wallet','p_points'],['bills','chart','p_bills'],['listings','box','p_listings']];
+const NAV_USER=[['overview','grid','p_overview'],['dashboard','activity','p_dashboard'],['keys','key','p_keys'],['points','wallet','p_points'],['bills','chart','p_bills'],['listings','box','p_listings']];
 const NAV_ADMIN=[['announcements','megaphone','p_ann'],['modeladmin','settings','p_modeladmin'],['channels','server','p_channels'],['users','users','p_users'],['billsadmin','chart','p_billsadmin'],['adminmarket','store','p_adminmarket'],['platform','shield','p_platform'],['settings','settings','p_settings']];
 const ADMIN_PAGES=new Set(['announcements','modeladmin','channels','users','billsadmin','adminmarket','platform','settings']);
 function renderSidebar(cur){
@@ -796,6 +840,48 @@ PAGES.overview=async m=>{
   }catch(e){handleErr(e)}
 };
 
+
+let dashDays=7;
+const MODEL_COLORS=['#e37756','#6a9bc4','#6f8f5a','#b1832d','#8b5cf6','#0ea5e9','#d97757','#10b981','#ef4444','#14b8a6'];
+PAGES.dashboard=async m=>{
+  setMain(m,head(T('p_dashboard'),T('dash_s'),`<select class="select" id="dsDays" style="width:auto">${[[1,'d1'],[7,'d7'],[30,'d30']].map(([v,k])=>`<option value="${v}"${dashDays==v?' selected':''}>${T(k)}</option>`).join('')}</select><button class="btn btn-ghost btn-sm" id="dsR">${ic('refresh',15)} ${T('refresh')}</button>`)+
+    `<div class="stats" id="dsStats"></div><div class="panel"><div class="ph"><h2>${T('dash_chart')}</h2><div class="legend" id="dsLegend"></div></div><div class="pb"><div class="chart" id="dsChart"></div></div></div><div class="panel"><div class="ph"><h2>${T('dash_table')}</h2></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_model')}</th><th>${T('col_calls')}</th><th>${T('col_in_tok')}</th><th>${T('col_out_tok')}</th><th>${T('col_cost')}</th><th>${T('dash_share')}</th></tr></thead><tbody id="dsRows"></tbody></table></div></div>`);
+  const load=async()=>{
+    dashDays=parseInt($('#dsDays').value,10)||7;
+    const end=Math.floor(Date.now()/1000),start=end-dashDays*86400;
+    try{
+      const [q,st]=await Promise.all([api('/api/data/self?start_timestamp='+start+'&end_timestamp='+end),api('/api/log/self/stat?start_timestamp='+start+'&end_timestamp='+end)]);
+      const d=st.data||{};
+      $('#dsStats').innerHTML=`<div class="stat"><div class="lb">${ic('chart',14)} ${T('col_calls')}</div><div class="vl">${d.total_count||0}</div><div class="nt">${T('dash_range_nt')}</div></div><div class="stat"><div class="lb">${ic('wallet',14)} ${T('st_points')}</div><div class="vl">${d.total_quota||0}</div><div class="nt">${T('st_points_nt')}</div></div><div class="stat"><div class="lb">${ic('bolt',14)} ${T('col_tokens')}</div><div class="vl">${d.total_tokens||0}</div><div class="nt">${T('dash_tokens_nt')}</div></div><div class="stat"><div class="lb">${T('col_in_tok')}</div><div class="vl">${d.prompt_tokens||0}</div></div><div class="stat"><div class="lb">${T('col_out_tok')}</div><div class="vl">${d.completion_tokens||0}</div></div><div class="stat"><div class="lb">${T('dash_avg')}</div><div class="vl">${(d.total_count?(d.total_quota/d.total_count):0).toFixed(2)}</div><div class="nt">${T('dash_avg_nt')}</div></div>`;
+      const rows=q.data||[];
+      const byModel={};let totalQ=0;
+      rows.forEach(r=>{totalQ+=r.quota;const b=byModel[r.model_name]||(byModel[r.model_name]={count:0,quota:0,inp:0,out:0});b.count+=r.count;b.quota+=r.quota;b.inp+=r.prompt_tokens;b.out+=r.completion_tokens;});
+      const models=Object.keys(byModel);const colorOf={};models.forEach((mm,i)=>colorOf[mm]=MODEL_COLORS[i%MODEL_COLORS.length]);
+      $('#dsLegend').innerHTML=models.map(mm=>`<span><i style="background:${colorOf[mm]}"></i>${esc(mm)}</span>`).join('');
+      if(!rows.length){$('#dsChart').innerHTML=`<div class="empty">${T('empty')}</div>`;$('#dsRows').innerHTML=emptyRow(6,'chart',T('empty'));return}
+      const bucketSec=dashDays<=1?3600:(dashDays<=7?6*3600:86400);
+      const t0=Math.floor(start/bucketSec)*bucketSec;
+      const nB=Math.min(120,Math.max(1,Math.floor((end-t0)/bucketSec)+1));
+      const bTotals=Array(nB).fill(0);const bModel={};
+      rows.forEach(r=>{const idx=Math.min(nB-1,Math.max(0,Math.floor(r.created_at/bucketSec)-Math.floor(t0/bucketSec)));bTotals[idx]+=r.quota;const k=idx+'|'+r.model_name;bModel[k]=(bModel[k]||0)+r.quota;});
+      const maxT=Math.max(1,...bTotals);
+      const opts={month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false};
+      let cols='';
+      for(let i=0;i<nB;i++){
+        let segs='';models.forEach(mm=>{const v=bModel[i+'|'+mm]||0;if(v>0)segs+=`<i style="height:${(v/maxT*100).toFixed(1)}%;background:${colorOf[mm]}" title="${esc(mm)}: ${v}"></i>`;});
+        const lbl=new Date((t0+i*bucketSec)*1000).toLocaleString(lang==='zh'?'zh-CN':'en-US',opts);
+        cols+=`<div class="chart-col" title="${lbl}: ${bTotals[i]}">${segs||'<i style="height:1px;background:var(--border)"></i>'}</div>`;
+      }
+      const step=Math.max(1,Math.ceil(nB/8));
+      let axis='';
+      for(let i=0;i<nB;i++){axis+=i%step===0?`<span>${new Date((t0+i*bucketSec)*1000).toLocaleString(lang==='zh'?'zh-CN':'en-US',{month:'2-digit',day:'2-digit',hour:'2-digit',hour12:false})}</span>`:'<span></span>';}
+      $('#dsChart').innerHTML=`<div class="chart-cols">${cols}</div><div class="chart-axis">${axis}</div>`;
+      const sorted=Object.entries(byModel).sort((a,b)=>b[1].quota-a[1].quota);
+      $('#dsRows').innerHTML=sorted.map(([mm,v])=>`<tr><td class="cell-main mono">${esc(mm)}</td><td class="num">${v.count}</td><td class="num">${v.inp}</td><td class="num">${v.out}</td><td class="num">${v.quota}</td><td class="num">${totalQ>0?(v.quota/totalQ*100).toFixed(1)+'%':'0%'}</td></tr>`).join('');
+    }catch(e){handleErr(e)}
+  };
+  $('#dsR').onclick=load;$('#dsDays').onchange=load;load();
+};
 PAGES.keys=async m=>{
   setMain(m,head(T('p_keys'),T('keys_s'),`<button class="btn btn-primary btn-sm" id="kNew">${ic('plus',15)} ${T('key_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_name')}</th><th>${T('col_prefix')}</th><th>${T('col_status')}</th><th>${T('col_quota')}</th><th>${T('col_expires')}</th><th>${T('col_last_used')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="kRows"></tbody></table></div></div>`);
   const keyModal=k=>{
@@ -846,15 +932,21 @@ PAGES.points=async m=>{
 };
 
 PAGES.bills=async m=>{
-  setMain(m,head(T('p_bills'),T('bills_s'))+`<div class="stats" id="blStats"></div><div class="panel"><div class="ph"><h2>${T('bills_detail')}</h2><div class="tools">${daysSel('blDays',7)}<button class="btn btn-ghost btn-sm" id="blR">${ic('refresh',15)} ${T('query')}</button></div></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_time')}</th><th>${T('col_model')}</th><th>${T('col_in_tok')}</th><th>${T('col_out_tok')}</th><th>${T('col_cost')}</th><th>${T('col_status')}</th></tr></thead><tbody id="blRows"></tbody></table></div></div>`);
-  const load=async()=>{try{const [st,r]=await Promise.all([api('/api/user/stats'),api('/api/user/bills?days='+$('#blDays').value+'&limit=100')]);
-    $('#blStats').innerHTML=`<div class="stat"><div class="lb">${T('st_req24')}</div><div class="vl">${st.requests}</div><div class="nt">${T('st_req24_nt')}</div></div><div class="stat"><div class="lb">${T('col_in_tok')}</div><div class="vl">${st.input_tokens}</div><div class="nt">24h</div></div><div class="stat"><div class="lb">${T('col_out_tok')}</div><div class="vl">${st.output_tokens}</div><div class="nt">24h</div></div><div class="stat"><div class="lb">${T('st_points')}</div><div class="vl">${st.points_spent}</div><div class="nt">24h</div></div>`;
-    const tb=$('#blRows');if(!(r.data||[]).length){tb.innerHTML=emptyRow(6,'chart',T('empty'));return}
-    tb.innerHTML=r.data.map(b=>`<tr><td class="num">${fmtDate(b.created_at)}</td><td class="cell-main">${esc(b.model)}</td><td class="num">${b.input_tokens}</td><td class="num">${b.output_tokens}</td><td class="num">${b.amount}</td><td>${badge(b.status,'gray')}</td></tr>`).join('');
-  }catch(e){handleErr(e)}};
-  $('#blR').onclick=load;$('#blDays').onchange=load;load();
+  let models=[];try{models=(await api('/v1/models')).data||[]}catch{}
+  setMain(m,head(T('p_bills'),T('bills_s'))+`<div class="stats" id="blStats"></div><div class="panel"><div class="ph"><h2>${T('bills_detail')}</h2><div class="tools"><span class="hint" id="blCount"></span><select class="select" id="blModel" style="width:auto"><option value="">${T('all_models')}</option>${models.map(x=>`<option value="${esc(x.id)}">${esc(x.id)}</option>`).join('')}</select>${daysSel('blDays',7)}<button class="btn btn-ghost btn-sm" id="blR">${ic('refresh',15)} ${T('query')}</button></div></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_time')}</th><th>${T('col_model')}</th><th>${T('col_in_tok')}</th><th>${T('col_out_tok')}</th><th>${T('col_cost')}</th><th>${T('col_status')}</th></tr></thead><tbody id="blRows"></tbody></table></div></div>`);
+  const load=async()=>{
+    try{
+      const days=$('#blDays').value,model=$('#blModel').value;const end=Math.floor(Date.now()/1000),start=end-parseInt(days,10)*86400;
+      const [r,st]=await Promise.all([api('/api/user/bills?days='+days+'&limit=100'+(model?'&model='+encodeURIComponent(model):'')),api('/api/log/self/stat?start_timestamp='+start+'&end_timestamp='+end)]);
+      const d=st.data||{};
+      $('#blStats').innerHTML=`<div class="stat"><div class="lb">${T('col_calls')}</div><div class="vl">${d.total_count||0}</div><div class="nt">${T('bills_range_nt')}</div></div><div class="stat"><div class="lb">${T('st_points')}</div><div class="vl">${d.total_quota||0}</div><div class="nt">${T('st_points_nt')}</div></div><div class="stat"><div class="lb">${T('col_in_tok')}</div><div class="vl">${d.prompt_tokens||0}</div></div><div class="stat"><div class="lb">${T('col_out_tok')}</div><div class="vl">${d.completion_tokens||0}</div></div>`;
+      const tb=$('#blRows');$('#blCount').textContent=`${T('total_matched')}: ${r.total??0} · ${T('col_cost')}: ${r.total_amount??0}`;
+      if(!(r.data||[]).length){tb.innerHTML=emptyRow(6,'chart',T('empty'));return}
+      tb.innerHTML=r.data.map(b=>`<tr><td class="num">${fmtDate(b.created_at)}</td><td class="cell-main">${esc(b.model)}</td><td class="num">${b.input_tokens}</td><td class="num">${b.output_tokens}</td><td class="num">${b.amount}</td><td>${badge(b.status,'gray')}</td></tr>`).join('');
+    }catch(e){handleErr(e)}
+  };
+  $('#blR').onclick=load;$('#blDays').onchange=load;$('#blModel').onchange=load;load();
 };
-
 PAGES.listings=async m=>{
   setMain(m,head(T('p_listings'),T('listings_s'))+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_model_title')}</th><th>${T('col_url')}</th><th>${T('col_usage')}</th><th>${T('col_status')}</th><th>${T('col_expires')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="lsRows"></tbody></table></div></div>`);
   try{const r=await api('/api/market/my-listings');const tb=$('#lsRows');
@@ -1043,7 +1135,7 @@ PAGES.settings=async m=>{
   setMain(m,head(T('p_settings'),T('settings_s'))+`<div class="panel"><div class="ph"><h2>${T('appearance')}</h2></div><div class="pb">
     <div class="form-grid">
       <div class="field"><span>${T('layout')}</span><div class="seg" id="stLayout">${['sidebar','top','compact'].map(l=>`<button type="button" data-l="${l}" class="${layout===l?'active':''}">${T('layout_'+l)}</button>`).join('')}</div></div>
-      <div class="field"><span>${T('preset')}</span><div class="seg" id="stPreset">${['pine','slate','graphite'].map(p=>`<button type="button" data-p="${p}" class="${preset===p?'active':''}">${T('preset_'+p)}</button>`).join('')}</div></div>
+      <div class="field"><span>${T('preset')}</span><div class="seg" id="stPreset">${['warm','slate','pine'].map(p=>`<button type="button" data-p="${p}" class="${preset===p?'active':''}">${T('preset_'+p)}</button>`).join('')}</div></div>
       <div class="field"><span>${T('theme_mode')}</span><div class="seg" id="stTheme"><button type="button" data-t="light" class="${theme==='light'?'active':''}">Light</button><button type="button" data-t="dark" class="${theme==='dark'?'active':''}">Dark</button></div></div>
     </div></div></div>
     <div class="panel"><div class="ph"><h2>${T('run_cfg')}</h2></div><div class="pb" style="font-family:var(--sans);font-size:13px;color:var(--text2);line-height:2">${T('run_body')}</div></div>

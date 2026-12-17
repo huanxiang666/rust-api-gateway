@@ -4,6 +4,7 @@
 
 ![公开首页](docs/public.png)
 ![模型广场](docs/pricing.png)
+![数据看板](docs/dashboard.png)
 ![玩家市场](docs/market-free.png)
 ![管理控制台](docs/console.png)
 
@@ -48,6 +49,17 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 上游**价格**同步（New API ratio 兼容）；当前已支持模型名一键同步
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
+
+## v0.8 新增（参考站暖色调 + 模型图标 + 用量看板）
+
+- **暖砂色调（对齐参考站）**：主色陶土橙 `#e37756`，米白底 `#f7f4ed`、暖灰卡片、无衬线字体、16px 大圆角；默认预设「暖砂」，另保留石青 / 松绿，暗色同步调整
+- **模型广场图标与筛选**：供商图标（按品牌色生成的字母徽标，纯内联样式，零图片请求）；左侧筛选面板为供商 chips（含图标与计数），顶部显示模型数与工具栏；卡片展示「按量计费」、输入/输出积分价（积分 / 百万），详情弹窗带图标
+- **数据看板（新页面）**
+  - `GET /api/data/self?start_timestamp&end_timestamp`：按小时 × 模型聚合（`count / quota / prompt_tokens / completion_tokens / token_used`，对齐 New API `QuotaData` 语义，范围上限 90 天）
+  - `GET /api/log/self/stat?start_timestamp&end_timestamp`：时间范围总计（请求数 / 消耗积分 / 输入输出 Token）
+  - 页面：6 个统计卡 + 按时间堆叠柱状图（纯 CSS 柱，无图表库）+ 按模型汇总表（调用、输入/输出 Token、消耗、占比）；支持 24h / 7d / 30d
+- **账单查询增强**：新增模型筛选、时间范围与分页（`model/offset` 参数），返回 `total` 与 `total_amount`；页面顶部显示请求数 / 消耗 / 输入输出 Token 汇总与匹配记录总数；管理员新增 `GET /admin/data` 站点聚合
+- 验证：单测 16/16；live 端点验证通过；浏览器实测看板统计值（3 次 / 15 积分 / 4500 Token）与账单汇总一致、模型广场 9 个卡片图标渲染、0 JS 错误
 
 ## v0.7 新增（渠道运维 + 上游价格同步）
 
