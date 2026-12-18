@@ -11,7 +11,7 @@
 ![渠道价格检查](docs/price-check.png)
 ![玩家市场](docs/market-free.png)
 ![渠道选模型](docs/channel-picker.png)
-![分组倍率](docs/groups.png)
+![访问分组](docs/groups.png)
 ![模型档位管理](docs/modeladmin.png)
 ![玩家市场](docs/market-free.png)
 ![管理控制台](docs/console.png)
@@ -57,6 +57,17 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 上游**价格**同步（New API ratio 兼容）；当前已支持模型名一键同步
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
+
+## v0.17 新增（下载公告合并、双语站点文案、批量操作、真实上游计费修复）
+
+- **下载 / 公告合并页**：导航只保留一个「下载 / 公告」入口（`/downloads`，`/announcements` 别名指向同页）；页面同时展示公告列表、GitHub 最新 Release 资产（各平台下载与校验）和可编辑的下载入口卡片（默认 DSH 官方版、DSH 社区版、CC Switch、GitHub 仓库）
+- **站点文案双语**：站点名称、首页主标题/副标题、SEO 标题/描述、用户条款均支持中英文两套（后台「站点设置」分别填写），英文界面不再出现中文或占位符；补全全部缺失的 i18n key
+- **模型厂商图标修复**：LobeHub 品牌 SVG 改为 CSS mask 渲染（`currentColor` 可控明暗），修复百分比 padding 导致图标尺寸为 0 的问题；识别失败仍回退首字母色块
+- **我的上架**：空状态给出明确提示与「去发布上架」入口；修复渠道批量启用/停用读取的返回字段（`changed`）
+- **市场管理批量**：支持全选与批量下架 / 批量恢复 / 批量删除（`POST /admin/listings/batch`）
+- **全部账单**：单次查询上限提升到 10000 条（后台可选 100 / 1000 / 10000）
+- **分组定位澄清**：后台「分组」改名为「访问分组」，只做模型访问控制、不参与定价；官方市场分类由模型管理里的「官方分类」（通用 / 轻量级 / 高性能 / 特惠）决定
+- **真实上游实测与计费修复**：导入 New API 上游模型时过滤掉本地不存在的上游分组（避免导入后令牌提示「当前令牌分组不可用」）；结算改为先释放预授权再按实际用量扣费，不再被预授权上限截断；实测 7 个真实模型（按 token 与按次计费、含缓存命中）调用成功且账单金额与单价一致
 
 ## v0.16 新增（公告/下载独立页、官方分类、来源标记、厂商识别）
 
@@ -121,7 +132,7 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - **上下文档位**：模型支持 `tiers`（JSON 数组），按输入 token 数自动选档（`max_context` 为空表示不限）；模型管理页内置档位编辑器（名称 / 上下文 / 输入 / 输出 / 缓存读取 / 缓存写入 30 分钟 / 缓存写入 12 小时）
 - **缓存写入两档价**：`cache_write_price`（30 分钟）+ `cache_write_12h_price`（12 小时）；解析上游 `cache_creation_input_tokens`、`cache_creation.ephemeral_5m/1h_input_tokens`、`cache_creation_12h_*` 字段，账单新增 `cache_write_12h_tokens`，看板与日志统计同步
 - **模型分组限制**：`enable_groups` 限定可用分组，空 = 全部；中转时按用户分组校验，不匹配返回 `group_not_allowed`
-- **价格同步升级**：解析 New API `billing_expr` DSL（`len <= 272000 ? tier("0_272k", p*2 + cr*0.1 + cc*2.5 + cc12h*5 + c*10) : tier("272k_plus", ...)`），同步分组倍率（`group_ratio` / `usable_group`）与每档五类价格；已对 `https://api.888425.xyz/api/pricing` 实测：同步 18 个模型、9 个分组，`gpt-6.2-sol` 两档价格 $2/$10 与 $4/$15、缓存 0.1/0.2、缓存写入 2.5/5、12 小时 5/10
+- **价格同步升级**：解析 New API `billing_expr` DSL（`len <= 272000 ? tier("0_272k", p*2 + cr*0.1 + cc*2.5 + cc12h*5 + c*10) : tier("272k_plus", ...)`），同步分组倍率（`group_ratio` / `usable_group`）与每档五类价格；已在真实 New API 上游实测：同步 18 个模型、9 个分组，`gpt-6.2-sol` 两档价格 $2/$10 与 $4/$15、缓存 0.1/0.2、缓存写入 2.5/5、12 小时 5/10
 - **模型广场**：顶部分组 chips（倍率），价格按所选分组倍率换算；阶梯模型显示「阶梯计价」标签，详情弹窗输出 6 列档位表（档位 / 上下文 / 输入 / 输出 / 缓存读取 / 缓存写入 30 分钟 / 缓存写入 12 小时）
 - 验证：单测 20/20；live 验证分组创建/分配、0.5 倍率 + 272k_plus 档计费 $5.64、bob 跨分组 403、12h 缓存 token 入账、真实站价格同步；浏览器 0 JS 错误
 

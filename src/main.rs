@@ -381,6 +381,13 @@ const SITE_DEFAULTS: &[(&str, &str)] = &[
     ("seo_title", "Rust Gateway · AI API 网关"),
     ("seo_description", "轻量 AI API 网关：Rust 单二进制、按量美元计费、模型广场与玩家市场。"),
     ("seo_keywords", "AI API 网关,模型聚合,OpenAI 兼容,Rust,New API"),
+    ("site_name_en", "Rust Gateway"),
+    ("hero_title_en", "One key, every model"),
+    ("hero_subtitle_en", "A single binary gateway with one endpoint, one bill, and one key set. Metered in USD; official channels and the player market are priced separately."),
+    ("seo_title_en", "Rust Gateway · AI API Gateway"),
+    ("seo_description_en", "Lightweight AI API gateway: Rust single binary, USD metered billing, model plaza and player market."),
+    ("terms_en", "By using this site you agree to these terms."),
+    ("download_links", "DSH 官方版|https://github.com/deepseek-ai|官方发布页\nDSH 社区版|https://github.com/huanxiang666|社区构建与讨论\nCC Switch|https://github.com/farion1231/cc-switch/releases|Claude Code 多账号切换\nGitHub|https://github.com/huanxiang666/rust-api-gateway|源码、Issue 与 Release"),
     ("terms", "使用本站即表示你同意以下条款。\n\n一、账号\n你需要妥善保管账号与 API Key，因泄露造成的损失由账号持有人承担。\n\n二、计费\n所有调用按模型单价以美元计费，费用从账户余额扣除。价格以模型广场展示为准。\n\n三、市场\n玩家市场由上架者提供渠道，平台按约定比例分成并收取服务费；发布内容须合法合规。\n\n四、隐私\n本站不记录请求正文，账单与日志保留 60 天后自动删除。\n\n五、变更\n本站可随时调整条款与价格，重大变更将在公告中通知。"),
     ("api_base_urls", ""),
 ];
@@ -829,6 +836,24 @@ async fn market_vote(State(state): State<AppState>, h: HeaderMap, Path(id): Path
     }).await
 }
 #[derive(Deserialize)] struct ListingStatusReq { status: String }
+#[derive(Deserialize)] struct ListingBatchReq { ids: Vec<i64>, action: String }
+async fn admin_listings_batch(State(state): State<AppState>, h: HeaderMap, Json(req): Json<ListingBatchReq>) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    if req.ids.is_empty() || req.ids.len() > 500 { return Err(bad("invalid_ids", "上架列表为空或过多")); }
+    let action = req.action.clone();
+    if !["remove", "active", "delete"].contains(&action.as_str()) { return Err(bad("invalid_action", "未知批量操作")); }
+    let done = db(&state, move |c| {
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        let mut n = 0usize;
+        for id in &req.ids {
+            let x = if action == "delete" { tx.execute("DELETE FROM listings WHERE id=?1", params![id]) } else { tx.execute("UPDATE listings SET status=?1 WHERE id=?2", params![if action == "remove" { "removed" } else { "active" }, id]) }.map_err(|_| internal("batch listing"))?;
+            if x > 0 { n += 1; }
+        }
+        tx.commit().map_err(|_| internal("commit"))?;
+        Ok(n)
+    }).await?;
+    Ok(Json(serde_json::json!({"ok":true,"done":done})))
+}
 async fn admin_listing_status(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>, Json(req): Json<ListingStatusReq>) -> R<Json<Msg>> {
     require_admin(&state, &h).await?;
     if req.status != "active" && req.status != "removed" { return Err(bad("invalid_status", "状态无效")); }
@@ -1144,7 +1169,9 @@ async fn settle_usage(state: AppState, uid: i64, key_id: i64, model: String, lis
             cost = base.saturating_mul(pct) / 100;
         }
         let bal: i64 = c.query_row("SELECT points FROM users WHERE id=?1", params![uid], |r| r.get(0)).unwrap_or(0);
-        let charge = if hold > 0 { cost.min(hold) } else { cost.min(bal.max(0)) };
+        // The hold is only a reservation, never a cap on the real cost: release it and charge
+        // the actual metered amount, bounded by the balance the user will have after release.
+        let charge = cost.min(bal.saturating_add(hold).max(0));
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
         if !hold_id.is_empty() {
             tx.execute("UPDATE users SET points=points+?1 WHERE id=?2", params![hold, uid]).map_err(|_| internal("release hold"))?;
@@ -1955,7 +1982,17 @@ async fn admin_channel_import(State(state): State<AppState>, h: HeaderMap, Path(
     for m in &req.models { if upstream.contains(m) && !selected.contains(m) { selected.push(m.clone()); } }
     if selected.is_empty() { return Err(bad("no_selection", "请至少选择一个上游模型")); }
     let pricing = fetch_upstream_pricing(&state, &base_url, &key).await.map(|(p, _)| p).unwrap_or_default();
-    let pmap: std::collections::HashMap<String, SyncedPrice> = pricing.into_iter().map(|p| (p.name.clone(), p)).collect();
+    let local_groups: std::collections::HashSet<String> = rdb(&state, |c| {
+        let mut st = c.prepare("SELECT name FROM groups WHERE enabled=1").map_err(|_| internal("q"))?;
+        let rows = st.query_map([], |r| r.get::<_, String>(0)).map_err(|_| internal("q"))?;
+        Ok(rows.filter_map(|x| x.ok()).collect::<std::collections::HashSet<String>>())
+    }).await.unwrap_or_default();
+    let pmap: std::collections::HashMap<String, SyncedPrice> = pricing.into_iter().map(|mut p| {
+        // Upstream New API group names rarely match local access groups; keep only groups that exist locally.
+        // An empty list means "all groups allowed", so imported models stay callable.
+        p.enable_groups.retain(|g| local_groups.contains(g));
+        (p.name.clone(), p)
+    }).collect();
     let mut merged = selected.clone();
     if !req.replace {
         if let Ok(prev) = serde_json::from_str::<Vec<String>>(&existing_json) {
@@ -2084,7 +2121,7 @@ async fn admin_group_delete(State(state): State<AppState>, h: HeaderMap, Path(na
 
 // ---------- site settings / metrics / model batch ----------
 #[derive(Deserialize)] struct ModelBatchReq { ids: Vec<String>, action: String }
-#[derive(Deserialize)] struct SiteReq { #[serde(default)] site_name: String, #[serde(default)] hero_title: String, #[serde(default)] hero_subtitle: String, #[serde(default)] seo_title: String, #[serde(default)] seo_description: String, #[serde(default)] seo_keywords: String, #[serde(default)] terms: String, #[serde(default)] api_base_urls: Vec<String> }
+#[derive(Deserialize)] struct SiteReq { #[serde(default)] site_name: String, #[serde(default)] hero_title: String, #[serde(default)] hero_subtitle: String, #[serde(default)] seo_title: String, #[serde(default)] seo_description: String, #[serde(default)] seo_keywords: String, #[serde(default)] terms: String, #[serde(default)] api_base_urls: Vec<String>, #[serde(default)] site_name_en: String, #[serde(default)] hero_title_en: String, #[serde(default)] hero_subtitle_en: String, #[serde(default)] seo_title_en: String, #[serde(default)] seo_description_en: String, #[serde(default)] terms_en: String, #[serde(default)] download_links: String }
 #[derive(Deserialize)] struct LogoReq { #[serde(default)] data_url: String }
 
 async fn admin_models_batch(State(state): State<AppState>, h: HeaderMap, Json(req): Json<ModelBatchReq>) -> R<Json<serde_json::Value>> {
@@ -2175,6 +2212,13 @@ async fn site_public(State(state): State<AppState>) -> R<Json<serde_json::Value>
             "seo_description": get_setting(c,"seo_description",""),
             "seo_keywords": get_setting(c,"seo_keywords",""),
             "terms": get_setting(c,"terms",""),
+            "site_name_en": get_setting(c,"site_name_en",""),
+            "hero_title_en": get_setting(c,"hero_title_en",""),
+            "hero_subtitle_en": get_setting(c,"hero_subtitle_en",""),
+            "seo_title_en": get_setting(c,"seo_title_en",""),
+            "seo_description_en": get_setting(c,"seo_description_en",""),
+            "terms_en": get_setting(c,"terms_en",""),
+            "download_links": get_setting(c,"download_links",""),
             "has_logo": !logo.is_empty(),
             "logo_version": get_setting(c,"logo_updated","0").parse::<i64>().unwrap_or(0),
             "api_base_urls": parse_api_urls(&get_setting(c,"api_base_urls",""))
@@ -2193,6 +2237,13 @@ async fn admin_site_get(State(state): State<AppState>, h: HeaderMap) -> R<Json<s
             "seo_description": get_setting(c,"seo_description",""),
             "seo_keywords": get_setting(c,"seo_keywords",""),
             "terms": get_setting(c,"terms",""),
+            "site_name_en": get_setting(c,"site_name_en",""),
+            "hero_title_en": get_setting(c,"hero_title_en",""),
+            "hero_subtitle_en": get_setting(c,"hero_subtitle_en",""),
+            "seo_title_en": get_setting(c,"seo_title_en",""),
+            "seo_description_en": get_setting(c,"seo_description_en",""),
+            "terms_en": get_setting(c,"terms_en",""),
+            "download_links": get_setting(c,"download_links",""),
             "has_logo": !logo.is_empty(),
             "logo_version": get_setting(c,"logo_updated","0").parse::<i64>().unwrap_or(0),
             "api_base_urls": parse_api_urls(&get_setting(c,"api_base_urls",""))
@@ -2214,6 +2265,9 @@ async fn admin_site_update(State(state): State<AppState>, h: HeaderMap, Json(req
         let pairs = [
             ("site_name", req.site_name.trim()), ("hero_title", req.hero_title.trim()), ("hero_subtitle", req.hero_subtitle.trim()),
             ("seo_title", req.seo_title.trim()), ("seo_description", req.seo_description.trim()), ("seo_keywords", req.seo_keywords.trim()), ("terms", req.terms.trim()),
+            ("site_name_en", req.site_name_en.trim()), ("hero_title_en", req.hero_title_en.trim()), ("hero_subtitle_en", req.hero_subtitle_en.trim()),
+            ("seo_title_en", req.seo_title_en.trim()), ("seo_description_en", req.seo_description_en.trim()), ("terms_en", req.terms_en.trim()),
+            ("download_links", req.download_links.trim()),
         ];
         set_setting(c, "api_base_urls", &urls_json).map_err(|_| internal("save settings"))?;
         for (k, v) in pairs { set_setting(c, k, v).map_err(|_| internal("save settings"))?; }
@@ -2285,7 +2339,7 @@ async fn site_logo(State(state): State<AppState>) -> Response {
 // ---------- bills ----------
 async fn bills_query(state: &AppState, uid_filter: Option<i64>, q: ListQuery) -> R<Json<serde_json::Value>> {
     let days = q.days.unwrap_or(7).clamp(1, 90);
-    let limit = q.limit.unwrap_or(100).clamp(1, 500);
+    let limit = q.limit.unwrap_or(100).clamp(1, 10000);
     let offset = q.offset.unwrap_or(0).max(0);
     let model = q.model.unwrap_or_default().trim().to_string();
     let cutoff = now() - days * 86400;
@@ -2744,6 +2798,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/api/market/free/{id}/renew", post(market_free_renew))
         .route("/api/market/free/{id}/vote", post(market_vote))
         .route("/admin/listings/{id}/status", post(admin_listing_status))
+        .route("/admin/listings/batch", post(admin_listings_batch))
         .route("/admin/users/{id}/shop", post(admin_user_shop))
         .route("/api/market/listings/{id}", delete(market_remove))
         .route("/api/market/my-listings", get(market_my_listings))
