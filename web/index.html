@@ -623,7 +623,6 @@ function openGroupHelp(){
   openModal(`<h3>${T('group_help_t')}</h3><div class="terms-body" style="font-size:13.5px">${T('group_help_body').replace(/\n/g,'<br>')}</div><div class="modal-actions"><button class="btn btn-primary" id="mDone">${T('close')}</button></div>`);
   $('#mDone').onclick=closeModal;
 }
-const fmtRatio=r=>{const n=Number(r)||0;let t=n.toFixed(3);t=t.replace(/0+$/,'').replace(/\.$/,'');return t+'x'};
 const fmtTps=v=>{v=Number(v)||0;return v>=1000?(v/1000).toFixed(1)+'k t/s':v.toFixed(1)+' t/s'};
 const toLocalInput=ts=>{if(!ts)return '';const d=new Date(ts*1000),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
 const fromLocalInput=v=>v?Math.floor(new Date(v).getTime()/1000):0;
@@ -1285,7 +1284,7 @@ PAGES.groups=async m=>{
 
 PAGES.modeladmin=async m=>{
   let groups=[];try{groups=(await api('/admin/groups')).data||[]}catch(e){}
-  const gchecks=groups.map(g=>`<label class="checkline" style="margin:0 14px 0 0"><input type="checkbox" class="chk maGrp" value="${esc(g.name)}"><span>${esc(g.name)} · ${fmtRatio(g.ratio)}</span></label>`).join('')||`<span class="hint">${T('no_data')}</span>`;
+  const gchecks=groups.map(g=>`<label class="checkline" style="margin:0 14px 0 0"><input type="checkbox" class="chk maGrp" value="${esc(g.name)}"><span>${esc(g.name)}</span></label>`).join('')||`<span class="hint">${T('no_data')}</span>`;
   setMain(m,head(T('p_modeladmin'),T('modeladmin_s'))+`<div class="panel"><div class="pb"><div class="form-grid">
     <label class="field"><span>${T('ma_id')}</span><input class="input" id="maId"></label>
     <label class="field"><span>${T('ma_name')}</span><input class="input" id="maName"></label>
