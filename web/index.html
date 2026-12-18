@@ -509,9 +509,10 @@ batch_sel:'全选',batch_enable:'批量上架',batch_disable:'批量暂停',batc
 dash_cache:'缓存读取',dash_cache_write:'缓存写入',dash_cache_ratio:'缓存占比',
 err_terms_required:'请先阅读并同意用户条款',err_invalid_offpeak:'谷时小时需在 0–23 之间',err_invalid_logo:'不支持的 Logo 图片',err_logo_too_large:'Logo 不得超过 512 KB',
 feat_t:'能力一览',use_t:'适合这些场景',f1t:'按量计费',f1s:'按 token 计费，账单精确到每一次调用；以美元结算，余额一变就写进账本。',f2t:'缓存命中价',f2s:'缓存读取单独计价，账单记录缓存 token，用得多省得多。',f3t:'谷时折扣',f3s:'每个模型可设 UTC 谷时时段与谷时价，按请求时刻自动切换。',f4t:'两种市场',f4s:'官方渠道由平台直营，玩家市场发布单模型渠道；按用量排行，平台收 20% 服务费。',case1t:'智能客服',case1s:'多轮对话与流式输出，按 token 计费，前端只需一个 Key。',case2t:'代码助手',case2s:'代码补全与解释，用多少付多少，账单逐笔可查。',case3t:'多语翻译',case3s:'批量文档翻译统一走网关，缓存与谷时折扣照常生效。',case4t:'数据摘要',case4s:'长文摘要与结构化抽取，先在模型广场比价再选用。',
-pricing_group:'分组',group_price_note:'{g} 分组 · {r} 倍率，价格已按倍率换算',tier:'档位',tier_name:'名称',tier_ctx:'上下文',tier_ctx_ph:'如 272000（留空=不限）',tier_unlimited:'不限',tiered_tag:'阶梯计价',cache_write_30m:'缓存写入（30 分钟）',cache_write_12h:'缓存写入（12 小时）',tier_add:'添加档位',tier_remove:'移除',tier_price_note:'价格 = 分组倍率 × 档位基准价，单位美元 / 百万 Token。',p_groups:'分组倍率',groups_s:'按分组设置价格倍率；模型可限定可用分组，倍率在计费与展示时生效。',g_new:'新建分组',g_edit:'编辑分组',g_name:'分组名称',g_ratio:'倍率',g_desc:'描述',g_del_t:'删除分组',g_del_s:'删除后模型中的分组引用会被清理；仍有用户使用时会拒绝删除。',default_lb:'默认',u_group:'分组',ma_groups:'可用分组（不选 = 全部）',ma_tiers:'阶梯价（按输入上下文长度分档）',
-api_addr:'API 地址',api_addr_s:'把请求发到下面任一地址；兼容 OpenAI SDK，Key 用上方创建的令牌。',group_help:'什么是分组倍率？',group_help_t:'分组倍率说明',group_help_body:'价格 = 基准价 × 分组倍率。\n例如倍率 0.5 表示五折，1 表示原价。\n每个账号属于一个分组（管理员在后台分配），调用时按该分组倍率结算；模型也可以限定只在某些分组可用。',site_api_urls:'API 地址（每行一个）',site_api_urls_hint:'留空则使用当前域名 /v1；可配置多个加速地址，令牌页会全部展示。',fp_in_price:'输入价（美元 / 百万）',fp_out_price:'输出价（美元 / 百万）',fp_cache_price:'缓存读取价（美元 / 百万，可选）',fp_pull:'从上游拉取价格',fp_pull_ok:'已从上游拉取，请核对后保存',fp_pull_none:'上游没有该模型的价格',fp_price_note:'价格由你设定；平台按 20% 收取服务费，调用方按 token 结算。',free_caps:'每位玩家最多 {u} 个 · 全站最多 {cap} 条',user_group_hint:'分组决定该用户看到与结算的价格倍率',model_draft_hint:'从渠道拉取的模型默认未上架；核对价格后再启用。',
+pricing_group:'分组',group_price_note:'{g} 分组 · 价格以模型定价为准',tier:'档位',tier_name:'名称',tier_ctx:'上下文',tier_ctx_ph:'如 272000（留空=不限）',tier_unlimited:'不限',tiered_tag:'阶梯计价',cache_write_30m:'缓存写入（30 分钟）',cache_write_12h:'缓存写入（12 小时）',tier_add:'添加档位',tier_remove:'移除',tier_price_note:'价格 = 分组倍率 × 档位基准价，单位美元 / 百万 Token。',p_groups:'分组倍率',groups_s:'分组只用于访问控制：模型可限定开放的分组；价格一律以模型/玩家定价为准。',g_new:'新建分组',g_edit:'编辑分组',g_name:'分组名称',g_ratio:'倍率',g_desc:'描述',g_del_t:'删除分组',g_del_s:'删除后模型中的分组引用会被清理；仍有用户使用时会拒绝删除。',default_lb:'默认',u_group:'分组',ma_groups:'可用分组（不选 = 全部）',ma_tiers:'阶梯价（按输入上下文长度分档）',
+api_addr:'API 地址',api_addr_s:'把请求发到下面任一地址；兼容 OpenAI SDK，Key 用上方创建的令牌。',group_help:'什么是分组倍率？',group_help_t:'分组倍率说明',group_help_body:'分组只用于访问控制：模型可以限定只在某些分组开放。\n价格完全以模型（或玩家上架）的定价为准，分组不影响价格。\n管理员在后台为用户与令牌分配分组；令牌调用时按其分组的开放范围校验模型。',site_api_urls:'API 地址（每行一个）',site_api_urls_hint:'留空则使用当前域名 /v1；可配置多个加速地址，令牌页会全部展示。',fp_in_price:'输入价（美元 / 百万）',fp_out_price:'输出价（美元 / 百万）',fp_cache_price:'缓存读取价（美元 / 百万，可选）',fp_pull:'从上游拉取价格',fp_pull_ok:'已从上游拉取，请核对后保存',fp_pull_none:'上游没有该模型的价格',fp_price_note:'价格由你设定；平台按 20% 收取服务费，调用方按 token 或次数结算。发布后不可改价，改价需重新上架。',free_caps:'每位玩家最多 {u} 个 · 全站最多 {cap} 条',user_group_hint:'分组只控制可访问的模型，不影响价格',model_draft_hint:'从渠道拉取的模型默认未上架；核对价格后再启用。',
 ch_pick:'拉取模型',ch_pick_t:'选择要导入的模型',ch_pick_s:'勾选需要的模型；导入后默认未上架，请核对价格后再启用。',ch_pick_hint:'只导入勾选的模型，不会全量拉取；未定价的模型会单独提示。',ch_pick_ok:'导入所选',ch_pick_done:'导入完成（新增/更新）',ch_pick_unpriced:'上游未给价的模型数',cp_none:'清空',draft:'未上架',not_imported:'未入库',
+platform_catalog:'平台目录',key_scope:'调用范围',key_scope_hint:'选择平台目录，或绑定某个玩家上架；绑定后只能调用该上架的模型',fp_billing_mode:'计费方式',fp_mode_token:'按 token 计费',fp_mode_call:'按次计费',fp_per_call:'单次价格（美元 / 次）',fp_offpeak:'谷时价格（可选）',fp_offpeak_hint:'不设置开始/结束小时即为平价；谷时价留 0 则沿用普通价',fp_fee_note:'平台抽成 20%，预计到手',fp_earn_token:'按量每 1M token 到手',fp_earn_call:'按次每次到手',per_call:'按次',per_call_tag:'按次计费',per_call_unit:'/次',cache_default:'默认（按输入价）',cache_default_12h:'默认（同 30 分钟）',ma_mode:'计费方式',ma_mode_token:'按 token',ma_mode_call:'按次',ma_per_call_price:'单次价格（美元 / 次）',ch_check:'检查价格',ch_check_t:'上游价格检查',ch_check_hint:'只更新已入库模型；上游 0 价不会覆盖现有价格；可设置加价比率。',ch_price_ratio:'加价比率',ch_price_ratio_hint:'1 = 跟随上游；1.2 = 上游价 × 1.2',ch_check_run:'检查',ch_apply:'应用价格',ch_no_changes:'没有价格变化',ch_pending:'待应用',ch_updated:'已更新',ch_applied:'价格已应用',price_immutable:'价格发布后不可修改；改价请重新上架（生成新编号）',
 err_invalid_key:'API Key 无效或已撤销',
 },
 en:{
@@ -597,9 +598,10 @@ batch_sel:'Select all',batch_enable:'Enable selected',batch_disable:'Disable sel
 dash_cache:'Cache read',dash_cache_write:'Cache write',dash_cache_ratio:'Cache share',
 err_terms_required:'Please read and accept the terms of service',err_invalid_offpeak:'Off-peak hours must be 0-23',err_invalid_logo:'Unsupported logo image',err_logo_too_large:'Logo must be 512 KB or smaller',
 feat_t:'Capabilities',use_t:'Built for these jobs',f1t:'Metered billing',f1s:'Per-token pricing recorded on every call; billed in USD, every balance change hits the ledger.',f2t:'Cache-hit pricing',f2s:'Cache reads have their own price; bills track cached tokens so the savings show up.',f3t:'Off-peak rates',f3s:'Each model can set a UTC off-peak window and price; billing switches automatically by request time.',f4t:'Two markets',f4s:'Official channels run by the platform plus community single-model listings ranked by usage, with a 20% fee.',case1t:'Support bot',case1s:'Multi-turn chat with streaming, billed per token behind one key.',case2t:'Code assistant',case2s:'Completion and explanation, pay as you go with a per-call ledger.',case3t:'Translation',case3s:'Batch translation through one gateway; cache and off-peak rates still apply.',case4t:'Summarization',case4s:'Long-doc summaries and extraction; compare prices in the plaza first.',
-pricing_group:'Group',group_price_note:'{g} group · {r}, prices already multiplied',tier:'Tier',tier_name:'Name',tier_ctx:'Context',tier_ctx_ph:'e.g. 272000 (empty = unlimited)',tier_unlimited:'Unlimited',tiered_tag:'Tiered',cache_write_30m:'Cache write (30 min)',cache_write_12h:'Cache write (12 h)',tier_add:'Add tier',tier_remove:'Remove',tier_price_note:'Price = group ratio × tier base price, in USD per million tokens.',p_groups:'Groups',groups_s:'Set price multipliers per group; models can be limited to specific groups. The ratio applies to billing and display.',g_new:'New group',g_edit:'Edit group',g_name:'Group name',g_ratio:'Ratio',g_desc:'Description',g_del_t:'Delete group',g_del_s:'Model references are cleaned up; deletion is refused while users still use the group.',default_lb:'Default',u_group:'Group',ma_groups:'Allowed groups (none = all)',ma_tiers:'Tiered prices by input context length',
-api_addr:'API endpoint',api_addr_s:'Send requests to any endpoint below; OpenAI SDK compatible, using the keys above.',group_help:'What is a group ratio?',group_help_t:'About group ratios',group_help_body:'Price = base price × group ratio.\nFor example 0.5 means 50% and 1 means the base price.\nEach account belongs to one group (assigned by the admin); calls settle at that group ratio, and models can be limited to specific groups.',site_api_urls:'API endpoints (one per line)',site_api_urls_hint:'Empty uses the current origin /v1; add multiple acceleration endpoints and they all appear on the token page.',fp_in_price:'Input price (USD/M)',fp_out_price:'Output price (USD/M)',fp_cache_price:'Cache read price (USD/M, optional)',fp_pull:'Pull price from upstream',fp_pull_ok:'Pulled from upstream; review before saving',fp_pull_none:'Upstream has no price for this model',fp_price_note:'You set the price; the platform takes a 20% fee and callers are billed per token.',free_caps:'{u} per player max · {cap} listings site-wide',user_group_hint:'The group sets the price ratio this user sees and settles at',model_draft_hint:'Models pulled from a channel stay unpublished until you review prices and enable them.',
+pricing_group:'Group',group_price_note:'{g} group · model prices shown as-is',tier:'Tier',tier_name:'Name',tier_ctx:'Context',tier_ctx_ph:'e.g. 272000 (empty = unlimited)',tier_unlimited:'Unlimited',tiered_tag:'Tiered',cache_write_30m:'Cache write (30 min)',cache_write_12h:'Cache write (12 h)',tier_add:'Add tier',tier_remove:'Remove',tier_price_note:'Price = group ratio × tier base price, in USD per million tokens.',p_groups:'Groups',groups_s:'Groups are for access control only; models can limit their groups. Prices always follow model or player listing prices.',g_new:'New group',g_edit:'Edit group',g_name:'Group name',g_ratio:'Ratio',g_desc:'Description',g_del_t:'Delete group',g_del_s:'Model references are cleaned up; deletion is refused while users still use the group.',default_lb:'Default',u_group:'Group',ma_groups:'Allowed groups (none = all)',ma_tiers:'Tiered prices by input context length',
+api_addr:'API endpoint',api_addr_s:'Send requests to any endpoint below; OpenAI SDK compatible, using the keys above.',group_help:'What is a group ratio?',group_help_t:'About group ratios',group_help_body:'Groups are for access control only: models can be limited to specific groups.\nPrices are exactly the model (or player listing) prices — groups never change prices.\nThe admin assigns groups to users and tokens; relays check the token group when a model limits its groups.',site_api_urls:'API endpoints (one per line)',site_api_urls_hint:'Empty uses the current origin /v1; add multiple acceleration endpoints and they all appear on the token page.',fp_in_price:'Input price (USD/M)',fp_out_price:'Output price (USD/M)',fp_cache_price:'Cache read price (USD/M, optional)',fp_pull:'Pull price from upstream',fp_pull_ok:'Pulled from upstream; review before saving',fp_pull_none:'Upstream has no price for this model',fp_price_note:'You set the price; the platform takes a 20% fee and callers are billed per token or per call. Prices are immutable after publishing.',free_caps:'{u} per player max · {cap} listings site-wide',user_group_hint:'Groups only control which models are accessible, never prices',model_draft_hint:'Models pulled from a channel stay unpublished until you review prices and enable them.',
 ch_pick:'Pull models',ch_pick_t:'Select models to import',ch_pick_s:'Pick only the models you need; imported models stay unpublished until you review prices and enable them.',ch_pick_hint:'Only selected models are imported, never all upstream models; unpriced models are reported separately.',ch_pick_ok:'Import selected',ch_pick_done:'Imported (new/updated)',ch_pick_unpriced:'Models without upstream price',cp_none:'Clear',draft:'unpublished',not_imported:'not imported',
+platform_catalog:'Platform catalog',key_scope:'Call scope',key_scope_hint:'Use the platform catalog, or bind one player listing; a bound key can only call that listing.',fp_billing_mode:'Billing mode',fp_mode_token:'Per token',fp_mode_call:'Per call',fp_per_call:'Price per call (USD)',fp_offpeak:'Off-peak prices (optional)',fp_offpeak_hint:'Leave start/end at 0 for flat pricing; off-peak price 0 falls back to the normal price.',fp_fee_note:'20% platform fee, estimated payout',fp_earn_token:'Per 1M tokens you get',fp_earn_call:'Per call you get',per_call:'Per call',per_call_tag:'Per call',per_call_unit:'/call',cache_default:'Default (input price)',cache_default_12h:'Default (same as 30 min)',ma_mode:'Billing mode',ma_mode_token:'Per token',ma_mode_call:'Per call',ma_per_call_price:'Price per call (USD)',ch_check:'Check prices',ch_check_t:'Upstream price check',ch_check_hint:'Updates existing models only; upstream zero never overwrites a price; set a markup ratio.',ch_price_ratio:'Markup ratio',ch_price_ratio_hint:'1 = follow upstream; 1.2 = upstream × 1.2',ch_check_run:'Check',ch_apply:'Apply prices',ch_no_changes:'No price changes',ch_pending:'Pending',ch_updated:'Updated',ch_applied:'Prices applied',price_immutable:'Prices are immutable after publishing; changing a price requires a new listing (new code).',
 err_invalid_key:'Invalid or revoked API key',
 }};
 const T=k=>{const v=(D[lang]&&D[lang][k])!==undefined?D[lang][k]:D.zh[k];return v===undefined?k:v};
@@ -787,7 +789,6 @@ function pricingHTML(container,data,vendors,metrics,groups){
     const def=groups.find(g=>g.name==='default'&&countFor(g)>0);
     gsel=def||[...groups].sort((a,b)=>countFor(b)-countFor(a))[0]||groups[0];
   }
-  const ratio=Number(gsel.ratio)||1;
   const inGroup=m=>!m.enable_groups||!m.enable_groups.length||m.enable_groups.includes(gsel.name);
   const counts={};data.filter(inGroup).forEach(m=>{const v=provOf(m);counts[v]=(counts[v]||0)+1});
   const vlist=['all',...vendors];
@@ -795,15 +796,16 @@ function pricingHTML(container,data,vendors,metrics,groups){
   if(pstate.search)list=list.filter(m=>(m.id+' '+m.name+' '+(m.description||'')).toLowerCase().includes(pstate.search.toLowerCase()));
   if(pstate.sort==='price')list=[...list].sort((a,b)=>a.input_price_per_million-b.input_price_per_million);
   if(pstate.sort==='name')list=[...list].sort((a,b)=>a.id.localeCompare(b.id));
-  const priceOf=(v,unit)=>fmtUsd(Math.round((unit==='K'?v/1000:v)*ratio));
+  const priceOf=(v,unit)=>fmtUsd(unit==='K'?Math.round(v/1000):v);
   const num=v=>priceOf(v,pstate.unit);
   const hasTiers=m=>Array.isArray(m.tiers)&&m.tiers.length>1;
   const firstTier=m=>hasTiers(m)?m.tiers[0]:null;
-  const mTag=m=>{let h='';if(hasTiers(m))h+=`<span class="mtag tiered">${T('tiered_tag')}</span>`;const cr=(firstTier(m)&&firstTier(m).cache_read_price)||m.cache_read_price;if(cr>0)h+=`<span class="mtag cache">${T('cache_read')} ${num(cr)}</span>`;const off=(m.offpeak_start!==m.offpeak_end)&&((m.offpeak_input_price>0)||(m.offpeak_output_price>0));if(off)h+=`<span class="mtag off">${T('offpeak')} ${m.offpeak_start}–${m.offpeak_end}</span>`;return h;};
+  const perCall=m=>m.billing_mode==='per_call';
+  const mTag=m=>{if(perCall(m))return `<span class="mtag tiered">${T('per_call_tag')}</span>`;let h='';if(hasTiers(m))h+=`<span class="mtag tiered">${T('tiered_tag')}</span>`;const cr=(firstTier(m)&&firstTier(m).cache_read_price)||m.cache_read_price;if(cr>0)h+=`<span class="mtag cache">${T('cache_read')} ${num(cr)}</span>`;const off=(m.offpeak_start!==m.offpeak_end)&&((m.offpeak_input_price>0)||(m.offpeak_output_price>0));if(off)h+=`<span class="mtag off">${T('offpeak')} ${m.offpeak_start}–${m.offpeak_end}</span>`;return h;};
   const metricHtml=id=>{const x=metrics&&metrics[id];if(!x||!x.requests)return `<span class="hint">${T('m_no_data')}</span>`;return `<span class="hint" style="color:var(--text2)">${(x.success_rate*100).toFixed(2)}% · ${fmtLatency(x.latency_ms)} · ${fmtTps(x.tps)}</span>`;};
-  const groupBar=`<div class="gchips"><span class="hint">${T('pricing_group')}</span>${groups.map(g=>`<button type="button" class="gchip ${g.name===gsel.name?'active':''}" data-g="${esc(g.name)}">${esc(g.name)} <b>${fmtRatio(g.ratio)}</b></button>`).join('')}<button type="button" class="ghelp" id="groupHelp">${T('group_help')}</button></div>`;
+  const groupBar=`<div class="gchips"><span class="hint">${T('pricing_group')}</span>${groups.map(g=>`<button type="button" class="gchip ${g.name===gsel.name?'active':''}" data-g="${esc(g.name)}">${esc(g.name)}</button>`).join('')}<button type="button" class="ghelp" id="groupHelp">${T('group_help')}</button></div>`;
   const toolbar=`<div class="tools" style="justify-content:space-between;margin-bottom:14px">
-    <span class="hint"><b style="color:var(--text);font-size:13px">${list.length}</b> ${T('models_count')} · ${t('group_price_note',{g:esc(gsel.name),r:fmtRatio(ratio)})}</span>
+    <span class="hint"><b style="color:var(--text);font-size:13px">${list.length}</b> ${T('models_count')} · ${t('group_price_note',{g:esc(gsel.name)})}</span>
     <div class="tools">
     <input class="input" id="pSearch" style="width:190px" placeholder="${T('search_ph')}" value="${esc(pstate.search)}">
     <select class="select" id="pSort" style="width:auto"><option value="default">${T('sort_default')}</option><option value="price"${pstate.sort==='price'?' selected':''}>${T('sort_price')}</option><option value="name"${pstate.sort==='name'?' selected':''}>${T('sort_name')}</option></select>
@@ -814,8 +816,8 @@ function pricingHTML(container,data,vendors,metrics,groups){
   const cardIn=m=>firstTier(m)?num(firstTier(m).input_price):num(m.input_price_per_million);
   const cardOut=m=>firstTier(m)?num(firstTier(m).output_price):num(m.output_price_per_million);
   const body=pstate.view==='card'
-    ?`<div class="model-grid">${list.length?list.map(m=>`<div class="mcard"><div class="top">${vicon((m.provider||'')+' '+(m.id||m.name||''),34)}<div><h3>${esc(m.name)}</h3><div class="prov">${esc(provOf(m))}</div></div></div><div class="desc">${esc(m.description||T('no_desc'))}</div><p class="billtag">${T('bill_metered')}</p><div class="prices"><span><small>${T('col_in')}</small><b>${cardIn(m)}</b><small>${T('per_m_pts')}</small></span><span><small>${T('col_out')}</small><b>${cardOut(m)}</b><small>${T('per_m_pts')}</small></span></div><div class="mtags">${mTag(m)}</div><div class="mfoot">${metricHtml(m.id)}<button type="button" class="btn btn-ghost btn-sm" data-detail="${esc(m.id)}">${T('detail')}</button></div></div>`).join(''):`<div class="empty">${ic('list',30)}${T('empty_models')}</div>`}</div>`
-    :`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_model')}</th><th>${T('col_provider')}</th><th>${T('col_in')} (${pstate.unit})</th><th>${T('col_out')} (${pstate.unit})</th><th>${T('col_status')}</th><th></th></tr></thead><tbody>${list.length?list.map(m=>`<tr><td><div style="display:flex;align-items:center;gap:10px">${vicon((m.provider||'')+' '+(m.id||m.name||''),28)}<div><div class="cell-main">${esc(m.name)}</div><div class="cell-sub mono">${esc(m.id)}</div></div></div></td><td>${esc(provOf(m))}</td><td class="num">${cardIn(m)}</td><td class="num">${cardOut(m)}</td><td>${metricHtml(m.id)}</td><td style="text-align:right"><button type="button" class="btn btn-ghost btn-sm" data-detail="${esc(m.id)}">${T('detail')}</button></td></tr>`).join(''):emptyRow(6,'list',T('empty_models'))}</tbody></table></div></div>`;
+    ?`<div class="model-grid">${list.length?list.map(m=>`<div class="mcard"><div class="top">${vicon((m.provider||'')+' '+(m.id||m.name||''),34)}<div><h3>${esc(m.name)}</h3><div class="prov">${esc(provOf(m))}</div></div></div><div class="desc">${esc(m.description||T('no_desc'))}</div><p class="billtag">${T('bill_metered')}</p>${perCall(m)?`<div class="prices"><span><small>${T('per_call')}</small><b>${fmtUsd(m.per_call_price)}</b><small>${T('per_call_unit')}</small></span></div>`:`<div class="prices"><span><small>${T('col_in')}</small><b>${cardIn(m)}</b><small>${T('per_m_pts')}</small></span><span><small>${T('col_out')}</small><b>${cardOut(m)}</b><small>${T('per_m_pts')}</small></span></div>`}<div class="mtags">${mTag(m)}</div><div class="mfoot">${metricHtml(m.id)}<button type="button" class="btn btn-ghost btn-sm" data-detail="${esc(m.id)}">${T('detail')}</button></div></div>`).join(''):`<div class="empty">${ic('list',30)}${T('empty_models')}</div>`}</div>`
+    :`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_model')}</th><th>${T('col_provider')}</th><th>${T('col_in')} (${pstate.unit})</th><th>${T('col_out')} (${pstate.unit})</th><th>${T('col_status')}</th><th></th></tr></thead><tbody>${list.length?list.map(m=>`<tr><td><div style="display:flex;align-items:center;gap:10px">${vicon((m.provider||'')+' '+(m.id||m.name||''),28)}<div><div class="cell-main">${esc(m.name)}</div><div class="cell-sub mono">${esc(m.id)}</div></div></div></td><td>${esc(provOf(m))}</td><td class="num">${perCall(m)?fmtUsd(m.per_call_price)+T('per_call_unit'):cardIn(m)}</td><td class="num">${perCall(m)?'—':cardOut(m)}</td><td>${metricHtml(m.id)}</td><td style="text-align:right"><button type="button" class="btn btn-ghost btn-sm" data-detail="${esc(m.id)}">${T('detail')}</button></td></tr>`).join(''):emptyRow(6,'list',T('empty_models'))}</tbody></table></div></div>`;
   container.innerHTML=`<div class="pricing-layout"><div>${sidebar}</div><div>${groupBar}${toolbar}${body}</div></div>`;
   container.querySelectorAll('.gchip').forEach(b=>b.onclick=()=>{pstate.group=b.dataset.g;pstate.groupChosen=true;pricingHTML(container,data,vendors,metrics,groups)});
   const gh=container.querySelector('#groupHelp');if(gh)gh.onclick=openGroupHelp;
@@ -829,19 +831,21 @@ function pricingHTML(container,data,vendors,metrics,groups){
     const m=data.find(x=>x.id===b.dataset.detail);if(!m)return;
     const tlist=hasTiers(m)?m.tiers:[];
     let priceHtml='';
-    if(tlist.length){
-      priceHtml=`<div class="tierbox"><table class="tiertbl"><thead><tr><th>${T('tier')}</th><th>${T('tier_ctx')}</th><th>${T('col_in')}</th><th>${T('col_out')}</th><th>${T('cache_read')}</th><th>${T('cache_write_30m')}</th><th>${T('cache_write_12h')}</th></tr></thead><tbody>${tlist.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.max_context?('≤ '+x.max_context):T('tier_unlimited')}</td><td class="num">${priceOf(x.input_price,'M')}</td><td class="num">${priceOf(x.output_price,'M')}</td><td class="num">${x.cache_read_price?priceOf(x.cache_read_price,'M'):'—'}</td><td class="num">${x.cache_write_price?priceOf(x.cache_write_price,'M'):'—'}</td><td class="num">${x.cache_write_12h_price?priceOf(x.cache_write_12h_price,'M'):'—'}</td></tr>`).join('')}</tbody></table></div><p class="hint">${T('tier_price_note')}</p>`;
+    if(perCall(m)){
+      priceHtml=`<dl class="spec"><div><dt>${T('ma_mode')}</dt><dd>${T('per_call_tag')}</dd></div><div><dt>${T('fp_per_call')}</dt><dd><b class="num">${fmtUsd(m.per_call_price)}${T('per_call_unit')}</b></dd></div><div><dt>${T('ma_groups')}</dt><dd>${(m.enable_groups||[]).join(' / ')||T('tier_unlimited')}</dd></div></dl>`;
+    }else if(tlist.length){
+      priceHtml=`<div class="tierbox"><table class="tiertbl"><thead><tr><th>${T('tier')}</th><th>${T('tier_ctx')}</th><th>${T('col_in')}</th><th>${T('col_out')}</th><th>${T('cache_read')}</th><th>${T('cache_write_30m')}</th><th>${T('cache_write_12h')}</th></tr></thead><tbody>${tlist.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.max_context?('≤ '+x.max_context):T('tier_unlimited')}</td><td class="num">${priceOf(x.input_price,'M')}</td><td class="num">${priceOf(x.output_price,'M')}</td><td class="num">${x.cache_read_price?priceOf(x.cache_read_price,'M'):T('cache_default')}</td><td class="num">${x.cache_write_price?priceOf(x.cache_write_price,'M'):T('cache_default')}</td><td class="num">${x.cache_write_12h_price?priceOf(x.cache_write_12h_price,'M'):T('cache_default_12h')}</td></tr>`).join('')}</tbody></table></div><p class="hint">${T('tier_price_note')}</p>`;
     }else{
       priceHtml=`<dl class="spec"><div><dt>${T('provider')}</dt><dd>${esc(provOf(m))}</dd></div><div><dt>${T('description')}</dt><dd>${esc(m.description||T('no_data'))}</dd></div>
       <div><dt>${T('input_price')} · ${T('per_m_pts')}</dt><dd><b class="num">${priceOf(m.input_price_per_million,'M')}</b></dd></div>
       <div><dt>${T('output_price')} · ${T('per_m_pts')}</dt><dd><b class="num">${priceOf(m.output_price_per_million,'M')}</b></dd></div>
-      <div><dt>${T('cache_read')}</dt><dd class="num">${m.cache_read_price?priceOf(m.cache_read_price,'M'):'—'}</dd></div>
-      <div><dt>${T('cache_write_30m')}</dt><dd class="num">${m.cache_write_price?priceOf(m.cache_write_price,'M'):'—'}</dd></div>
-      <div><dt>${T('cache_write_12h')}</dt><dd class="num">${m.cache_write_12h_price?priceOf(m.cache_write_12h_price,'M'):'—'}</dd></div>
+      <div><dt>${T('cache_read')}</dt><dd class="num">${m.cache_read_price?priceOf(m.cache_read_price,'M'):T('cache_default')}</dd></div>
+      <div><dt>${T('cache_write_30m')}</dt><dd class="num">${m.cache_write_price?priceOf(m.cache_write_price,'M'):T('cache_default')}</dd></div>
+      <div><dt>${T('cache_write_12h')}</dt><dd class="num">${m.cache_write_12h_price?priceOf(m.cache_write_12h_price,'M'):T('cache_default_12h')}</dd></div>
       <div><dt>${T('offpeak')} (${T('offpeak_hours')})</dt><dd class="num">${(m.offpeak_start!==m.offpeak_end)&&((m.offpeak_input_price>0)||(m.offpeak_output_price>0))?`${m.offpeak_start}–${m.offpeak_end} · ${priceOf(m.offpeak_input_price||m.input_price_per_million,'M')} / ${priceOf(m.offpeak_output_price||m.output_price_per_million,'M')}`:'—'}</dd></div>
       <div><dt>${T('ma_groups')}</dt><dd>${(m.enable_groups||[]).join(' / ')||T('tier_unlimited')}</dd></div></dl>`;
     }
-    openModal(`<h3 style="display:flex;align-items:center;gap:10px">${vicon((m.provider||'')+' '+(m.id||m.name||''),30)}<span>${esc(m.name)}</span><span class="mono hint">${esc(m.id)}</span></h3><p class="sub">${t('group_price_note',{g:esc(gsel.name),r:fmtRatio(ratio)})}</p>${priceHtml}<div class="modal-actions"><button class="btn btn-primary" id="mDone">${T('close')}</button></div>`);
+    openModal(`<h3 style="display:flex;align-items:center;gap:10px">${vicon((m.provider||'')+' '+(m.id||m.name||''),30)}<span>${esc(m.name)}</span><span class="mono hint">${esc(m.id)}</span></h3><p class="sub">${t('group_price_note',{g:esc(gsel.name)})}</p>${priceHtml}<div class="modal-actions"><button class="btn btn-primary" id="mDone">${T('close')}</button></div>`);
     $('#mDone').onclick=closeModal;
   });
 }
@@ -937,7 +941,7 @@ async function renderMarketFree(){
     $('#freeRows').innerHTML=rows.length?rows.map((l,i)=>{
       const own=session&&l.seller===session.username;
       const actions=session?`<td style="white-space:nowrap;text-align:right">${own?`<button type="button" class="btn btn-ghost btn-sm" data-frn="${l.id}">${T('renew')}</button> <button type="button" class="btn btn-danger btn-sm" data-frm="${l.id}">${T('remove')}</button>`:''}</td>`:'';
-      return `<tr><td><span class="rank-num ${i<3?'top':''}">${i+1}</span></td><td><div class="cell-main mono">${esc(l.model)}</div><div class="cell-sub">${esc(l.title)}</div></td><td>${esc(l.seller)}</td><td class="num">${fmtUsd(l.input_price)} / ${fmtUsd(l.output_price)}</td><td class="num">${l.usage}</td><td>${rateHtml(l.success_rate)}</td><td class="num">${fmtDate(l.expires_at)}</td>${actions}</tr>`;
+      return `<tr><td><span class="rank-num ${i<3?'top':''}">${i+1}</span></td><td><div class="cell-main mono">${esc(l.model)}</div><div class="cell-sub">${esc(l.code)} · ${esc(l.title)}</div></td><td>${esc(l.seller)}</td><td class="num">${l.billing_mode==='per_call'?fmtUsd(l.per_call_price)+T('per_call_unit'):fmtUsd(l.input_price)+" / "+fmtUsd(l.output_price)}</td><td class="num">${l.usage}</td><td>${rateHtml(l.success_rate)}</td><td class="num">${fmtDate(l.expires_at)}</td>${actions}</tr>`;
     }).join(''):emptyRow(session?8:7,'store',T('free_empty'));
     $('#freeRows').querySelectorAll('[data-frn]').forEach(b=>b.onclick=()=>confirmModal(T('renew_t'),T('renew_s'),async()=>{try{await api('/api/market/free/'+b.dataset.frn+'/renew',{method:'POST'});showToast(T('renew')+' ✓');renderMarketFree()}catch(e){handleErr(e)}},false));
     $('#freeRows').querySelectorAll('[data-frm]').forEach(b=>b.onclick=()=>confirmModal(T('rm_t'),T('rm_s'),async()=>{try{await api('/api/market/listings/'+b.dataset.frm,{method:'DELETE'});renderMarketFree()}catch(e){handleErr(e)}}));
@@ -950,33 +954,61 @@ async function openFreePublish(){
     <label class="field"><span>${T('fp_url')}</span><input class="input" id="fpUrl" placeholder="https://api.example.com/v1"></label>
     <label class="field"><span>${T('fp_key')}</span><input class="input" id="fpKey" placeholder="sk-..."></label>
     <label class="field"><span>${T('fp_model')}</span><select class="select" id="fpModel">${models.map(m=>`<option value="${esc(m.id)}">${esc(m.id)}</option>`).join('')}</select></label>
-    <div class="form-grid">
-      <label class="field"><span>${T('fp_in_price')}</span><input class="input" id="fpIn" type="number" min="0" step="0.0001" value="0"></label>
-      <label class="field"><span>${T('fp_out_price')}</span><input class="input" id="fpOut" type="number" min="0" step="0.0001" value="0"></label>
+    <label class="field"><span>${T('fp_billing_mode')}</span><select class="select" id="fpMode"><option value="token">${T('fp_mode_token')}</option><option value="per_call">${T('fp_mode_call')}</option></select></label>
+    <div id="fpTokenBox">
+      <div class="form-grid">
+        <label class="field"><span>${T('fp_in_price')}</span><input class="input" id="fpIn" type="number" min="0" step="0.0001" value="0"></label>
+        <label class="field"><span>${T('fp_out_price')}</span><input class="input" id="fpOut" type="number" min="0" step="0.0001" value="0"></label>
+      </div>
+      <label class="field"><span>${T('fp_cache_price')}</span><input class="input" id="fpCache" type="number" min="0" step="0.0001" value="0"></label>
     </div>
-    <label class="field"><span>${T('fp_cache_price')}</span><input class="input" id="fpCache" type="number" min="0" step="0.0001" value="0"></label>
+    <div id="fpCallBox" style="display:none"><label class="field"><span>${T('fp_per_call')}</span><input class="input" id="fpPerCall" type="number" min="0" step="0.0001" value="0"></label></div>
+    <label class="field"><span>${T('fp_offpeak')}</span>
+      <div class="form-grid">
+        <label class="field"><span>${T('offpeak_start')}</span><input class="input" id="fpOffStart" type="number" min="0" max="23" value="0"></label>
+        <label class="field"><span>${T('offpeak_end')}</span><input class="input" id="fpOffEnd" type="number" min="0" max="23" value="0"></label>
+        <label class="field"><span>${T('offpeak_in')}</span><input class="input" id="fpOffIn" type="number" min="0" step="0.0001" value="0"></label>
+        <label class="field"><span>${T('offpeak_out')}</span><input class="input" id="fpOffOut" type="number" min="0" step="0.0001" value="0"></label>
+      </div>
+      <span class="hint">${T('fp_offpeak_hint')}</span>
+    </label>
     <div class="tools" style="margin-bottom:6px"><button type="button" class="btn btn-ghost btn-sm" id="fpPull">${ic('refresh',14)} ${T('fp_pull')}</button><span class="hint" id="fpMsg">${T('fp_price_note')}</span></div>
+    <div class="notice brand" id="fpEarn"></div>
     <div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="fpOk">${T('fp_ok')}</button></div>`);
-  const fillFromModel=()=>{const m=models.find(x=>x.id===$('#fpModel').value);if(m){$('#fpIn').value=microText(m.input_price_per_million);$('#fpOut').value=microText(m.output_price_per_million);$('#fpCache').value=microText(m.cache_read_price||0);}};
+  const money=v=>fmtUsd(Math.round((v||0)*0.8));
+  const earn=()=>{
+    const mode=$('#fpMode').value;let txt;
+    if(mode==='per_call'){const pc=usdToMicro($('#fpPerCall').value)||0;txt=`${T('fp_earn_call')} ${money(pc)}`}
+    else{const i=usdToMicro($('#fpIn').value)||0,o=usdToMicro($('#fpOut').value)||0;txt=`${T('fp_earn_token')} ${money(i)} / ${money(o)}`}
+    $('#fpEarn').textContent=`${T('fp_fee_note')} · ${txt}`;
+  };
+  const modeToggle=()=>{const c=$('#fpMode').value==='per_call';$('#fpTokenBox').style.display=c?'none':'';$('#fpCallBox').style.display=c?'':'none';earn()};
+  const fillFromModel=()=>{const m=models.find(x=>x.id===$('#fpModel').value);if(m){$('#fpMode').value=m.billing_mode==='per_call'?'per_call':'token';$('#fpIn').value=microText(m.input_price_per_million);$('#fpOut').value=microText(m.output_price_per_million);$('#fpCache').value=microText(m.cache_read_price||0);$('#fpPerCall').value=microText(m.per_call_price||0);modeToggle()}};
   $('#fpModel').onchange=fillFromModel;fillFromModel();
+  $('#fpMode').onchange=modeToggle;
+  ['fpIn','fpOut','fpCache','fpPerCall','fpOffIn','fpOffOut'].forEach(id=>{const e=$('#'+id);if(e)e.oninput=earn});
   $('#mCancel').onclick=closeModal;
-  $('#fpPull').onclick=async()=>{const msg=$('#fpMsg');msg.textContent='…';try{const r=await api('/api/market/price-preview',{method:'POST',body:JSON.stringify({base_url:$('#fpUrl').value.trim(),key:$('#fpKey').value.trim(),model:$('#fpModel').value})});if(r.found){$('#fpIn').value=microText(r.input);$('#fpOut').value=microText(r.output);$('#fpCache').value=microText(r.cache_read||0);msg.textContent=T('fp_pull_ok')}else msg.textContent=r.message||T('fp_pull_none')}catch(e){msg.textContent=errMsg(e)}};
+  $('#fpPull').onclick=async()=>{const msg=$('#fpMsg');msg.textContent='…';try{const r=await api('/api/market/price-preview',{method:'POST',body:JSON.stringify({base_url:$('#fpUrl').value.trim(),key:$('#fpKey').value.trim(),model:$('#fpModel').value})});if(r.found){if(r.billing_mode==='per_call'){$('#fpMode').value='per_call';$('#fpPerCall').value=microText(r.per_call||0)}else{$('#fpMode').value='token';$('#fpIn').value=microText(r.input);$('#fpOut').value=microText(r.output);$('#fpCache').value=microText(r.cache_read||0)}modeToggle();msg.textContent=T('fp_pull_ok')}else msg.textContent=r.message||T('fp_pull_none')}catch(e){msg.textContent=errMsg(e)}};
   $('#fpOk').onclick=async()=>{
-    const body={title:$('#fpTitle').value.trim(),base_url:$('#fpUrl').value.trim(),key:$('#fpKey').value.trim(),model:$('#fpModel').value,input_price:usdToMicro($('#fpIn').value),output_price:usdToMicro($('#fpOut').value),cache_read_price:usdToMicro($('#fpCache').value)};
+    const mode=$('#fpMode').value;
+    const body={title:$('#fpTitle').value.trim(),base_url:$('#fpUrl').value.trim(),key:$('#fpKey').value.trim(),model:$('#fpModel').value,billing_mode:mode,
+      input_price:mode==='token'?usdToMicro($('#fpIn').value):0,output_price:mode==='token'?usdToMicro($('#fpOut').value):0,cache_read_price:mode==='token'?usdToMicro($('#fpCache').value):0,
+      per_call_price:mode==='per_call'?usdToMicro($('#fpPerCall').value):0,
+      offpeak_input_price:usdToMicro($('#fpOffIn').value)||0,offpeak_output_price:usdToMicro($('#fpOffOut').value)||0,offpeak_start:parseInt($('#fpOffStart').value,10)||0,offpeak_end:parseInt($('#fpOffEnd').value,10)||0};
     if(!body.title||!body.base_url||!body.key)return showToast(T('fp_title'));
-    if(!body.input_price||!body.output_price||isNaN(body.input_price)||isNaN(body.output_price))return showToast(T('fp_in_price'));
+    if(mode==='token'&&(!body.input_price||!body.output_price||isNaN(body.input_price)||isNaN(body.output_price)))return showToast(T('fp_in_price'));
+    if(mode==='per_call'&&(!body.per_call_price||isNaN(body.per_call_price)))return showToast(T('fp_per_call'));
     try{await api('/api/market/free',{method:'POST',body:JSON.stringify(body)});closeModal();renderMarketFree()}catch(e){handleErr(e)}
   };
 }
-
 /* ---------- auth / force password ---------- */
 function authHTML(mode){
   return `<div class="auth-wrap"><div class="auth-card"><h2>${mode==='register'?T('auth_reg_t'):T('auth_login_t')}</h2><p class="sub">${mode==='register'?T('auth_reg_s'):T('auth_login_s')}</p>
   <div class="alert err" id="authErr"></div>
   <label class="field"><span>${T('la_user')}</span><input class="input" id="authUser" autocomplete="username"></label>
   <label class="field"><span>${T('la_pass')}</span><input class="input" id="authPass" type="password" autocomplete="${mode==='register'?'new-password':'current-password'}"></label>
-  ${mode==='register'?`<label class="field"><span>${T('la_email')}</span><input class="input" id="authEmail" type="email"></label>
-  <label class="field"><span>${T('la_captcha')}</span><div class="captcha-row"><input class="input" id="authCaptcha" maxlength="5" autocomplete="off"><span class="captcha-img" id="captchaImg"></span></div></label>`:''}
+  ${mode==='register'?`<label class="field"><span>${T('la_email')}</span><input class="input" id="authEmail" type="email"></label>`:''}
+  <label class="field" id="authCapBlock" style="${mode==='register'?'':'display:none'}"><span>${T('la_captcha')}</span><div class="captcha-row"><input class="input" id="authCaptcha" maxlength="5" autocomplete="off"><span class="captcha-img" id="captchaImg"></span></div></label>
   ${mode==='register'?`<label class="checkline"><input type="checkbox" id="authAgree" class="chk"><span>${T('terms_agree')} <a id="termsLink">${T('terms_title')}</a></span></label>`:''}
   <button class="btn btn-primary btn-block" id="authSubmit">${mode==='register'?T('register'):T('login')}</button>
   <div class="auth-alt">${mode==='register'?T('auth_to_login'):T('auth_to_reg')}</div></div></div>`;
@@ -985,19 +1017,24 @@ async function renderAuth(mode){
   document.title=(mode==='register'?T('auth_reg_t'):T('auth_login_t'))+' · '+(SITE.site_name||'Rust Gateway');
   app.innerHTML=authHTML(mode);
   const err=$('#authErr');err.style.display='none';
-  const capEl=$('#captchaImg');
+  const capEl=$('#captchaImg');const capBlock=$('#authCapBlock');
   async function loadCap(){try{const c=await api('/api/captcha');captchaId=c.captcha_id;if(capEl)capEl.innerHTML=c.svg}catch{}}
-  if(mode==='register'&&capEl){capEl.onclick=loadCap;capEl.textContent='…';loadCap()}
+  if(capEl){capEl.onclick=loadCap;capEl.textContent='…';loadCap()}
   async function submit(){
     err.style.display='none';
     const u=$('#authUser').value.trim(),p=$('#authPass').value;
     try{
       let path='/api/login',body={username:u,password:p};
+      const capShown=capBlock&&capBlock.style.display!=='none';
       if(mode==='register'){if(!$('#authAgree').checked){err.textContent=T('terms_required');err.style.display='block';return}path='/api/register';body={username:u,password:p,email:$('#authEmail').value.trim(),captcha_id:captchaId,captcha_code:$('#authCaptcha').value.trim(),agree_terms:true}}
+      else if(capShown){body.captcha_id=captchaId;body.captcha_code=$('#authCaptcha').value.trim()}
       const r=await api(path,{method:'POST',body:JSON.stringify(body)});
       session={token:r.token,id:r.id,username:r.username,role:r.role,must_change:r.must_change};saveSession();
       navigate(r.must_change?'/change-password':'/console');
-    }catch(e){err.textContent=errMsg(e);err.style.display='block';if(mode==='register')loadCap()}
+    }catch(e){
+      err.textContent=errMsg(e);err.style.display='block';
+      if(e.code==='captcha_required'&&capBlock){capBlock.style.display='';loadCap()}
+      if(mode==='register')loadCap()}
   }
   const tl=$('#termsLink');if(tl)tl.onclick=openTermsModal;
   $('#authSubmit').onclick=submit;
@@ -1063,7 +1100,7 @@ PAGES.overview=async m=>{
       <div class="stat"><div class="lb">${ic('chart',14)} ${T('st_req24')}</div><div class="vl">${st.requests}</div><div class="nt">${T('st_req24_nt')}</div></div>
       <div class="stat"><div class="lb">${ic('bolt',14)} ${T('st_tok24')}</div><div class="vl">${st.input_tokens+st.output_tokens}</div><div class="nt">${T('st_models_nt')}：${(models.data||[]).length}</div></div>`;
     $('#ovAnn').innerHTML=(ann.data||[]).length?ann.data.map(a=>`<div class="ann-item ${esc(a.level)}"><b>${esc(a.title)}</b><p>${esc(a.content)}</p></div>`).join(''):`<div class="empty">${T('empty')}</div>`;
-    $('#ovAcc').innerHTML=`${esc(me.username)} · ID ${me.id} · ${me.role===1?T('u_role_admin'):T('u_role_user')} · ${T('u_group')}: ${esc(me.group_name||'default')} · ${fmtRatio(me.group_ratio)} · ${esc(me.email||T('no_data'))}`;
+    $('#ovAcc').innerHTML=`${esc(me.username)} · ID ${me.id} · ${me.role===1?T('u_role_admin'):T('u_role_user')} · ${T('u_group')}: ${esc(me.group_name||'default')} · ${esc(me.email||T('no_data'))}`;
   }catch(e){handleErr(e)}
 };
 
@@ -1109,22 +1146,32 @@ PAGES.dashboard=async m=>{
   $('#dsR').onclick=load;$('#dsDays').onchange=load;load();
 };
 PAGES.keys=async m=>{
-  setMain(m,head(T('p_keys'),T('keys_s'),`<button class="btn btn-primary btn-sm" id="kNew">${ic('plus',15)} ${T('key_new')}</button>`)+`<div class="panel"><div class="ph"><h2>${T('api_addr')}</h2><span class="hint">${T('api_addr_s')}</span></div><div class="pb" id="apiBases"></div></div><div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_name')}</th><th>${T('col_prefix')}</th><th>${T('col_status')}</th><th>${T('col_quota')}</th><th>${T('col_expires')}</th><th>${T('col_last_used')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="kRows"></tbody></table></div></div>`);
+  setMain(m,head(T('p_keys'),T('keys_s'),`<button class="btn btn-primary btn-sm" id="kNew">${ic('plus',15)} ${T('key_new')}</button>`)+`<div class="panel"><div class="ph"><h2>${T('api_addr')}</h2><span class="hint">${T('api_addr_s')}</span></div><div class="pb" id="apiBases"></div></div><div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_name')}</th><th>${T('col_prefix')}</th><th>${T('col_status')}</th><th>${T('u_group')}</th><th>${T('key_scope')}</th><th>${T('col_quota')}</th><th>${T('col_expires')}</th><th>${T('col_last_used')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="kRows"></tbody></table></div></div>`);
   const bases=apiBaseUrls();$('#apiBases').innerHTML=bases.map(u=>`<div class="addr"><code>${esc(u)}</code><button type="button" class="btn btn-ghost btn-sm" data-cp="${esc(u)}">${T('copy')}</button></div>`).join('');$('#apiBases').querySelectorAll('[data-cp]').forEach(b=>b.onclick=()=>copyText(b.dataset.cp));
+  let groups=[],listings=[];
+  try{const [gr,mk]=await Promise.all([api('/api/groups').catch(()=>null),api('/api/market/free').catch(()=>null)]);groups=(gr&&gr.data)||[];listings=(mk&&mk.data)||[]}catch(e){}
+  const gopts=sel=>groups.map(g=>`<option value="${esc(g.name)}"${g.name===sel?' selected':''}>${esc(g.name)}</option>`).join('');
+  const sopts=sel=>`<option value="0"${!sel?' selected':''}>${T('platform_catalog')}</option>`+listings.map(l=>`<option value="${l.id}"${String(l.id)===String(sel)?' selected':''}>${esc(l.code)} · ${esc(l.model)} · ${l.billing_mode==='per_call'?fmtUsd(l.per_call_price)+'/次':fmtUsd(l.input_price)+'/'+fmtUsd(l.output_price)}</option>`).join('');
   const keyModal=k=>{
     const edit=!!k;
     openModal(`<h3>${edit?T('key_edit_t'):T('key_new_t')}</h3><p class="sub">${T('key_new_s')}</p>
       <label class="field"><span>${T('key_name_lb')}</span><input class="input" id="nkName" value="${esc(edit?k.name:'')}"></label>
+      <label class="field"><span>${T('key_scope')}</span><select class="select" id="nkScope">${sopts(edit?k.listing_id:0)}</select><span class="hint">${T('key_scope_hint')}</span></label>
+      <label class="field"><span>${T('u_group')}</span><select class="select" id="nkGrp">${gopts(edit?(k.group_name||'default'):'default')}</select></label>
       <div class="form-grid">
         <label class="field"><span>${T('lb_quota')}</span><input class="input" id="nkQuota" type="number" min="0" step="0.01" value="${edit?microText(k.quota_limit):0}"></label>
         <label class="field"><span>${T('lb_expires')}</span><input class="input" id="nkExp" type="datetime-local" value="${edit?toLocalInput(k.expired_at):''}"></label>
       </div>
       <label class="field"><span>${T('lb_models_allow')}</span><input class="input" id="nkModels" value="${esc(edit?k.model_limits:'')}"></label>
       <div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="nkOk">${edit?T('save'):T('create')}</button></div>`);
+    const scope=$('#nkScope');
+    const toggleScope=()=>{const l=parseInt(scope.value,10)>0;$('#nkModels').disabled=l;if(l)$('#nkModels').value=''};
+    scope.onchange=toggleScope;toggleScope();
     $('#mCancel').onclick=closeModal;
     $('#nkOk').onclick=async()=>{
       const q=usdToMicro($('#nkQuota').value);if(isNaN(q)||q<0)return showToast(T('lb_quota'));
-      const body={name:$('#nkName').value.trim(),quota_limit:q,expired_at:fromLocalInput($('#nkExp').value),model_limits:$('#nkModels').value.trim()};
+      const lid=parseInt(scope.value,10)||0;
+      const body={name:$('#nkName').value.trim(),quota_limit:q,expired_at:fromLocalInput($('#nkExp').value),model_limits:lid?'':$('#nkModels').value.trim(),group_name:$('#nkGrp').value,listing_id:lid};
       if(!body.name)return showToast(T('key_name_lb'));
       try{
         if(edit){await api('/api/user/keys/'+k.id,{method:'PUT',body:JSON.stringify(body)});closeModal();showToast(T('saved'));PAGES.keys(m)}
@@ -1135,9 +1182,9 @@ PAGES.keys=async m=>{
   $('#kNew').onclick=()=>keyModal(null);
   try{
     const r=await api('/api/user/keys');const tb=$('#kRows');
-    if(!(r.data||[]).length){tb.innerHTML=emptyRow(7,'key',T('empty'));return}
+    if(!(r.data||[]).length){tb.innerHTML=emptyRow(9,'key',T('empty'));return}
     const KB={active:['ks_active','green'],disabled:['ks_disabled','amber'],expired:['ks_expired','amber'],exhausted:['ks_exhausted','red']};
-    tb.innerHTML=r.data.map(k=>{const b=KB[k.status]||['ks_disabled','gray'];return `<tr><td class="cell-main">${esc(k.name)}</td><td class="mono">${esc(k.prefix)}…</td><td>${badge(T(b[0]),b[1])}</td><td class="num">${k.quota_limit>0?fmtUsd(k.quota_used)+' / '+fmtUsd(k.quota_limit):T('quota_unlimited')}</td><td class="num">${k.expired_at?fmtDate(k.expired_at):T('never')}</td><td class="num">${k.last_used_at?fmtDate(k.last_used_at):T('no_data')}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-rev="${k.id}">${ic('eye',14)} ${T('reveal')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ke="${k.id}">${T('key_edit')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ks="${k.id}">${k.active?T('key_pause'):T('key_enable')}</button> <button type="button" class="btn btn-danger btn-sm" data-kd="${k.id}">${T('key_delete')}</button></td></tr>`}).join('');
+    tb.innerHTML=r.data.map(k=>{const b=KB[k.status]||['ks_disabled','gray'];return `<tr><td class="cell-main">${esc(k.name)}</td><td class="mono">${esc(k.prefix)}…</td><td>${badge(T(b[0]),b[1])}</td><td>${badge(esc(k.group_name||'default'),'gray')}</td><td class="mono">${k.listing_id?esc(k.listing_code)+' · '+esc(k.listing_model):T('platform_catalog')}</td><td class="num">${k.quota_limit>0?fmtUsd(k.quota_used)+' / '+fmtUsd(k.quota_limit):T('quota_unlimited')}</td><td class="num">${k.expired_at?fmtDate(k.expired_at):T('never')}</td><td class="num">${k.last_used_at?fmtDate(k.last_used_at):T('no_data')}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-rev="${k.id}">${ic('eye',14)} ${T('reveal')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ke="${k.id}">${T('key_edit')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ks="${k.id}">${k.active?T('key_pause'):T('key_enable')}</button> <button type="button" class="btn btn-danger btn-sm" data-kd="${k.id}">${T('key_delete')}</button></td></tr>`}).join('');
     tb.querySelectorAll('[data-rev]').forEach(b=>b.onclick=async()=>{try{const rv=await api('/api/user/keys/'+b.dataset.rev+'/reveal',{method:'POST'});openModal(`<h3>${T('key_reveal_t')}</h3><div class="secret-box">${esc(rv.secret)}</div><div class="modal-actions"><button class="btn btn-ghost" id="cpS">${ic('copy',15)} ${T('copy')}</button><button class="btn btn-primary" id="mDone">${T('close')}</button></div>`);$('#cpS').onclick=()=>copyText(rv.secret);$('#mDone').onclick=closeModal}catch(e){handleErr(e)}});
     tb.querySelectorAll('[data-ke]').forEach(b=>b.onclick=()=>keyModal(r.data.find(x=>String(x.id)===b.dataset.ke)));
     tb.querySelectorAll('[data-ks]').forEach(b=>b.onclick=async()=>{const k=r.data.find(x=>String(x.id)===b.dataset.ks);try{const r2=await api('/api/user/keys/'+k.id+'/status',{method:'POST',body:JSON.stringify({active:!k.active})});showToast(r2.message||'✓');PAGES.keys(m)}catch(e){handleErr(e)}});
@@ -1216,22 +1263,21 @@ PAGES.announcements=async m=>{
   }catch(e){handleErr(e)}
 };
 PAGES.groups=async m=>{
-  setMain(m,head(T('p_groups'),T('groups_s'),`<button class="btn btn-primary btn-sm" id="gNew">${ic('plus',15)} ${T('g_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('g_name')}</th><th>${T('g_ratio')}</th><th>${T('g_desc')}</th><th>${T('col_status')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="gRows"></tbody></table></div></div>`);
+  setMain(m,head(T('p_groups'),T('groups_s'),`<button class="btn btn-primary btn-sm" id="gNew">${ic('plus',15)} ${T('g_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('g_name')}</th><th>${T('g_desc')}</th><th>${T('col_status')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="gRows"></tbody></table></div></div>`);
   const modal=g=>{
     const edit=!!g;
     openModal(`<h3>${edit?T('g_edit'):T('g_new')}</h3><p class="sub">${T('groups_s')}</p>
       <label class="field"><span>${T('g_name')}</span><input class="input" id="gName" value="${esc(edit?g.name:'')}" ${edit?'disabled':''}></label>
-      <label class="field"><span>${T('g_ratio')}</span><input class="input" id="gRatio" type="number" min="0" step="0.001" value="${g?g.ratio:1}"></label>
       <label class="field"><span>${T('g_desc')}</span><input class="input" id="gDesc" value="${esc(g?g.description||'':'')}"></label>
       <label class="field"><span>${T('col_status')}</span><select class="select" id="gEn"><option value="1">${T('enabled_lb')}</option><option value="0">${T('disabled_lb')}</option></select></label>
       <div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="gOk">${T('save')}</button></div>`);
     if(g)$('#gEn').value=g.enabled?'1':'0';
     $('#mCancel').onclick=closeModal;
-    $('#gOk').onclick=async()=>{const name=($('#gName').value||'').trim();const ratio=parseFloat($('#gRatio').value);if(!name)return showToast(T('g_name'));if(isNaN(ratio)||ratio<0)return showToast(T('g_ratio'));try{await api('/admin/groups',{method:'POST',body:JSON.stringify({name,ratio,description:$('#gDesc').value.trim(),enabled:$('#gEn').value==='1'})});closeModal();PAGES.groups(m)}catch(e){handleErr(e)}};
+    $('#gOk').onclick=async()=>{const name=($('#gName').value||'').trim();if(!name)return showToast(T('g_name'));try{await api('/admin/groups',{method:'POST',body:JSON.stringify({name,ratio:1,description:$('#gDesc').value.trim(),enabled:$('#gEn').value==='1'})});closeModal();PAGES.groups(m)}catch(e){handleErr(e)}};
   };
   $('#gNew').onclick=()=>modal(null);
   try{const r=await api('/admin/groups');const tb=$('#gRows');
-    tb.innerHTML=(r.data||[]).map(g=>`<tr><td class="cell-main">${esc(g.name)}${g.name==='default'?` ${badge(T('default_lb'),'gray')}`:''}</td><td class="num">${fmtRatio(g.ratio)}</td><td style="color:var(--text2)">${esc(g.description||'—')}</td><td>${g.enabled?badge(T('enabled_lb'),'green'):badge(T('disabled_lb'),'gray')}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-ge="${esc(g.name)}">${T('edit')}</button>${g.name!=='default'?` <button type="button" class="btn btn-danger btn-sm" data-gd="${esc(g.name)}">${T('delete')}</button>`:''}</td></tr>`).join('');
+    tb.innerHTML=(r.data||[]).map(g=>`<tr><td class="cell-main">${esc(g.name)}${g.name==='default'?` ${badge(T('default_lb'),'gray')}`:''}</td><td style="color:var(--text2)">${esc(g.description||'—')}</td><td>${g.enabled?badge(T('enabled_lb'),'green'):badge(T('disabled_lb'),'gray')}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-ge="${esc(g.name)}">${T('edit')}</button>${g.name!=='default'?` <button type="button" class="btn btn-danger btn-sm" data-gd="${esc(g.name)}">${T('delete')}</button>`:''}</td></tr>`).join('');
     tb.querySelectorAll('[data-ge]').forEach(b=>b.onclick=()=>modal(r.data.find(x=>x.name===b.dataset.ge)));
     tb.querySelectorAll('[data-gd]').forEach(b=>b.onclick=()=>confirmModal(T('g_del_t'),T('g_del_s'),async()=>{try{await api('/admin/groups/'+encodeURIComponent(b.dataset.gd),{method:'DELETE'});PAGES.groups(m)}catch(e){handleErr(e)}}));
   }catch(e){handleErr(e)}
@@ -1253,6 +1299,8 @@ PAGES.modeladmin=async m=>{
     <label class="field"><span>${T('offpeak_out')}</span><input class="input" id="maOffOut" type="number" min="0" step="0.0001" value="0"></label>
     <label class="field"><span>${T('offpeak_start')}</span><input class="input" id="maOffStart" type="number" min="0" max="23" value="0"></label>
     <label class="field"><span>${T('offpeak_end')}</span><input class="input" id="maOffEnd" type="number" min="0" max="23" value="0"></label>
+    <label class="field"><span>${T('ma_mode')}</span><select class="select" id="maMode"><option value="token">${T('ma_mode_token')}</option><option value="per_call">${T('ma_mode_call')}</option></select></label>
+    <label class="field"><span>${T('ma_per_call_price')}</span><input class="input" id="maPerCall" type="number" min="0" step="0.0001" value="0"></label>
     <label class="field"><span>${T('ma_enabled')}</span><select class="select" id="maEn"><option value="1">${T('enabled_lb')}</option><option value="0">${T('disabled_lb')}</option></select></label>
     <label class="field full"><span>${T('ma_desc')}</span><input class="input" id="maDesc"></label>
     <div class="field full"><span>${T('ma_groups')}</span><div id="maGroups" style="display:flex;flex-wrap:wrap;gap:4px 14px">${gchecks}</div></div>
@@ -1267,14 +1315,14 @@ PAGES.modeladmin=async m=>{
   };
   const bindRm=()=>$('#maTierRows').querySelectorAll('[data-trm]').forEach(b=>b.onclick=()=>b.closest('tr').remove());
   const addRow=t=>{$('#maTierRows').insertAdjacentHTML('beforeend',tierRow(t||{}));bindRm()};
-  const reset=()=>{['maId','maName','maProv','maDesc'].forEach(id=>$('#'+id).value='');['maIn','maOut','maCacheIn','maCacheOut','maCache12','maOffIn','maOffOut','maOffStart','maOffEnd'].forEach(id=>$('#'+id).value=0);$('#maEn').value='1';document.querySelectorAll('.maGrp').forEach(c=>c.checked=false);$('#maTierRows').innerHTML=''};
+  const reset=()=>{['maId','maName','maProv','maDesc'].forEach(id=>$('#'+id).value='');['maIn','maOut','maCacheIn','maCacheOut','maCache12','maOffIn','maOffOut','maOffStart','maOffEnd','maPerCall'].forEach(id=>$('#'+id).value=0);$('#maEn').value='1';$('#maMode').value='token';document.querySelectorAll('.maGrp').forEach(c=>c.checked=false);$('#maTierRows').innerHTML=''};
   $('#maNew').onclick=reset;
   $('#maTierAdd').onclick=()=>addRow();
   const readTiers=()=>[...document.querySelectorAll('#maTierRows tr')].map(tr=>{const v=f=>tr.querySelector('[data-tf="'+f+'"]').value;const ctx=v('max_context').trim();return {name:v('name').trim(),max_context:ctx?parseInt(ctx,10):null,input_price:usdToMicro(v('input_price')),output_price:usdToMicro(v('output_price')),cache_read_price:usdToMicro(v('cache_read_price')),cache_write_price:usdToMicro(v('cache_write_price')),cache_write_12h_price:usdToMicro(v('cache_write_12h_price'))}}).filter(t=>t.name||t.input_price||t.output_price||t.cache_read_price||t.cache_write_price||t.cache_write_12h_price);
   $('#maSave').onclick=async()=>{
     const id=$('#maId').value.trim();if(!id)return showToast(T('ma_id'));
     const num=v=>{const x=usdToMicro(v);return isNaN(x)||x<0?0:x};
-    const body={id,name:$('#maName').value.trim()||id,provider:$('#maProv').value.trim(),description:$('#maDesc').value,input_price:num($('#maIn').value),output_price:num($('#maOut').value),cache_read_price:num($('#maCacheIn').value),cache_write_price:num($('#maCacheOut').value),cache_write_12h_price:num($('#maCache12').value),offpeak_input_price:num($('#maOffIn').value),offpeak_output_price:num($('#maOffOut').value),offpeak_start:parseInt($('#maOffStart').value,10)||0,offpeak_end:parseInt($('#maOffEnd').value,10)||0,currency:'USD',minor_digits:0,enabled:$('#maEn').value==='1',enable_groups:[...document.querySelectorAll('.maGrp:checked')].map(x=>x.value),tiers:readTiers()};
+    const body={id,name:$('#maName').value.trim()||id,provider:$('#maProv').value.trim(),description:$('#maDesc').value,input_price:num($('#maIn').value),output_price:num($('#maOut').value),cache_read_price:num($('#maCacheIn').value),cache_write_price:num($('#maCacheOut').value),cache_write_12h_price:num($('#maCache12').value),offpeak_input_price:num($('#maOffIn').value),offpeak_output_price:num($('#maOffOut').value),offpeak_start:parseInt($('#maOffStart').value,10)||0,offpeak_end:parseInt($('#maOffEnd').value,10)||0,currency:'USD',minor_digits:0,enabled:$('#maEn').value==='1',enable_groups:[...document.querySelectorAll('.maGrp:checked')].map(x=>x.value),tiers:readTiers(),billing_mode:$('#maMode').value,per_call_price:num($('#maPerCall').value)};
     try{await api('/admin/models/save',{method:'POST',body:JSON.stringify(body)});showToast(T('saved'));PAGES.modeladmin(m)}catch(e){handleErr(e)}
   };
   try{const r=await api('/admin/models');const tb=$('#maRows');
@@ -1283,7 +1331,7 @@ PAGES.modeladmin=async m=>{
     tb.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{const x=r.data.find(z=>z.id===b.dataset.ed);if(!x)return;
       $('#maId').value=x.id;$('#maName').value=x.name;$('#maProv').value=x.provider||'';$('#maDesc').value=x.description||'';
       $('#maIn').value=microText(x.input_price);$('#maOut').value=microText(x.output_price);$('#maCacheIn').value=microText(x.cache_read_price||0);$('#maCacheOut').value=microText(x.cache_write_price||0);$('#maCache12').value=microText(x.cache_write_12h_price||0);
-      $('#maOffIn').value=microText(x.offpeak_input_price||0);$('#maOffOut').value=microText(x.offpeak_output_price||0);$('#maOffStart').value=x.offpeak_start||0;$('#maOffEnd').value=x.offpeak_end||0;$('#maEn').value=x.enabled?'1':'0';
+      $('#maOffIn').value=microText(x.offpeak_input_price||0);$('#maOffOut').value=microText(x.offpeak_output_price||0);$('#maOffStart').value=x.offpeak_start||0;$('#maOffEnd').value=x.offpeak_end||0;$('#maEn').value=x.enabled?'1':'0';$('#maMode').value=x.billing_mode||'token';$('#maPerCall').value=microText(x.per_call_price||0);
       document.querySelectorAll('.maGrp').forEach(c=>c.checked=(x.enable_groups||[]).includes(c.value));
       $('#maTierRows').innerHTML='';((x.tiers)||[]).forEach(t=>addRow(t));
       window.scrollTo({top:0,behavior:'smooth'})});
@@ -1328,6 +1376,7 @@ PAGES.channels=async m=>{
       <div class="tools">
         <button type="button" class="btn btn-ghost btn-sm" id="cmTest">${T('ch_test')}</button>
         <button type="button" class="btn btn-primary btn-sm" id="cmPick">${T('ch_pick')}</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="cmCheck">${T('ch_check')}</button>
         <button type="button" class="btn btn-ghost btn-sm" id="cmPrice">${T('ch_sync_prices')}</button>
         <button type="button" class="btn btn-ghost btn-sm" id="cmCopy">${T('ch_copy')}</button>
         <button type="button" class="btn btn-danger btn-sm" id="cmDel">${T('ch_del')}</button>
@@ -1337,6 +1386,7 @@ PAGES.channels=async m=>{
     $('#mDone').onclick=closeModal;
     $('#cmPick').onclick=()=>{closeModal();openChannelPicker(c,m)};
     $('#cmTest').onclick=async()=>{const r=$('#cmRes');r.textContent='…';try{const x=await api('/admin/channels/'+c.id+'/test',{method:'POST'});r.textContent=x.ok?`${T('ch_test_ok')} · ${x.latency_ms}ms · ${x.models}`:`${T('ch_test_fail')} · ${x.error||''}`}catch(e){r.textContent=errMsg(e)}};
+    $('#cmCheck').onclick=()=>{closeModal();openPriceCheck(c,m)};
     $('#cmPrice').onclick=async()=>{try{const x=await api('/admin/channels/'+c.id+'/sync-prices',{method:'POST'});showToast(`${T('ch_price_done')} ✓ ${x.fetched} (${x.updated}/${x.inserted})`);closeModal();PAGES.channels(m)}catch(e){handleErr(e)}};
     $('#cmCopy').onclick=async()=>{try{await api('/admin/channels/'+c.id+'/copy',{method:'POST'});showToast(T('ch_copy_done'));closeModal();PAGES.channels(m)}catch(e){handleErr(e)}};
     $('#cmDel').onclick=()=>{closeModal();confirmModal(T('ch_del'),'',async()=>{try{await api('/admin/channels/'+c.id,{method:'DELETE'});PAGES.channels(m)}catch(e){handleErr(e)}})};
@@ -1361,6 +1411,7 @@ async function openChannelPicker(c,m){
     <div class="tools" style="margin-bottom:8px"><button type="button" class="btn btn-ghost btn-sm" id="cpAll">${T('batch_sel')}</button><button type="button" class="btn btn-ghost btn-sm" id="cpNone">${T('cp_none')}</button><span class="hint" id="cpCount"></span></div>
     <div class="tierbox" style="max-height:46vh;overflow:auto"><table class="tiertbl"><thead><tr><th style="text-align:left"><input type="checkbox" class="chk" id="cpAllBox"></th><th style="text-align:left">${T('col_model')}</th><th>${T('col_in')}</th><th>${T('col_out')}</th><th>${T('col_status')}</th></tr></thead><tbody id="cpRows">${rows.map(x=>`<tr><td style="text-align:left"><input type="checkbox" class="chk cpChk" value="${esc(x.id)}"></td><td class="mono" style="text-align:left">${esc(x.id)}</td><td class="num">${x.input>0?fmtUsd(x.input):'—'}</td><td class="num">${x.output>0?fmtUsd(x.output):'—'}</td><td>${x.in_catalog?(x.enabled?badge(T('enabled_lb'),'green'):badge(T('draft'),'amber')):badge(T('not_imported'),'gray')}</td></tr>`).join('')}</tbody></table></div>
     <p class="hint">${T('ch_pick_hint')}</p>
+    <label class="field"><span>${T('ch_price_ratio')}</span><input class="input" id="cpRatio" type="number" min="0" step="0.01" value="1"><span class="hint">${T('ch_price_ratio_hint')}</span></label>
     <div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="cpOk">${T('ch_pick_ok')}</button></div>`);
   const cnt=()=>document.querySelectorAll('.cpChk:checked').length;
   const upd=()=>{const c2=cnt();$('#cpCount').textContent=`${c2} / ${rows.length}`};
@@ -1372,7 +1423,7 @@ async function openChannelPicker(c,m){
   $('#cpOk').onclick=async()=>{
     const models=[...document.querySelectorAll('.cpChk:checked')].map(b=>b.value);
     if(!models.length)return showToast(T('batch_none'));
-    try{const r=await api('/admin/channels/'+c.id+'/import-models',{method:'POST',body:JSON.stringify({models,replace:true,update_prices:false})});
+    try{const r=await api('/admin/channels/'+c.id+'/import-models',{method:'POST',body:JSON.stringify({models,replace:true,update_prices:false,price_ratio:parseFloat($('#cpRatio').value)||1})});
       closeModal();
       showToast(`${T('ch_pick_done')} · ${r.imported}/${r.updated}`);
       if((r.unpriced||[]).length)setTimeout(()=>showToast(`${T('ch_pick_unpriced')} · ${r.unpriced.length}`),900);
@@ -1381,9 +1432,29 @@ async function openChannelPicker(c,m){
   };
 }
 
+async function openPriceCheck(c,m){
+  openModal(`<h3>${T('ch_check_t')} · ${esc(c.name)}</h3><p class="sub">${T('ch_check_hint')}</p>
+    <div class="tools" style="align-items:flex-end"><label class="field" style="margin:0"><span>${T('ch_price_ratio')}</span><input class="input" id="pcRatio" type="number" min="0" step="0.01" value="1" style="width:110px"></label><button type="button" class="btn btn-ghost btn-sm" id="pcRun">${T('ch_check_run')}</button><button type="button" class="btn btn-primary btn-sm" id="pcApply" disabled>${T('ch_apply')}</button></div>
+    <div class="tierbox" style="max-height:46vh;overflow:auto;margin-top:10px"><table class="tiertbl"><thead><tr><th style="text-align:left">${T('col_model')}</th><th>${T('col_in')}</th><th>${T('col_out')}</th><th>${T('cache_read')}</th><th>${T('col_status')}</th></tr></thead><tbody id="pcRows"></tbody></table></div>
+    <div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="mDone">${T('close')}</button></div>`);
+  $('#mCancel').onclick=closeModal;$('#mDone').onclick=closeModal;
+  const run=async(dry)=>{
+    const ratio=parseFloat($('#pcRatio').value)||1;
+    try{
+      const r=await api('/admin/channels/'+c.id+'/sync-prices',{method:'POST',body:JSON.stringify({ratio,dry_run:dry})});
+      const rows=r.changes||[];
+      if(dry){$('#pcApply').disabled=!rows.length}
+      $('#pcRows').innerHTML=rows.length?rows.map(x=>`<tr><td style="text-align:left" class="mono">${esc(x.model)}</td><td class="num">${fmtUsd(x.input[1])}</td><td class="num">${fmtUsd(x.output[1])}</td><td class="num">${fmtUsd(x.cache_read[1])}</td><td>${badge(dry?T('ch_pending'):T('ch_updated'),dry?'amber':'green')}</td></tr>`).join(''):`<tr><td colspan="5"><div class="empty">${T('ch_no_changes')}</div></td></tr>`;
+      if(!dry){showToast(`${T('ch_applied')} · ${r.updated}`);closeModal();PAGES.channels(m)}
+    }catch(e){handleErr(e)}
+  };
+  $('#pcRun').onclick=()=>run(true);
+  $('#pcApply').onclick=()=>run(false);
+}
+
 PAGES.users=async m=>{
   let groups=[];try{groups=(await api('/admin/groups')).data||[]}catch(e){}
-  const gopts=sel=>groups.map(g=>`<option value="${esc(g.name)}"${g.name===sel?' selected':''}>${esc(g.name)} · ${fmtRatio(g.ratio)}</option>`).join('');
+  const gopts=sel=>groups.map(g=>`<option value="${esc(g.name)}"${g.name===sel?' selected':''}>${esc(g.name)}</option>`).join('');
   setMain(m,head(T('p_users'),T('users_s'),`<button class="btn btn-primary btn-sm" id="uNew">${ic('plus',15)} ${T('u_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>ID</th><th>${T('la_user')}</th><th>${T('col_role')}</th><th>${T('u_group')}</th><th>${T('col_points')}</th><th>${T('col_status')}</th><th>${T('col_last')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="uRows"></tbody></table></div></div>`);
   $('#uNew').onclick=()=>{
     openModal(`<h3>${T('u_new')}</h3><label class="field"><span>${T('la_user')}</span><input class="input" id="uName"></label><label class="field"><span>${T('u_pass')}</span><input class="input" id="uPass" type="password"></label><label class="field"><span>${T('la_email')}</span><input class="input" id="uEmail"></label><label class="field"><span>${T('u_points')}</span><input class="input" id="uPoints" type="number" min="0" step="0.01" value="0"></label><label class="field"><span>${T('u_group')}</span><select class="select" id="uGrp">${gopts('default')}</select><span class="hint">${T('user_group_hint')}</span></label><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="uOk">${T('create')}</button></div>`);
