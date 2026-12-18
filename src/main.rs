@@ -742,6 +742,28 @@ async fn admin_adjust_points(State(state): State<AppState>, h: HeaderMap, Path(i
 // ---------- marketplace: official (buyout) + free (relay channels) ----------
 #[derive(Deserialize)] struct FreeListingReq { title: String, base_url: String, key: String, model: String, #[serde(default)] input_price: i64, #[serde(default)] output_price: i64, #[serde(default)] cache_read_price: i64, #[serde(default)] billing_mode: String, #[serde(default)] per_call_price: i64, #[serde(default)] offpeak_input_price: i64, #[serde(default)] offpeak_output_price: i64, #[serde(default)] offpeak_start: i64, #[serde(default)] offpeak_end: i64 }
 #[derive(Deserialize)] struct PricePreviewReq { base_url: String, key: String, model: String }
+#[derive(Deserialize)] struct MarketUpstreamReq { base_url: String, key: String }
+async fn market_upstream_models(State(state): State<AppState>, h: HeaderMap, Json(req): Json<MarketUpstreamReq>) -> R<Json<serde_json::Value>> {
+    let _ = require_user(&state, &h).await?;
+    if !(req.base_url.starts_with("https://") || req.base_url.starts_with("http://")) { return Err(bad("invalid_url", "API 地址需为 http(s)")); }
+    if req.key.trim().is_empty() { return Err(bad("invalid_key", "请填写 API Key")); }
+    let base = req.base_url.trim().trim_end_matches('/').to_string();
+    let key = req.key.trim().to_string();
+    let url = format!("{}/models", base);
+    let resp = state.http.get(&url).bearer_auth(&key).timeout(Duration::from_secs(20)).send().await.map_err(|e| bad("upstream_unreachable", format!("无法连接上游: {}", e)))?;
+    if !resp.status().is_success() { return Err(bad("upstream_error", format!("上游返回 {}", resp.status()))); }
+    let body: serde_json::Value = resp.json().await.map_err(|_| bad("upstream_bad_json", "上游响应非 JSON"))?;
+    let ids: Vec<String> = body.get("data").and_then(|d| d.as_array()).map(|arr| arr.iter().filter_map(|m| m.get("id").and_then(|i| i.as_str()).map(|s| s.to_string())).collect()).unwrap_or_default();
+    if ids.is_empty() { return Err(bad("upstream_no_models", "上游未返回模型列表")); }
+    let pricing = fetch_upstream_pricing(&state, &base, &key).await.map(|(p, _)| p).unwrap_or_default();
+    let pmap: std::collections::HashMap<String, SyncedPrice> = pricing.into_iter().map(|p| (p.name.clone(), p)).collect();
+    let models: Vec<serde_json::Value> = ids.iter().map(|id| match pmap.get(id) {
+        Some(p) => serde_json::json!({"id":id,"priced":true,"input":p.input,"output":p.output,"cache_read":p.cache_read,"per_call":p.per_call,"billing_mode":p.billing_mode}),
+        None => serde_json::json!({"id":id,"priced":false,"input":0,"output":0,"cache_read":0,"per_call":0,"billing_mode":"token"}),
+    }).collect();
+    let count = models.len();
+    Ok(Json(serde_json::json!({"models":models,"count":count})))
+}
 #[derive(Deserialize)] struct ChannelImportReq { models: Vec<String>, #[serde(default)] replace: bool, #[serde(default)] update_prices: bool, #[serde(default)] price_ratio: f64 }
 #[derive(Deserialize)] struct PriceSyncReq { #[serde(default)] ratio: f64, #[serde(default)] dry_run: bool }
 #[derive(Deserialize)] struct AnnouncementReq { title: String, content: String, level: String, pinned: bool }
@@ -802,8 +824,6 @@ async fn market_free_create(State(state): State<AppState>, h: HeaderMap, Json(re
         let (points, shop): (i64, i64) = c.query_row("SELECT points, COALESCE(shop_enabled,1) FROM users WHERE id=?1", params![uid], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| notfound("用户"))?;
         if shop != 1 { return Err(err(StatusCode::FORBIDDEN, "shop_disabled", "玩家商店权限已关闭，请联系管理员")); }
         if points < FREE_PUBLISH_MIN_POINTS { return Err(bad("publish_condition", "发布玩家市场需账户余额 ≥ $1")); }
-        let exists: i64 = c.query_row("SELECT COUNT(*) FROM models WHERE id=?1 AND enabled=1", params![model], |r| r.get(0)).unwrap_or(0);
-        if exists == 0 { return Err(bad("unknown_model", "模型不在平台目录中")); }
         let active: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1", params![now()], |r| r.get(0)).unwrap_or(0);
         if active >= FREE_LISTING_CAP { return Err(conflict("市场上架已达上限 1000")); }
         let mine: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE seller_id=?1 AND kind='free' AND status='active' AND expires_at>?2", params![uid, now()], |r| r.get(0)).unwrap_or(0);
@@ -1366,7 +1386,16 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
     }
     let mq = model.clone();
     let mrow = rdb(&state, move |c| Ok(c.query_row("SELECT enabled, COALESCE(enable_groups,'[]') FROM models WHERE id=?1", params![mq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,String>(1)?))).ok())).await?;
-    let (menabled, eg_json) = mrow.ok_or_else(|| notfound("模型不可用：模型不在目录中"))?;
+    let (menabled, eg_json) = match mrow {
+        Some(v) => v,
+        None => {
+            // A model can be sold by a community listing without being in the official catalog.
+            let mq2 = model.clone();
+            let listed: i64 = rdb(&state, move |c| Ok(c.query_row("SELECT COUNT(*) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1 AND model=?2", params![now(), mq2], |r| r.get(0)).unwrap_or(0))).await?;
+            if listed == 0 { return Err(notfound("模型不可用：模型不在目录中")); }
+            (1, "[]".to_string())
+        }
+    };
     if menabled != 1 { return Err(notfound("模型已暂停")); }
     let egs: Vec<String> = serde_json::from_str(&eg_json).unwrap_or_default();
     if !egs.is_empty() && !egs.iter().any(|g| g == &kgroup) { return Err(err(StatusCode::FORBIDDEN, "group_not_allowed", "当前令牌分组不可用该模型")); }
@@ -2811,6 +2840,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/api/market/official", get(market_official_list))
         .route("/api/market/free", get(market_free_list).post(market_free_create))
         .route("/api/market/price-preview", post(market_price_preview))
+        .route("/api/market/upstream-models", post(market_upstream_models))
         .route("/api/market/free/{id}/renew", post(market_free_renew))
         .route("/api/market/free/{id}/vote", post(market_vote))
         .route("/admin/listings/{id}/status", post(admin_listing_status))

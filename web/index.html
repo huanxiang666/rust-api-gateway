@@ -56,11 +56,12 @@ svg{display:block}
 
 /* topbar */
 .topbar{position:fixed;inset:0 0 auto 0;height:var(--topbar-h);z-index:50;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:saturate(1.2) blur(8px);border-bottom:1px solid var(--border2)}
-.tb-in{max-width:1180px;height:100%;margin:0 auto;padding:0 28px;display:flex;align-items:center;gap:22px}
+.tb-in{max-width:1180px;height:100%;margin:0 auto;padding:0 24px;display:flex;align-items:center;gap:14px}
 .brand{display:flex;align-items:center;gap:10px;color:var(--text);font-weight:700;font-size:17px;letter-spacing:-.01em;flex-shrink:0}
 .brand-mark{width:30px;height:30px;border-radius:9px;background:var(--brand);color:var(--on-brand);display:grid;place-items:center;font-family:var(--sans);font-weight:700;font-size:15px}
-.tnav{display:flex;align-items:center;gap:2px;flex:1;min-width:0}
-.tnav a{padding:8px 12px;border-radius:8px;color:var(--text2);font-family:var(--sans);font-size:13.5px;font-weight:500;white-space:nowrap}
+.tnav{display:flex;align-items:center;gap:0;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.tnav::-webkit-scrollbar{display:none}
+.tnav a{padding:8px 10px;border-radius:8px;color:var(--text2);font-family:var(--sans);font-size:13px;font-weight:500;white-space:nowrap;flex:0 0 auto}
 .tnav a:hover{background:var(--surface2);color:var(--text)}
 .tnav a.active{color:var(--brand);background:var(--brand-soft);font-weight:600}
 .tacts{display:flex;align-items:center;gap:8px;flex-shrink:0}
@@ -392,6 +393,13 @@ textarea.input{height:auto;padding:10px 12px;resize:vertical}
   .vendor-list{flex-direction:row;flex-wrap:wrap;position:static}
   .spec div{grid-template-columns:1fr;gap:4px}
 }
+@media(max-width:1120px){
+  .nav-toggle{display:grid}
+  .tnav{display:none;position:absolute;top:var(--topbar-h);left:0;right:0;background:var(--bg);border-bottom:1px solid var(--border);padding:8px 16px 12px;flex-direction:column;align-items:stretch;box-shadow:var(--shadow);overflow:visible}
+  .tnav.open{display:flex}
+  .tnav a{padding:10px 12px;font-size:13.5px}
+  .tb-in{gap:10px}
+}
 @media(max-width:860px){
   .tb-in{padding:0 16px;gap:10px}
   .wrap{padding:0 16px}
@@ -465,7 +473,7 @@ free_note:'上架 30 天有效，可提前续期，过期自动清退；全平�
 col_publisher:'发布者',col_price_pair:'美元/百万（入/出）',col_expires:'到期',col_actions:'操作',
 renew:'续期',remove:'下架',renew_t:'续期上架',renew_s:'续期后有效期延长 30 天，确定？',rm_t:'下架商品',rm_s:'下架后不再展示，确定？',free_empty:'暂无上架',cap_label:'已上架 {n} / {cap}',
 free_pub_t:'上架玩家市场',free_pub_s:'仅限一个模型。需余额不少于 {min}，按量结算，你得 80%。',
-fp_title:'标题',fp_url:'API 地址（Base URL）',fp_key:'API Key',fp_model:'模型',fp_ok:'上架并发布',cancel:'取消',
+fp_fetch:'拉取模型',fp_fetch_hint:'填写 API 地址与 API Key 后点击「拉取模型」，模型名从上游 /models 获取。',fp_fetch_need:'请先填写 API 地址和 API Key',fp_fetch_none:'上游没有返回模型',fp_fetch_ok:'已获取 {n} 个模型',fp_model_empty:'请先拉取并选择模型',fp_no_price:'未定价',fp_title:'标题',fp_url:'API 地址（Base URL）',fp_key:'API Key',fp_model:'模型',fp_ok:'上架并发布',cancel:'取消',
 auth_login_t:'登录',auth_login_s:'登录后进入控制台。',auth_reg_t:'注册',auth_reg_s:'创建账号，验证码区分人机。',
 la_user:'用户名',la_pass:'密码',la_email:'邮箱（可选）',la_captcha:'验证码',
 auth_to_reg:'没有账号？<a href="/register" data-link>立即注册</a>',auth_to_login:'已有账号？<a href="/login" data-link>去登录</a>',
@@ -562,7 +570,7 @@ free_note:'Listings last 30 days, can be renewed early and are removed once expi
 col_publisher:'Publisher',col_price_pair:'USD / M (in / out)',col_expires:'Expires',col_actions:'Actions',
 renew:'Renew',remove:'Remove',renew_t:'Renew listing',renew_s:'Extends the listing by 30 days. Continue?',rm_t:'Remove listing',rm_s:'It will no longer be shown. Continue?',free_empty:'No listings yet',cap_label:'Listed {n} / {cap}',
 free_pub_t:'Publish to community market',free_pub_s:'One model only. Requires at least {min} balance; you receive 80% of metered charges.',
-fp_title:'Title',fp_url:'API base URL',fp_key:'API key',fp_model:'Model',fp_ok:'Publish',cancel:'Cancel',
+fp_fetch:'Fetch models',fp_fetch_hint:'Fill in the API base URL and key, then click Fetch models — names come from the upstream /models endpoint.',fp_fetch_need:'Enter the API base URL and key first',fp_fetch_none:'The upstream returned no models',fp_fetch_ok:'{n} models loaded',fp_model_empty:'Fetch and pick a model first',fp_no_price:'no price',fp_title:'Title',fp_url:'API base URL',fp_key:'API key',fp_model:'Model',fp_ok:'Publish',cancel:'Cancel',
 auth_login_t:'Log in',auth_login_s:'Sign in to open your console.',auth_reg_t:'Sign up',auth_reg_s:'Create an account; a captcha keeps bots out.',
 la_user:'Username',la_pass:'Password',la_email:'Email (optional)',la_captcha:'Captcha',
 auth_to_reg:'No account? <a href="/register" data-link>Sign up</a>',auth_to_login:'Already registered? <a href="/login" data-link>Log in</a>',
@@ -1005,12 +1013,12 @@ async function renderMarketFree(){
   }catch(e){$('#freeRows').innerHTML=emptyRow(8,'store',errMsg(e))}
 }
 async function openFreePublish(){
-  let models=[];try{models=(await api('/v1/models')).data||[]}catch(e){handleErr(e);return}
+  let upModels=[];
   openModal(`<h3>${T('free_pub_t')}</h3><p class="sub">${t('free_pub_s',{min:fmtUsd(freeInfo.min_points)})}</p>
     <label class="field"><span>${T('fp_title')}</span><input class="input" id="fpTitle"></label>
     <label class="field"><span>${T('fp_url')}</span><input class="input" id="fpUrl" placeholder="https://api.example.com/v1"></label>
     <label class="field"><span>${T('fp_key')}</span><input class="input" id="fpKey" placeholder="sk-..."></label>
-    <label class="field"><span>${T('fp_model')}</span><select class="select" id="fpModel">${models.map(m=>`<option value="${esc(m.id)}">${esc(m.id)}</option>`).join('')}</select></label>
+    <label class="field"><span>${T('fp_model')}</span><div class="tools" style="gap:8px"><select class="select" id="fpModel" style="flex:1"><option value="">${T('fp_model_empty')}</option></select><button type="button" class="btn btn-ghost btn-sm" id="fpFetch">${ic('refresh',14)} ${T('fp_fetch')}</button></div><span class="hint" id="fpFetchMsg">${T('fp_fetch_hint')}</span></label>
     <label class="field"><span>${T('fp_billing_mode')}</span><select class="select" id="fpMode"><option value="token">${T('fp_mode_token')}</option><option value="per_call">${T('fp_mode_call')}</option></select></label>
     <div id="fpTokenBox">
       <div class="form-grid">
@@ -1040,8 +1048,9 @@ async function openFreePublish(){
     $('#fpEarn').textContent=`${T('fp_fee_note')} · ${txt}`;
   };
   const modeToggle=()=>{const c=$('#fpMode').value==='per_call';$('#fpTokenBox').style.display=c?'none':'';$('#fpCallBox').style.display=c?'':'none';earn()};
-  const fillFromModel=()=>{const m=models.find(x=>x.id===$('#fpModel').value);if(m){$('#fpMode').value=m.billing_mode==='per_call'?'per_call':'token';$('#fpIn').value=microText(m.input_price_per_million);$('#fpOut').value=microText(m.output_price_per_million);$('#fpCache').value=microText(m.cache_read_price||0);$('#fpPerCall').value=microText(m.per_call_price||0);modeToggle()}};
-  $('#fpModel').onchange=fillFromModel;fillFromModel();
+  const fillFromModel=()=>{const m=upModels.find(x=>x.id===$('#fpModel').value);if(!m||!m.priced)return;if(m.billing_mode==='per_call'){$('#fpMode').value='per_call';$('#fpPerCall').value=microText(m.per_call||0)}else{$('#fpMode').value='token';$('#fpIn').value=microText(m.input||0);$('#fpOut').value=microText(m.output||0);$('#fpCache').value=microText(m.cache_read||0)}modeToggle()};
+  $('#fpModel').onchange=fillFromModel;
+  $('#fpFetch').onclick=async()=>{const msg=$('#fpFetchMsg');const url=$('#fpUrl').value.trim(),key=$('#fpKey').value.trim();if(!url||!key){msg.textContent=T('fp_fetch_need');return}msg.textContent='…';try{const r=await api('/api/market/upstream-models',{method:'POST',body:JSON.stringify({base_url:url,key})});upModels=r.models||[];const sel=$('#fpModel');if(!upModels.length){msg.textContent=T('fp_fetch_none');return}sel.innerHTML=upModels.map(m=>`<option value="${esc(m.id)}">${esc(m.id)}${m.priced?'':' · '+T('fp_no_price')}</option>`).join('');sel.value=upModels[0].id;fillFromModel();msg.textContent=t('fp_fetch_ok',{n:upModels.length})}catch(e){msg.textContent=errMsg(e)}};
   $('#fpMode').onchange=modeToggle;
   ['fpIn','fpOut','fpCache','fpPerCall','fpOffIn','fpOffOut'].forEach(id=>{const e=$('#'+id);if(e)e.oninput=earn});
   $('#mCancel').onclick=closeModal;
@@ -1053,6 +1062,7 @@ async function openFreePublish(){
       per_call_price:mode==='per_call'?usdToMicro($('#fpPerCall').value):0,
       offpeak_input_price:usdToMicro($('#fpOffIn').value)||0,offpeak_output_price:usdToMicro($('#fpOffOut').value)||0,offpeak_start:parseInt($('#fpOffStart').value,10)||0,offpeak_end:parseInt($('#fpOffEnd').value,10)||0};
     if(!body.title||!body.base_url||!body.key)return showToast(T('fp_title'));
+    if(!body.model)return showToast(T('fp_model_empty'));
     if(mode==='token'&&(!body.input_price||!body.output_price||isNaN(body.input_price)||isNaN(body.output_price)))return showToast(T('fp_in_price'));
     if(mode==='per_call'&&(!body.per_call_price||isNaN(body.per_call_price)))return showToast(T('fp_per_call'));
     try{await api('/api/market/free',{method:'POST',body:JSON.stringify(body)});closeModal();renderMarketFree()}catch(e){handleErr(e)}
