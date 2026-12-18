@@ -6,7 +6,8 @@
 - 已提供可执行的数据迁移材料：
   - `deploy/postgres/schema.sql`：从当前 SQLite 结构生成，`INTEGER PRIMARY KEY` 已改为 `BIGSERIAL PRIMARY KEY`，共 17 表 + 12 索引。
   - `tools/sqlite_to_postgres.py`：把 SQLite 数据导出为 PostgreSQL 可执行的 `INSERT` 批量 SQL。
-- 本机无 `psql`/`postgres`/Docker，**未在真实 Postgres 上验证** schema 与导入；不要把它当作已验收的切换。
+- 已用内置 PostgreSQL 16.2 实测：`schema.sql` 建 17 表 + 12 索引成功，SQLite 数据导入成功，`users/bills/listings` 行数与 SQLite 一致；`reset_sequences.sql` 已把 11 个整数 id 序列推进到最大值，导入后新增行不再冲突。
+- **运行时仍未切换**：以下第 1–8 项完成前，生产继续用 SQLite。
 
 ## 迁移步骤（数据层）
 
@@ -21,6 +22,7 @@ psql "$DATABASE_URL" -f deploy/postgres/schema.sql
 # 3. 导出并导入
 python3 tools/sqlite_to_postgres.py gateway.db > gateway_pg.sql
 psql "$DATABASE_URL" -f gateway_pg.sql
+psql "$DATABASE_URL" -f deploy/postgres/reset_sequences.sql
 
 # 4. 校验（示例）
 psql "$DATABASE_URL" -c "select count(*) from users; select count(*) from bills; select count(*) from listings;"

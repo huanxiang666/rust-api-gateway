@@ -64,7 +64,7 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - **玩家市场小额试跑**：市场页与发布弹窗加警告；绑定玩家上架的令牌额度自动收敛到管理员设定的 `market_budget_cap`（默认 $5，实测 $2 上限生效并返回 `capped=true`）
 - **价格变更记录**：新增 `price_audit`，记录手工改价、渠道导入、价格同步、定时计划的原价/新价/来源/操作者；运营页展示最近 50 条
 - **保留与清理**：`retention_days` 可配（0=永久，默认 60）；每小时按条数上限裁剪日志、清理过期上架/僵尸预授权，并执行 `PRAGMA optimize` + WAL checkpoint
-- **PostgreSQL**：本机无 Postgres 运行环境，**运行时尚未切换**；已提供 `deploy/postgres/schema.sql` 与 `tools/sqlite_to_postgres.py`，迁移步骤与代码改造清单见 [docs/postgres-migration.md](docs/postgres-migration.md)
+- **PostgreSQL**：本机无 Postgres 运行环境，**运行时尚未切换**；`deploy/postgres/schema.sql`、`tools/sqlite_to_postgres.py`、`deploy/postgres/reset_sequences.sql` 已在 PostgreSQL 16.2 上实测建表/导入/序列重置，运行时代码改造清单见 [docs/postgres-migration.md](docs/postgres-migration.md)
 - **验证**：单测 20/20；v15 live 13/13（RPM、并发、预算上限、价格审计、保留设置）；浏览器 0 JS 错误
 
 ## v0.14 新增（预授权守卫、失败计费、玩家店铺、定时同步、日志上限）
