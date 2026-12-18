@@ -56,12 +56,11 @@ svg{display:block}
 
 /* topbar */
 .topbar{position:fixed;inset:0 0 auto 0;height:var(--topbar-h);z-index:50;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:saturate(1.2) blur(8px);border-bottom:1px solid var(--border2)}
-.tb-in{max-width:1180px;height:100%;margin:0 auto;padding:0 24px;display:flex;align-items:center;gap:14px}
+.tb-in{max-width:1180px;height:100%;margin:0 auto;padding:0 28px;display:flex;align-items:center;gap:22px}
 .brand{display:flex;align-items:center;gap:10px;color:var(--text);font-weight:700;font-size:17px;letter-spacing:-.01em;flex-shrink:0}
 .brand-mark{width:30px;height:30px;border-radius:9px;background:var(--brand);color:var(--on-brand);display:grid;place-items:center;font-family:var(--sans);font-weight:700;font-size:15px}
-.tnav{display:flex;align-items:center;gap:0;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
-.tnav::-webkit-scrollbar{display:none}
-.tnav a{padding:8px 10px;border-radius:8px;color:var(--text2);font-family:var(--sans);font-size:13px;font-weight:500;white-space:nowrap;flex:0 0 auto}
+.tnav{display:flex;align-items:center;gap:2px;flex:1;min-width:0}
+.tnav a{padding:8px 12px;border-radius:8px;color:var(--text2);font-family:var(--sans);font-size:13.5px;font-weight:500;white-space:nowrap}
 .tnav a:hover{background:var(--surface2);color:var(--text)}
 .tnav a.active{color:var(--brand);background:var(--brand-soft);font-weight:600}
 .tacts{display:flex;align-items:center;gap:8px;flex-shrink:0}
@@ -393,13 +392,6 @@ textarea.input{height:auto;padding:10px 12px;resize:vertical}
   .vendor-list{flex-direction:row;flex-wrap:wrap;position:static}
   .spec div{grid-template-columns:1fr;gap:4px}
 }
-@media(max-width:1120px){
-  .nav-toggle{display:grid}
-  .tnav{display:none;position:absolute;top:var(--topbar-h);left:0;right:0;background:var(--bg);border-bottom:1px solid var(--border);padding:8px 16px 12px;flex-direction:column;align-items:stretch;box-shadow:var(--shadow);overflow:visible}
-  .tnav.open{display:flex}
-  .tnav a{padding:10px 12px;font-size:13.5px}
-  .tb-in{gap:10px}
-}
 @media(max-width:860px){
   .tb-in{padding:0 16px;gap:10px}
   .wrap{padding:0 16px}
@@ -538,7 +530,7 @@ site_name_en:'站点名称（英文）',site_hero_title_en:'首页主标题（�
 site_download_links:'下载链接（中文，每行：名称|URL|说明）',site_download_links_hint:'每行一条，用竖线分隔名称、地址与说明；英文界面使用下面的英文链接。',site_download_links_en:'Download links (English, one per line: name|URL|note)',
 edit:'编辑',delete:'删除',enable:'启用',
 listings_empty:'你还没有玩家市场上架。发布后用户可在玩家市场搜索并绑定令牌调用。',go_publish:'去发布上架',am_restore:'批量恢复',
-err_invalid_key:'API Key 无效或已撤销',
+col_ttft:'首字延迟',bill_token:'按量',col_tps:'生成速度',col_cache_rate:'缓存率',col_billing:'计费',u_search_ph:'搜索用户名 / 邮箱 / ID',u_page_info:'第 {p} / {n} 页 · 共 {total} 人',u_prev:'上一页',u_next:'下一页',u_ban:'封禁',u_unban:'解封',u_ban_t:'封禁用户',u_ban_hours:'封禁时长',u_ban_1h:'1 小时',u_ban_1d:'1 天',u_ban_7d:'7 天',u_ban_30d:'30 天',u_ban_perm:'永久',u_banned:'已封禁',u_banned_until:'封禁至 {t}',ip_bans_t:'IP 封禁',ip_bans_s:'封禁该 IP 的登录与 API 调用，到期自动解封。',ip_addr:'IP 地址',ip_hours:'时长（小时）',ip_reason:'原因',ip_ban_add:'封禁 IP',ip_ban_none:'暂无 IP 封禁',ip_until:'解封时间',col_groups:'访问分组',all_groups:'全部分组',channel_sources:'来源渠道',usage_30d:'近 30 天用量',usage_30d_unit:'tokens',err_account_banned:'账号已被封禁',err_ip_banned:'IP 已被封禁',err_invalid_key:'API Key 无效或已撤销',
 },
 en:{
 nav_home:'Home',nav_pricing:'Models',nav_rankings:'Rankings',nav_official:'Official',nav_free:'Community',nav_console:'Console',
@@ -630,20 +622,25 @@ platform_catalog:'Platform catalog',key_scope:'Call scope',key_scope_hint:'Use t
 deposit_badge:'Deposit',no_rating:'No ratings',admin_delist:'Delist',admin_delist_s:'Delisting disables routing and bound keys immediately. Confirm?',shop_enabled:'Player shop',shop_on:'Enabled',shop_off:'Disabled',deposit_lb:'Deposit (USD)',ops_t:'Ops & logs',ops_guard:'Spend safety guard (%)',ops_fail:'Failed request fee (%)',ops_markup:'Default markup (%)',ops_loglimit:'Log row limit',ops_clear:'Clear logs',ops_counts:'Rows now',ops_clear_t:'Clear logs',ops_clear_s:'Deletes call events, bills and ledger rows. This cannot be undone. Confirm?',ops_cleared:'Cleared',plans_t:'Scheduled sync',plans_s:'Pull upstream prices on a schedule per channel; empty model means all imported models.',plans_add:'Add plan',plans_model:'Model (empty = all)',plans_all:'All models',plans_ratio:'Markup ratio',plans_interval:'Interval (minutes)',plans_last:'Last run',plans_none:'No plans yet',plans_on:'On',plans_off:'Paused',pause:'Pause',
 key_conc:'Max concurrency (0 = inherit)',key_rpm:'Requests per minute (0 = inherit)',market_cap_hint:'Player listings should be tested with a small budget; bound key quota is capped at',market_capped:'Player-market key quota was capped by the admin limit',ops_conc:'Default key concurrency (0 = unlimited)',ops_rpm:'Default key RPM (0 = unlimited)',ops_iprpm:'Default IP RPM (0 = unlimited)',ops_budget:'Player market key budget cap (USD, 0 = unlimited)',ops_retention:'Log retention days (0 = default 60)',pa_source:'Source',pa_old:'Old (input/output)',pa_new:'New (input/output)',pa_time:'Time',nav_ann:'Announcements',nav_downloads:'Downloads',official_category:'Official category',category_note:'{g} · official pricing',category_help:'Category guide',category_label:'Category',ann_t:'Announcements',ann_s:'Site announcements and maintenance notices.',ann_empty:'No announcements yet',dl_t:'Downloads',dl_s:'Single binary, multi-platform; unzip and run.',dl_latest:'Latest release',dl_get:'Download',dl_deploy:'Deploy',dl_deploy_hint:'Point GATEWAY_DATA_DIR at your data directory; the first run initializes SQLite and keys.',dl_sha_hint:'Checksums and release page',dl_open:'Open releases',dl_fallback:'Could not read the GitHub release; open the release page directly.',
 market_search_ph:'Search listing code / model / seller',player_label:'Player',category_general:'General',category_light:'Lightweight',category_pro:'High-performance',category_deal:'Discount',
-nav_notices:'Downloads / Notices',dl_links:'Downloads',dl_links_empty:'No download links yet',dl_get:'Download',
+nav_notices:'Downloads',dl_links:'Downloads',dl_links_empty:'No download links yet',dl_get:'Download',
 site_name_en:'Site name (English)',site_hero_title_en:'Hero title (English)',site_hero_sub_en:'Hero subtitle (English)',site_seo_title_en:'SEO title (English)',site_seo_desc_en:'SEO description (English)',site_terms_en:'Terms of service (English)',
 site_download_links_en:'Download links (English, one per line: name|URL|note)',site_download_links:'Download links (Chinese, one per line: name|URL|note)',site_download_links_hint:'One per line, separated by pipes: name, URL and note; the English UI uses the English list below.',
 edit:'Edit',delete:'Delete',enable:'Enable',
 listings_empty:'You have no community listings yet. Publish one and users can search and bind a key to it.',go_publish:'Publish a listing',am_restore:'Restore selected',
-err_invalid_key:'Invalid or revoked API key',
+col_ttft:'TTFT',bill_token:'Metered',col_tps:'TPS',col_cache_rate:'Cache hit',col_billing:'Billing',u_search_ph:'Search username / email / ID',u_page_info:'Page {p} / {n} · {total} users',u_prev:'Prev',u_next:'Next',u_ban:'Ban',u_unban:'Unban',u_ban_t:'Ban user',u_ban_hours:'Ban duration',u_ban_1h:'1 hour',u_ban_1d:'1 day',u_ban_7d:'7 days',u_ban_30d:'30 days',u_ban_perm:'Permanent',u_banned:'Banned',u_banned_until:'Banned until {t}',ip_bans_t:'IP bans',ip_bans_s:'Blocked IPs cannot sign in or call the API; the ban expires automatically.',ip_addr:'IP address',ip_hours:'Duration (hours)',ip_reason:'Reason',ip_ban_add:'Ban IP',ip_ban_none:'No IP bans',ip_until:'Expires',col_groups:'Access groups',all_groups:'All groups',channel_sources:'Channels',usage_30d:'30-day usage',usage_30d_unit:'tokens',err_account_banned:'Account banned',err_ip_banned:'IP banned',err_invalid_key:'Invalid or revoked API key',
 }};
 const T=k=>{const v=(D[lang]&&D[lang][k])!==undefined?D[lang][k]:D.zh[k];return v===undefined?k:v};
 const t=(k,vars)=>{let s=T(k);if(typeof s!=='string')return s;if(vars)for(const[a,b]of Object.entries(vars))s=s.replaceAll('{'+a+'}',b);return s};
-const ERRMAP={unauthorized:'err_unauth',invalid_credentials:'err_invalid_credentials',captcha_required:'err_captcha_required',admin_required:'err_admin',insufficient_points:'err_points',captcha_wrong:'err_captcha_wrong',captcha_invalid:'err_captcha_invalid',user_exists:'err_user_exists',wrong_password:'err_wrong_password',weak_password:'err_weak_password',self_transfer:'err_self_transfer',not_found:'err_not_found',conflict:'err_conflict',single_model:'err_single_model',publish_condition:'err_publish_condition',unknown_model:'err_unknown_model',not_owner:'err_not_owner',model_unavailable:'err_model_unavailable',invalid_amount:'err_invalid_amount',invalid_username:'err_invalid_username',invalid_key:'err_invalid_key',token_disabled:'err_token_disabled',token_expired:'err_token_expired',token_exhausted:'err_token_exhausted',model_not_allowed:'err_model_not_allowed',account_disabled:'err_account_disabled',self_role:'err_self_role',last_admin:'err_last_admin',model_in_use:'err_model_in_use',admin_protect:'err_admin_protect',self_disable:'err_self_disable',invalid_role:'err_invalid_role',invalid_quota:'err_invalid_quota',invalid_expiry:'err_invalid_expiry',invalid_weight:'err_invalid_weight',invalid_email:'err_invalid_email'};
+const ERRMAP={unauthorized:'err_unauth',account_banned:'err_account_banned',ip_banned:'err_ip_banned',invalid_credentials:'err_invalid_credentials',captcha_required:'err_captcha_required',admin_required:'err_admin',insufficient_points:'err_points',captcha_wrong:'err_captcha_wrong',captcha_invalid:'err_captcha_invalid',user_exists:'err_user_exists',wrong_password:'err_wrong_password',weak_password:'err_weak_password',self_transfer:'err_self_transfer',not_found:'err_not_found',conflict:'err_conflict',single_model:'err_single_model',publish_condition:'err_publish_condition',unknown_model:'err_unknown_model',not_owner:'err_not_owner',model_unavailable:'err_model_unavailable',invalid_amount:'err_invalid_amount',invalid_username:'err_invalid_username',invalid_key:'err_invalid_key',token_disabled:'err_token_disabled',token_expired:'err_token_expired',token_exhausted:'err_token_exhausted',model_not_allowed:'err_model_not_allowed',account_disabled:'err_account_disabled',self_role:'err_self_role',last_admin:'err_last_admin',model_in_use:'err_model_in_use',admin_protect:'err_admin_protect',self_disable:'err_self_disable',invalid_role:'err_invalid_role',invalid_quota:'err_invalid_quota',invalid_expiry:'err_invalid_expiry',invalid_weight:'err_invalid_weight',invalid_email:'err_invalid_email'};
 const errMsg=e=>{if(e&&e.code&&ERRMAP[e.code])return t(ERRMAP[e.code]);return (e&&e.message)||T('err_generic')};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtDate=v=>v?new Date(v*1000).toLocaleString(lang==='zh'?'zh-CN':'en-US',{hour12:false}):T('no_data');
 const fmtUsd=m=>{const v=(Number(m)||0)/1000000;if(v===0)return '$0';const a=Math.abs(v);const d=a>=1?4:a>=0.01?6:8;let s=v.toFixed(d);s=s.replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'');return '$'+s};
+const fmtTtft=ms=>!ms?T('no_data'):(ms>=1000?(ms/1000).toFixed(2)+' s':ms+' ms');
+const tpsOf=b=>{const d=(b.duration_ms||0)/1000;return d>0?((b.output_tokens||0)/d):null};
+const fmtBillTps=b=>{const v=tpsOf(b);return v==null?T('no_data'):v.toFixed(1)+' tok/s'};
+const cacheRateOf=b=>{const i=b.input_tokens||0;return i>0?((b.cached_tokens||0)/i*100):null};
+const fmtCacheRate=b=>{const v=cacheRateOf(b);return v==null?T('no_data'):v.toFixed(1)+'%'};
 const usdToMicro=s=>{s=String(s??'').trim().replace(/[$,\s]/g,'');if(!s)return 0;let neg=s.startsWith('-');if(neg)s=s.slice(1);if(!/^\d*(\.\d*)?$/.test(s))return NaN;const [a,b='']=s.split('.');const frac=(b+'000000').slice(0,6);const v=BigInt(a||'0')*1000000n+BigInt(frac);return Number(neg?-v:v)};
 const microText=v=>String((Number(v)||0)/1000000);
 const fmtLatency=ms=>{ms=Number(ms)||0;return ms>=1000?(ms/1000).toFixed(2)+'s':Math.round(ms)+'ms'};
@@ -815,12 +812,14 @@ async function renderHome(){
 }
 
 /* ---------- pricing page ---------- */
-const pstate={vendor:'all',view:'card',unit:'M',search:'',sort:'default',group:'',groupChosen:false};
-function pricingHTML(container,data,vendors,metrics,groups){
+const pstate={vendor:'all',view:'card',unit:'M',search:'',sort:'default',group:'',groupChosen:false,agroup:''};
+function pricingHTML(container,data,vendors,metrics,groups,acGroups){
   groups=(groups&&groups.length)?groups:[{name:'default',ratio:1,description:''}];
+  acGroups=acGroups||[];
   const countFor=g=>data.filter(m=>(m.category||'通用')===g.name).length;
   let gsel=groups.find(g=>g.name===pstate.group)||groups.find(g=>g.name==='全部')||groups[0];
-  const inGroup=m=>gsel.name==='全部'||(m.category||'通用')===gsel.name;
+  const inAccess=m=>!pstate.agroup||(m.source!=='player'&&((m.enable_groups||[]).length===0||(m.enable_groups||[]).includes(pstate.agroup)));
+  const inGroup=m=>(gsel.name==='全部'||(m.category||'通用')===gsel.name)&&inAccess(m);
   const counts={};data.filter(inGroup).forEach(m=>{const v=provOf(m);counts[v]=(counts[v]||0)+1});
   const vlist=['all',...vendors];
   let list=data.filter(inGroup).filter(m=>pstate.vendor==='all'||provOf(m)===pstate.vendor);
@@ -832,9 +831,11 @@ function pricingHTML(container,data,vendors,metrics,groups){
   const hasTiers=m=>Array.isArray(m.tiers)&&m.tiers.length>1;
   const firstTier=m=>hasTiers(m)?m.tiers[0]:null;
   const perCall=m=>m.billing_mode==='per_call';
-  const mTag=m=>{if(perCall(m))return `<span class="mtag off">${T('official_label')}</span><span class="mtag tiered">${T('per_call_tag')}</span>`;let h=`<span class="mtag off">${T('official_label')}</span>`;if(hasTiers(m))h+=`<span class="mtag tiered">${T('tiered_tag')}</span>`;const cr=(firstTier(m)&&firstTier(m).cache_read_price)||m.cache_read_price;if(cr>0)h+=`<span class="mtag cache">${T('cache_read')} ${num(cr)}</span>`;const off=(m.offpeak_start!==m.offpeak_end)&&((m.offpeak_input_price>0)||(m.offpeak_output_price>0));if(off)h+=`<span class="mtag off">${T('offpeak')} ${m.offpeak_start}–${m.offpeak_end}</span>`;return h;};
+  const srcTag=m=>m.source==='player'?`<span class="mtag off" style="border-color:var(--brand);color:var(--brand)">${T('player_label')}</span>`:`<span class="mtag off">${T('official_label')}</span>`;
+  const chHtml=m=>(m.channels&&m.channels.length)?`<div class="cell-sub" style="margin:2px 0 4px">${T('channel_sources')}: ${esc(m.channels.join(' · '))}</div>`:'';
+  const mTag=m=>{if(perCall(m))return srcTag(m)+`<span class="mtag tiered">${T('per_call_tag')}</span>`;let h=srcTag(m);if(hasTiers(m))h+=`<span class="mtag tiered">${T('tiered_tag')}</span>`;const cr=(firstTier(m)&&firstTier(m).cache_read_price)||m.cache_read_price;if(cr>0)h+=`<span class="mtag cache">${T('cache_read')} ${num(cr)}</span>`;const off=(m.offpeak_start!==m.offpeak_end)&&((m.offpeak_input_price>0)||(m.offpeak_output_price>0));if(off)h+=`<span class="mtag off">${T('offpeak')} ${m.offpeak_start}–${m.offpeak_end}</span>`;return h;};
   const metricHtml=id=>{const x=metrics&&metrics[id];if(!x||!x.requests)return `<span class="hint">${T('m_no_data')}</span>`;return `<span class="hint" style="color:var(--text2)">${(x.success_rate*100).toFixed(2)}% · ${fmtLatency(x.latency_ms)} · ${fmtTps(x.tps)}</span>`;};
-  const groupBar=`<div class="gchips"><span class="hint">${T('official_category')}</span>${groups.map(g=>`<button type="button" class="gchip ${g.name===gsel.name?'active':''}" data-g="${esc(g.name)}">${esc(g.name)}</button>`).join('')}<button type="button" class="ghelp" id="groupHelp">${T('group_help')}</button></div>`;
+  const groupBar=`<div class="gchips"><span class="hint">${T('official_category')}</span>${groups.map(g=>`<button type="button" class="gchip ${g.name===gsel.name?'active':''}" data-g="${esc(g.name)}">${esc(g.name)}</button>`).join('')}<button type="button" class="ghelp" id="groupHelp">${T('group_help')}</button></div>`+(acGroups.length?`<div class="gchips"><span class="hint">${T('pricing_group')}</span><button type="button" class="gchip ${pstate.agroup?'':'active'}" data-ag="">${T('all_groups')}</button>${acGroups.map(g=>`<button type="button" class="gchip ${pstate.agroup===g?'active':''}" data-ag="${esc(g)}">${esc(g)}</button>`).join('')}</div>`:'');
   const toolbar=`<div class="tools" style="justify-content:space-between;margin-bottom:14px">
     <span class="hint"><b style="color:var(--text);font-size:13px">${list.length}</b> ${T('models_count')} · ${t('category_note',{g:esc(gsel.name)})}</span>
     <div class="tools">
@@ -847,19 +848,20 @@ function pricingHTML(container,data,vendors,metrics,groups){
   const cardIn=m=>firstTier(m)?num(firstTier(m).input_price):num(m.input_price_per_million);
   const cardOut=m=>firstTier(m)?num(firstTier(m).output_price):num(m.output_price_per_million);
   const body=pstate.view==='card'
-    ?`<div class="model-grid">${list.length?list.map(m=>`<div class="mcard"><div class="top">${vicon(m.id||m.name||'',34)}<div><h3>${esc(m.name)}</h3><div class="prov">${esc(provOf(m))}</div></div></div><div class="desc">${esc(m.description||T('no_desc'))}</div><p class="billtag">${T('bill_metered')}</p>${perCall(m)?`<div class="prices"><span><small>${T('per_call')}</small><b>${fmtUsd(m.per_call_price)}</b><small>${T('per_call_unit')}</small></span></div>`:`<div class="prices"><span><small>${T('col_in')}</small><b>${cardIn(m)}</b><small>${T('per_m_pts')}</small></span><span><small>${T('col_out')}</small><b>${cardOut(m)}</b><small>${T('per_m_pts')}</small></span></div>`}<div class="mtags">${mTag(m)}</div><div class="mfoot">${metricHtml(m.id)}<button type="button" class="btn btn-ghost btn-sm" data-detail="${esc(m.id)}">${T('detail')}</button></div></div>`).join(''):`<div class="empty">${ic('list',30)}${T('empty_models')}</div>`}</div>`
-    :`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_model')}</th><th>${T('col_provider')}</th><th>${T('col_in')} (${pstate.unit})</th><th>${T('col_out')} (${pstate.unit})</th><th>${T('col_status')}</th><th></th></tr></thead><tbody>${list.length?list.map(m=>`<tr><td><div style="display:flex;align-items:center;gap:10px">${vicon(m.id||m.name||'',28)}<div><div class="cell-main">${esc(m.name)}</div><div class="cell-sub mono">${esc(m.id)}</div></div></div></td><td>${esc(provOf(m))}</td><td class="num">${perCall(m)?fmtUsd(m.per_call_price)+T('per_call_unit'):cardIn(m)}</td><td class="num">${perCall(m)?'—':cardOut(m)}</td><td>${metricHtml(m.id)}</td><td style="text-align:right"><button type="button" class="btn btn-ghost btn-sm" data-detail="${esc(m.id)}">${T('detail')}</button></td></tr>`).join(''):emptyRow(6,'list',T('empty_models'))}</tbody></table></div></div>`;
+    ?`<div class="model-grid">${list.length?list.map(m=>`<div class="mcard"><div class="top">${vicon(m.id||m.name||'',34)}<div><h3>${esc(m.name)}</h3><div class="prov">${esc(provOf(m))}</div></div></div><div class="desc">${esc(m.description||T('no_desc'))}</div>${chHtml(m)}<p class="billtag">${T('bill_metered')}</p>${perCall(m)?`<div class="prices"><span><small>${T('per_call')}</small><b>${fmtUsd(m.per_call_price)}</b><small>${T('per_call_unit')}</small></span></div>`:`<div class="prices"><span><small>${T('col_in')}</small><b>${cardIn(m)}</b><small>${T('per_m_pts')}</small></span><span><small>${T('col_out')}</small><b>${cardOut(m)}</b><small>${T('per_m_pts')}</small></span></div>`}<div class="mtags">${mTag(m)}</div><div class="mfoot">${metricHtml(m.id)}<button type="button" class="btn btn-ghost btn-sm" data-detail="${esc((m.source||'official')+':'+m.id)}">${T('detail')}</button></div></div>`).join(''):`<div class="empty">${ic('list',30)}${T('empty_models')}</div>`}</div>`
+    :`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_model')}</th><th>${T('col_provider')}</th><th>${T('col_in')} (${pstate.unit})</th><th>${T('col_out')} (${pstate.unit})</th><th>${T('col_status')}</th><th></th></tr></thead><tbody>${list.length?list.map(m=>`<tr><td><div style="display:flex;align-items:center;gap:10px">${vicon(m.id||m.name||'',28)}<div><div class="cell-main">${esc(m.name)}</div><div class="cell-sub mono">${esc(m.id)}</div></div></div></td><td>${esc(provOf(m))}</td><td class="num">${perCall(m)?fmtUsd(m.per_call_price)+T('per_call_unit'):cardIn(m)}</td><td class="num">${perCall(m)?'—':cardOut(m)}</td><td>${metricHtml(m.id)}</td><td style="text-align:right"><button type="button" class="btn btn-ghost btn-sm" data-detail="${esc((m.source||'official')+':'+m.id)}">${T('detail')}</button></td></tr>`).join(''):emptyRow(6,'list',T('empty_models'))}</tbody></table></div></div>`;
   container.innerHTML=`<div class="pricing-layout"><div>${sidebar}</div><div>${groupBar}${toolbar}${body}</div></div>`;
-  container.querySelectorAll('.gchip').forEach(b=>b.onclick=()=>{pstate.group=b.dataset.g;pstate.groupChosen=true;pricingHTML(container,data,vendors,metrics,groups)});
+  container.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{pstate.group=b.dataset.g;pstate.groupChosen=true;pricingHTML(container,data,vendors,metrics,groups,acGroups)});
+  container.querySelectorAll('[data-ag]').forEach(b=>b.onclick=()=>{pstate.agroup=b.dataset.ag;pricingHTML(container,data,vendors,metrics,groups,acGroups)});
   const gh=container.querySelector('#groupHelp');if(gh)gh.onclick=openGroupHelp;
-  container.querySelectorAll('.vendor-item').forEach(b=>b.onclick=()=>{pstate.vendor=b.dataset.v;pricingHTML(container,data,vendors,metrics,groups)});
+  container.querySelectorAll('.vendor-item').forEach(b=>b.onclick=()=>{pstate.vendor=b.dataset.v;pricingHTML(container,data,vendors,metrics,groups,acGroups)});
   const ps=container.querySelector('#pSearch');
-  if(ps){ps.oninput=()=>{pstate.search=ps.value;pricingHTML(container,data,vendors,metrics,groups);const np=container.querySelector('#pSearch');if(np){np.focus();try{np.setSelectionRange(np.value.length,np.value.length)}catch{}}}}
-  const sortEl=container.querySelector('#pSort');if(sortEl)sortEl.onchange=e=>{pstate.sort=e.target.value;pricingHTML(container,data,vendors,metrics,groups)};
-  container.querySelectorAll('#pUnit button').forEach(b=>b.onclick=()=>{pstate.unit=b.dataset.u;pricingHTML(container,data,vendors,metrics,groups)});
-  container.querySelectorAll('#pView button').forEach(b=>b.onclick=()=>{pstate.view=b.dataset.v;pricingHTML(container,data,vendors,metrics,groups)});
+  if(ps){ps.oninput=()=>{pstate.search=ps.value;pricingHTML(container,data,vendors,metrics,groups,acGroups);const np=container.querySelector('#pSearch');if(np){np.focus();try{np.setSelectionRange(np.value.length,np.value.length)}catch{}}}}
+  const sortEl=container.querySelector('#pSort');if(sortEl)sortEl.onchange=e=>{pstate.sort=e.target.value;pricingHTML(container,data,vendors,metrics,groups,acGroups)};
+  container.querySelectorAll('#pUnit button').forEach(b=>b.onclick=()=>{pstate.unit=b.dataset.u;pricingHTML(container,data,vendors,metrics,groups,acGroups)});
+  container.querySelectorAll('#pView button').forEach(b=>b.onclick=()=>{pstate.view=b.dataset.v;pricingHTML(container,data,vendors,metrics,groups,acGroups)});
   container.querySelectorAll('[data-detail]').forEach(b=>b.onclick=()=>{
-    const m=data.find(x=>x.id===b.dataset.detail);if(!m)return;
+    const dk=b.dataset.detail;const m=data.find(x=>((x.source||'official')+':'+x.id)===dk);if(!m)return;
     const tlist=hasTiers(m)?m.tiers:[];
     let priceHtml='';
     if(perCall(m)){
@@ -876,7 +878,7 @@ function pricingHTML(container,data,vendors,metrics,groups){
       <div><dt>${T('offpeak')} (${T('offpeak_hours')})</dt><dd class="num">${(m.offpeak_start!==m.offpeak_end)&&((m.offpeak_input_price>0)||(m.offpeak_output_price>0))?`${m.offpeak_start}–${m.offpeak_end} · ${priceOf(m.offpeak_input_price||m.input_price_per_million,'M')} / ${priceOf(m.offpeak_output_price||m.output_price_per_million,'M')}`:'—'}</dd></div>
       <div><dt>${T('category_label')}</dt><dd>${esc(m.category||'通用')}</dd></div></dl>`;
     }
-    openModal(`<h3 style="display:flex;align-items:center;gap:10px">${vicon(m.id||m.name||'',30)}<span>${esc(m.name)}</span><span class="mono hint">${esc(m.id)}</span></h3><p class="sub">${t('category_note',{g:esc(gsel.name)})}</p>${priceHtml}<div class="modal-actions"><button class="btn btn-primary" id="mDone">${T('close')}</button></div>`);
+    openModal(`<h3 style="display:flex;align-items:center;gap:10px">${vicon(m.id||m.name||'',30)}<span>${esc(m.name)}</span><span class="mono hint">${esc(m.id)}</span></h3><p class="sub">${t('category_note',{g:esc(gsel.name)})}</p>${chHtml(m)}${priceHtml}<div class="modal-actions"><button class="btn btn-primary" id="mDone">${T('close')}</button></div>`);
     $('#mDone').onclick=closeModal;
   });
 }
@@ -943,7 +945,7 @@ async function renderDownloadsPage(){
 async function renderPricingPage(){
   document.title=T('nav_pricing')+' · '+siteName();
   app.innerHTML=`<div class="page">${phead(T('pricing_t'),T('pricing_s'))}<div class="wrap" style="padding-bottom:56px"><div id="pricingBox"><div class="empty">…</div></div></div></div>`;
-  try{const [r,mt]=await Promise.all([api('/v1/models'),api('/api/metrics').catch(()=>null)]);const models=r.data||[];const cats=[{name:'全部',ratio:1},...Array.from(new Set(models.map(m=>m.category||'通用'))).map(n=>({name:n,ratio:1}))];pricingHTML($('#pricingBox'),models,r.vendors||[],(mt&&mt.models)||{},cats)}catch(e){$('#pricingBox').innerHTML=`<div class="empty">${esc(errMsg(e))}</div>`}
+  try{const [r,mt]=await Promise.all([api('/api/plaza'),api('/api/metrics').catch(()=>null)]);const models=r.data||[];const cats=[{name:'全部',ratio:1},...Array.from(new Set(models.map(m=>m.category||'通用'))).map(n=>({name:n,ratio:1}))];pricingHTML($('#pricingBox'),models,r.vendors||[],(mt&&mt.models)||{},cats,(r.groups||[]).map(g=>g.name))}catch(e){$('#pricingBox').innerHTML=`<div class="empty">${esc(errMsg(e))}</div>`}
 }
 
 /* ---------- rankings page ---------- */
@@ -971,19 +973,25 @@ async function renderMarketOfficial(){
   app.innerHTML=`<div class="page">${phead(T('off_t'),T('off_s'))}<div class="wrap" style="padding-bottom:56px">
     <div class="notice brass">${T('off_note')}</div>
     <div class="tabs" id="offCats"></div>
+    <div class="tabs" id="offGroups" style="border-bottom:0;margin-bottom:10px"></div>
     <div id="offBox"><div class="empty">…</div></div></div></div>`;
   try{
-    const r=await api('/v1/models');const models=r.data||[];
+    const [r,gr]=await Promise.all([api('/v1/models'),api('/api/groups').catch(()=>({}))]);
+    const models=(r.data||[]).slice().sort((a,b)=>(b.usage_30d||0)-(a.usage_30d||0)||String(a.id).localeCompare(String(b.id)));
     const cats=['全部',...Array.from(new Set(models.map(m=>m.category||'通用')))];
-    let sel=cats[0];
+    const ags=['',...new Set((gr.data||[]).map(g=>g.name))];
+    let sel=cats[0],asel='';
     const draw=()=>{
       $('#offCats').innerHTML=cats.map(c=>`<button type="button" class="tab ${c===sel?'active':''}" data-oc="${esc(c)}">${esc(c)}</button>`).join('');
+      $('#offGroups').innerHTML=ags.length>1?`<span class="hint" style="align-self:center;margin-right:6px">${T('pricing_group')}</span>`+ags.map(g=>`<button type="button" class="tab ${g===asel?'active':''}" data-og="${esc(g)}">${g?esc(g):T('all_groups')}</button>`).join(''):'';
       $('#offCats').querySelectorAll('[data-oc]').forEach(b=>b.onclick=()=>{sel=b.dataset.oc;draw()});
-      const list=models.filter(m=>sel==='全部'||(m.category||'通用')===sel);
+      $('#offGroups').querySelectorAll('[data-og]').forEach(b=>b.onclick=()=>{asel=b.dataset.og;draw()});
+      const list=models.filter(m=>(sel==='全部'||(m.category||'通用')===sel)&&(!asel||(m.enable_groups||[]).length===0||(m.enable_groups||[]).includes(asel)));
       $('#offBox').innerHTML=list.length?`<div class="model-grid">${list.map(m=>{
         const pc=m.billing_mode==='per_call';
         const price=pc?`<span><small>${T('per_call')}</small><b>${fmtUsd(m.per_call_price)}</b><small>${T('per_call_unit')}</small></span>`:`<span><small>${T('col_in')}</small><b>${fmtUsd(m.input_price_per_million)}</b><small>${T('per_m_pts')}</small></span><span><small>${T('col_out')}</small><b>${fmtUsd(m.output_price_per_million)}</b><small>${T('per_m_pts')}</small></span>`;
-        return `<div class="mcard"><div class="top">${vicon(m.id||m.name,34)}<div><h3>${esc(m.name)}</h3><div class="prov">${esc(m.provider||T('no_data'))}</div></div><span class="badge brand" style="margin-left:auto">${T('official_label')}</span></div><div class="desc">${esc(m.description||T('no_desc'))}</div><div class="tools" style="gap:6px;margin:2px 0 6px"><span class="badge gray">${esc(m.category||'通用')}</span></div><div class="prices">${price}</div><div class="tools" style="margin-top:10px"><a class="btn btn-ghost btn-sm" href="/pricing" data-link>${T('nav_pricing')}</a></div></div>`;
+        const chs=(m.channels||[]).length?`<div class="cell-sub" style="margin:4px 0">${T('channel_sources')}: ${esc(m.channels.join(' · '))}</div>`:'';
+        return `<div class="mcard"><div class="top">${vicon(m.id||m.name,34)}<div><h3>${esc(m.name)}</h3><div class="prov">${esc(m.provider||T('no_data'))}</div></div><span class="badge brand" style="margin-left:auto">${T('official_label')}</span></div><div class="desc">${esc(m.description||T('no_desc'))}</div><div class="tools" style="gap:6px;margin:2px 0 6px"><span class="badge gray">${esc(m.category||'通用')}</span></div>${chs}<div class="prices">${price}</div><div class="hint" style="margin-top:8px">${T('usage_30d')}: <b>${(m.usage_30d||0).toLocaleString()}</b> ${T('usage_30d_unit')} · ${(m.requests_30d||0).toLocaleString()} ${T('col_calls')}</div><div class="tools" style="margin-top:10px"><a class="btn btn-ghost btn-sm" href="/pricing" data-link>${T('nav_pricing')}</a></div></div>`;
       }).join('')}</div>`:`<div class="empty">${T('empty')}</div>`;
     };
     draw();
@@ -1002,7 +1010,7 @@ async function renderMarketFree(){
     $('#freeRows').innerHTML=rows.length?rows.map((l,i)=>{
       const own=session&&l.seller===session.username;
       const votes=session&&!own?`<button type="button" class="btn btn-ghost btn-sm" data-frv="1" data-fid="${l.id}">👍 ${l.likes||0}</button> <button type="button" class="btn btn-ghost btn-sm" data-frv="-1" data-fid="${l.id}">👎 ${l.dislikes||0}</button>`:'';
-      const adminBtn=session&&session.role===1?`<button type="button" class="btn btn-danger btn-sm" data-fra="${l.id}">${T('admin_delist')}</button>`:'';
+      const adminBtn=session&&session.role===1&&!own?`<button type="button" class="btn btn-danger btn-sm" data-fra="${l.id}">${T('admin_delist')}</button>`:'';
       const actions=session?`<td style="white-space:nowrap;text-align:right">${own?`<button type="button" class="btn btn-ghost btn-sm" data-frn="${l.id}">${T('renew')}</button> <button type="button" class="btn btn-danger btn-sm" data-frm="${l.id}">${T('remove')}</button>`:''} ${votes} ${adminBtn}</td>`:'';
       return `<tr><td><span class="rank-num ${i<3?'top':''}">${i+1}</span></td><td><div class="cell-main mono">${vicon(l.model,20)} ${esc(l.model)} <span class="badge brass">${T('player_label')}</span></div><div class="cell-sub">${esc(l.code)} · ${esc(l.title)}</div></td><td>${esc(l.seller)}${l.deposit>0?` <span class="badge green">${T('deposit_badge')} ${fmtUsd(l.deposit)}</span>`:''}<div class="cell-sub">${l.good_rate!=null?'👍 '+Math.round(l.good_rate*100)+'% ('+l.likes+'/'+(l.likes+l.dislikes)+')':T('no_rating')}</div></td><td class="num">${l.billing_mode==='per_call'?fmtUsd(l.per_call_price)+T('per_call_unit'):fmtUsd(l.input_price)+" / "+fmtUsd(l.output_price)}</td><td class="num">${l.usage}</td><td>${rateHtml(l.success_rate)}</td><td class="num">${fmtDate(l.expires_at)}</td>${actions}</tr>`;
     }).join(''):emptyRow(session?8:7,'store',T('free_empty'));
@@ -1215,8 +1223,8 @@ PAGES.dashboard=async m=>{
 PAGES.keys=async m=>{
   setMain(m,head(T('p_keys'),T('keys_s'),`<button class="btn btn-primary btn-sm" id="kNew">${ic('plus',15)} ${T('key_new')}</button>`)+`<div class="panel"><div class="ph"><h2>${T('api_addr')}</h2><span class="hint">${T('api_addr_s')}</span></div><div class="pb" id="apiBases"></div></div><div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_name')}</th><th>${T('col_prefix')}</th><th>${T('col_status')}</th><th>${T('u_group')}</th><th>${T('key_scope')}</th><th>${T('col_quota')}</th><th>${T('col_expires')}</th><th>${T('col_last_used')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="kRows"></tbody></table></div></div>`);
   const bases=apiBaseUrls();$('#apiBases').innerHTML=bases.map(u=>`<div class="addr"><code>${esc(u)}</code><button type="button" class="btn btn-ghost btn-sm" data-cp="${esc(u)}">${T('copy')}</button></div>`).join('');$('#apiBases').querySelectorAll('[data-cp]').forEach(b=>b.onclick=()=>copyText(b.dataset.cp));
-  let groups=[],listings=[],marketCap=5000000;
-  try{const [gr,mk]=await Promise.all([api('/api/groups').catch(()=>null),api('/api/market/free').catch(()=>null)]);groups=(gr&&gr.data)||[];listings=(mk&&mk.data)||[];marketCap=(mk&&mk.budget_cap)||5000000}catch(e){}
+  let groups=[],listings=[],marketCap=5000000,myGroup='default';
+  try{const [gr,mk,me0]=await Promise.all([api('/api/groups').catch(()=>null),api('/api/market/free').catch(()=>null),api('/api/me').catch(()=>null)]);groups=(gr&&gr.data)||[];listings=(mk&&mk.data)||[];marketCap=(mk&&mk.budget_cap)||5000000;if(me0){myGroup=me0.group_name||'default';if(me0.role!==1){groups=groups.filter(g=>g.name===myGroup)}}}catch(e){}
   const gopts=sel=>groups.map(g=>`<option value="${esc(g.name)}"${g.name===sel?' selected':''}>${esc(g.name)}</option>`).join('');
   const sopts=(sel,q='')=>{const k=String(q||'').toLowerCase();const ls=listings.filter(l=>!k||(l.code+' '+l.model+' '+(l.seller||'')).toLowerCase().includes(k));return `<option value="0"${!sel?' selected':''}>${T('platform_catalog')}</option>`+ls.map(l=>`<option value="${l.id}"${String(l.id)===String(sel)?' selected':''}>${esc(l.code)} · ${esc(l.model)} · ${esc(l.seller||'')} · ${l.billing_mode==='per_call'?fmtUsd(l.per_call_price)+'/次':fmtUsd(l.input_price)+'/'+fmtUsd(l.output_price)}</option>`).join('')};
   const keyModal=k=>{
@@ -1224,7 +1232,7 @@ PAGES.keys=async m=>{
     openModal(`<h3>${edit?T('key_edit_t'):T('key_new_t')}</h3><p class="sub">${T('key_new_s')}</p>
       <label class="field"><span>${T('key_name_lb')}</span><input class="input" id="nkName" value="${esc(edit?k.name:'')}"></label>
       <label class="field"><span>${T('key_scope')}</span><input class="input" id="nkListingSearch" placeholder="${T('market_search_ph')}" style="display:none;margin-bottom:6px"><select class="select" id="nkScope">${sopts(edit?k.listing_id:0)}</select><span class="hint">${T('key_scope_hint')}</span><span class="hint" id="nkCapHint"></span></label>
-      <label class="field"><span>${T('u_group')}</span><select class="select" id="nkGrp">${gopts(edit?(k.group_name||'default'):'default')}</select></label>
+      <label class="field"><span>${T('u_group')}</span><select class="select" id="nkGrp">${gopts(edit?(k.group_name||myGroup):myGroup)}</select></label>
       <div class="form-grid">
         <label class="field"><span>${T('lb_quota')}</span><input class="input" id="nkQuota" type="number" min="0" step="0.01" value="${edit?microText(k.quota_limit):0}"></label>
         <label class="field"><span>${T('lb_expires')}</span><input class="input" id="nkExp" type="datetime-local" value="${edit?toLocalInput(k.expired_at):''}"></label>
@@ -1280,19 +1288,19 @@ PAGES.points=async m=>{
 };
 PAGES.bills=async m=>{
   let models=[];try{models=(await api('/v1/models')).data||[]}catch{}
-  setMain(m,head(T('p_bills'),T('bills_s'))+`<div class="stats" id="blStats"></div><div class="panel"><div class="ph"><h2>${T('bills_detail')}</h2><div class="tools"><span class="hint" id="blCount"></span><select class="select" id="blModel" style="width:auto"><option value="">${T('all_models')}</option>${models.map(x=>`<option value="${esc(x.id)}">${esc(x.id)}</option>`).join('')}</select>${daysSel('blDays',7)}<button class="btn btn-ghost btn-sm" id="blR">${ic('refresh',15)} ${T('query')}</button></div></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_time')}</th><th>${T('col_model')}</th><th>${T('col_in_tok')}</th><th>${T('col_out_tok')}</th><th>${T('col_cost')}</th><th>${T('col_status')}</th></tr></thead><tbody id="blRows"></tbody></table></div></div>`);
+  setMain(m,head(T('p_bills'),T('bills_s'))+`<div class="stats" id="blStats"></div><div class="panel"><div class="ph"><h2>${T('bills_detail')}</h2><div class="tools"><span class="hint" id="blCount"></span><select class="select" id="blModel" style="width:auto"><option value="">${T('all_models')}</option>${models.map(x=>`<option value="${esc(x.id)}">${esc(x.id)}</option>`).join('')}</select>${daysSel('blDays',7)}<select class="select" id="blLimit" style="width:auto"><option value="100">100</option><option value="500">500</option><option value="1000">1,000</option></select><button class="btn btn-ghost btn-sm" id="blR">${ic('refresh',15)} ${T('query')}</button></div></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_time')}</th><th>${T('col_model')}</th><th>${T('col_in_tok')}</th><th>${T('col_out_tok')}</th><th>${T('col_ttft')}</th><th>${T('col_tps')}</th><th>${T('col_cache_rate')}</th><th>${T('col_billing')}</th><th>${T('col_cost')}</th><th>${T('col_status')}</th></tr></thead><tbody id="blRows"></tbody></table></div></div>`);
   const load=async()=>{
     try{
-      const days=$('#blDays').value,model=$('#blModel').value;const end=Math.floor(Date.now()/1000),start=end-parseInt(days,10)*86400;
-      const [r,st]=await Promise.all([api('/api/user/bills?days='+days+'&limit=100'+(model?'&model='+encodeURIComponent(model):'')),api('/api/log/self/stat?start_timestamp='+start+'&end_timestamp='+end)]);
+      const days=$('#blDays').value,model=$('#blModel').value,limit=$('#blLimit').value||'100';const end=Math.floor(Date.now()/1000),start=end-parseInt(days,10)*86400;
+      const [r,st]=await Promise.all([api('/api/user/bills?days='+days+'&limit='+limit+(model?'&model='+encodeURIComponent(model):'')),api('/api/log/self/stat?start_timestamp='+start+'&end_timestamp='+end)]);
       const d=st.data||{};
       $('#blStats').innerHTML=`<div class="stat"><div class="lb">${T('col_calls')}</div><div class="vl">${d.total_count||0}</div><div class="nt">${T('bills_range_nt')}</div></div><div class="stat"><div class="lb">${T('st_points')}</div><div class="vl">${fmtUsd(d.total_quota)}</div><div class="nt">${T('st_points_nt')}</div></div><div class="stat"><div class="lb">${T('col_in_tok')}</div><div class="vl">${d.prompt_tokens||0}</div></div><div class="stat"><div class="lb">${T('col_out_tok')}</div><div class="vl">${d.completion_tokens||0}</div></div>`;
       const tb=$('#blRows');$('#blCount').textContent=`${T('total_matched')}: ${r.total??0} · ${T('col_cost')}: ${fmtUsd(r.total_amount)}`;
-      if(!(r.data||[]).length){tb.innerHTML=emptyRow(6,'chart',T('empty'));return}
-      tb.innerHTML=r.data.map(b=>`<tr><td class="num">${fmtDate(b.created_at)}</td><td class="cell-main">${esc(b.model)}</td><td class="num">${b.input_tokens}</td><td class="num">${b.output_tokens}</td><td class="num">${fmtUsd(b.amount)}</td><td>${badge(b.status,'gray')}</td></tr>`).join('');
+      if(!(r.data||[]).length){tb.innerHTML=emptyRow(10,'chart',T('empty'));return}
+      tb.innerHTML=r.data.map(b=>`<tr><td class="num">${fmtDate(b.created_at)}</td><td class="cell-main">${esc(b.model)}${b.billing_mode==='per_call'?' '+badge(T('per_call'),'brand'):''}</td><td class="num">${b.input_tokens}</td><td class="num">${b.output_tokens}</td><td class="num">${fmtTtft(b.ttfb_ms)}</td><td class="num">${fmtBillTps(b)}</td><td class="num">${fmtCacheRate(b)}</td><td>${b.billing_mode==='per_call'?badge(T('per_call'),'brand'):badge(T('bill_token'),'gray')}</td><td class="num">${fmtUsd(b.amount)}</td><td>${badge(b.status,'gray')}</td></tr>`).join('');
     }catch(e){handleErr(e)}
   };
-  $('#blR').onclick=load;$('#blDays').onchange=load;$('#blModel').onchange=load;load();
+  $('#blR').onclick=load;$('#blDays').onchange=load;$('#blModel').onchange=load;$('#blLimit').onchange=load;load();
 };
 PAGES.listings=async m=>{
   setMain(m,head(T('p_listings'),T('listings_s'))+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_model_title')}</th><th>${T('col_url')}</th><th>${T('col_usage')}</th><th>${T('col_status')}</th><th>${T('col_expires')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="lsRows"></tbody></table></div></div>`);
@@ -1382,8 +1390,8 @@ PAGES.modeladmin=async m=>{
     <div class="field full"><span>${T('ma_tiers')}</span><div class="tierbox"><table class="tiertbl"><thead><tr><th>${T('tier_name')}</th><th>${T('tier_ctx')}</th><th>${T('col_in')}</th><th>${T('col_out')}</th><th>${T('cache_read')}</th><th>${T('cache_write_30m')}</th><th>${T('cache_write_12h')}</th><th></th></tr></thead><tbody id="maTierRows"></tbody></table></div><button type="button" class="btn btn-ghost btn-sm" id="maTierAdd" style="margin-top:8px">${ic('plus',14)} ${T('tier_add')}</button></div>
     <div class="field full" style="flex-direction:row;gap:8px"><button class="btn btn-primary" id="maSave">${T('ma_save')}</button><button class="btn btn-ghost" id="maNew">${T('ma_new')}</button></div>
   </div><p class="hint">${T('model_price_hint')} · ${T('model_draft_hint')}</p></div></div>
-  <div class="panel"><div class="pb" style="padding-bottom:0"><div class="batchbar"><label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" class="chk" id="maAll"><span>${T('batch_sel')}</span></label><button type="button" class="btn btn-ghost btn-sm" id="maBatchOn">${T('batch_enable')}</button><button type="button" class="btn btn-ghost btn-sm" id="maBatchOff">${T('batch_disable')}</button><button type="button" class="btn btn-danger btn-sm" id="maBatchDel">${T('batch_delete')}</button></div></div>
-  <div class="tbl-wrap"><table class="tbl"><thead><tr><th style="width:32px"></th><th>${T('col_model')}</th><th>${T('ma_provider')}</th><th>${T('col_in')}</th><th>${T('col_out')}</th><th>${T('col_status')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="maRows"><tr><td colspan="7"><div class="empty">…</div></td></tr></tbody></table></div></div>`);
+  <div class="panel"><div class="pb" style="padding-bottom:0"><div class="batchbar"><label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" class="chk" id="maAll"><span>${T('batch_sel')}</span></label><button type="button" class="btn btn-ghost btn-sm" id="maBatchOn">${T('batch_enable')}</button><button type="button" class="btn btn-ghost btn-sm" id="maBatchOff">${T('batch_disable')}</button><button type="button" class="btn btn-danger btn-sm" id="maBatchDel">${T('batch_delete')}</button></div><div class="tools" style="padding:8px 14px;border-top:1px solid var(--border2)"><span class="hint">${T('col_groups')}</span><select class="select" id="maGrpFilter" style="width:auto"><option value="">${T('all_groups')}</option>${groups.map(g=>`<option value="${esc(g.name)}">${esc(g.name)}</option>`).join('')}</select></div></div>
+  <div class="tbl-wrap"><table class="tbl"><thead><tr><th style="width:32px"></th><th>${T('col_model')}</th><th>${T('ma_provider')}</th><th>${T('col_in')}</th><th>${T('col_out')}</th><th>${T('col_groups')}</th><th>${T('col_status')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="maRows"><tr><td colspan="8"><div class="empty">…</div></td></tr></tbody></table></div></div>`);
   const tierRow=(t={})=>{
     const v=k=>microText(t[k]||0);
     return `<tr><td><input class="input" data-tf="name" style="min-width:96px" value="${esc(t.name||'')}"></td><td><input class="input" data-tf="max_context" type="number" min="0" style="min-width:110px" value="${t.max_context??''}" placeholder="${T('tier_ctx_ph')}"></td><td><input class="input" data-tf="input_price" type="number" min="0" step="0.0001" style="min-width:92px" value="${v('input_price')}"></td><td><input class="input" data-tf="output_price" type="number" min="0" step="0.0001" style="min-width:92px" value="${v('output_price')}"></td><td><input class="input" data-tf="cache_read_price" type="number" min="0" step="0.0001" style="min-width:92px" value="${v('cache_read_price')}"></td><td><input class="input" data-tf="cache_write_price" type="number" min="0" step="0.0001" style="min-width:92px" value="${v('cache_write_price')}"></td><td><input class="input" data-tf="cache_write_12h_price" type="number" min="0" step="0.0001" style="min-width:92px" value="${v('cache_write_12h_price')}"></td><td><button type="button" class="btn btn-danger btn-sm" data-trm>${T('tier_remove')}</button></td></tr>`;
@@ -1400,19 +1408,24 @@ PAGES.modeladmin=async m=>{
     const body={id,name:$('#maName').value.trim()||id,provider:$('#maProv').value.trim(),description:$('#maDesc').value,input_price:num($('#maIn').value),output_price:num($('#maOut').value),cache_read_price:num($('#maCacheIn').value),cache_write_price:num($('#maCacheOut').value),cache_write_12h_price:num($('#maCache12').value),offpeak_input_price:num($('#maOffIn').value),offpeak_output_price:num($('#maOffOut').value),offpeak_start:parseInt($('#maOffStart').value,10)||0,offpeak_end:parseInt($('#maOffEnd').value,10)||0,currency:'USD',minor_digits:0,enabled:$('#maEn').value==='1',enable_groups:[...document.querySelectorAll('.maGrp:checked')].map(x=>x.value),tiers:readTiers(),billing_mode:$('#maMode').value,per_call_price:num($('#maPerCall').value),category:$('#maCat').value};
     try{await api('/admin/models/save',{method:'POST',body:JSON.stringify(body)});showToast(T('saved'));PAGES.modeladmin(m)}catch(e){handleErr(e)}
   };
-  try{const r=await api('/admin/models');const tb=$('#maRows');
-    if(!(r.data||[]).length){tb.innerHTML=emptyRow(7,'list',T('empty_models'));return}
-    tb.innerHTML=r.data.map(x=>`<tr><td><input type="checkbox" class="chk maChk" value="${esc(x.id)}"></td><td><div class="cell-main">${esc(x.name)}</div><div class="cell-sub mono">${esc(x.id)}${x.tiers&&x.tiers.length?' · '+x.tiers.length+' '+T('tier'):''}</div></td><td>${esc(x.provider||T('no_data'))}</td><td class="num">${fmtUsd(x.input_price)}</td><td class="num">${fmtUsd(x.output_price)}</td><td>${x.enabled?badge(T('enabled_lb'),'green'):badge(T('disabled_lb'),'gray')}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-ed="${esc(x.id)}">${T('ma_edit')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ms="${esc(x.id)}">${x.enabled?T('ma_pause'):T('ma_enable')}</button> <button type="button" class="btn btn-danger btn-sm" data-md="${esc(x.id)}">${T('ma_del')}</button></td></tr>`).join('');
-    tb.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{const x=r.data.find(z=>z.id===b.dataset.ed);if(!x)return;
+  let allModels=[];let grpFilter='';
+  const draw=()=>{
+    const tb=$('#maRows');const list=allModels.filter(x=>!grpFilter||(x.enable_groups||[]).includes(grpFilter));
+    if(!list.length){tb.innerHTML=emptyRow(8,'list',T('empty_models'));return}
+    tb.innerHTML=list.map(x=>{const gs=(x.enable_groups||[]).map(g=>badge(esc(g),'gray')).join(' ');const chs=(x.channels||[]).map(c=>`<span class="badge gray">${esc(c)}</span>`).join(' ');
+      return `<tr><td><input type="checkbox" class="chk maChk" value="${esc(x.id)}"></td><td><div class="cell-main">${esc(x.name)}</div><div class="cell-sub mono">${esc(x.id)}${x.tiers&&x.tiers.length?' · '+x.tiers.length+' '+T('tier'):''}</div>${chs?`<div class="cell-sub">${T('channel_sources')}: ${chs}</div>`:''}</td><td>${esc(x.provider||T('no_data'))}</td><td class="num">${fmtUsd(x.input_price)}</td><td class="num">${fmtUsd(x.output_price)}</td><td>${gs||`<span class="hint">${T('all_groups')}</span>`}</td><td>${x.enabled?badge(T('enabled_lb'),'green'):badge(T('disabled_lb'),'gray')}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-ed="${esc(x.id)}">${T('ma_edit')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ms="${esc(x.id)}">${x.enabled?T('ma_pause'):T('ma_enable')}</button> <button type="button" class="btn btn-danger btn-sm" data-md="${esc(x.id)}">${T('ma_del')}</button></td></tr>`}).join('');
+    tb.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{const x=list.find(z=>z.id===b.dataset.ed);if(!x)return;
       $('#maId').value=x.id;$('#maName').value=x.name;$('#maProv').value=x.provider||'';$('#maDesc').value=x.description||'';
       $('#maIn').value=microText(x.input_price);$('#maOut').value=microText(x.output_price);$('#maCacheIn').value=microText(x.cache_read_price||0);$('#maCacheOut').value=microText(x.cache_write_price||0);$('#maCache12').value=microText(x.cache_write_12h_price||0);
       $('#maOffIn').value=microText(x.offpeak_input_price||0);$('#maOffOut').value=microText(x.offpeak_output_price||0);$('#maOffStart').value=x.offpeak_start||0;$('#maOffEnd').value=x.offpeak_end||0;$('#maEn').value=x.enabled?'1':'0';$('#maMode').value=x.billing_mode||'token';$('#maPerCall').value=microText(x.per_call_price||0);$('#maCat').value=x.category||'通用';
       document.querySelectorAll('.maGrp').forEach(c=>c.checked=(x.enable_groups||[]).includes(c.value));
       $('#maTierRows').innerHTML='';((x.tiers)||[]).forEach(t=>addRow(t));
       window.scrollTo({top:0,behavior:'smooth'})});
-    tb.querySelectorAll('[data-ms]').forEach(b=>b.onclick=async()=>{const x=r.data.find(z=>z.id===b.dataset.ms);try{const r2=await api('/admin/models/'+encodeURIComponent(x.id)+'/status',{method:'POST',body:JSON.stringify({enabled:!x.enabled})});showToast(r2.message||'✓');PAGES.modeladmin(m)}catch(e){handleErr(e)}});
+    tb.querySelectorAll('[data-ms]').forEach(b=>b.onclick=async()=>{const x=list.find(z=>z.id===b.dataset.ms);try{const r2=await api('/admin/models/'+encodeURIComponent(x.id)+'/status',{method:'POST',body:JSON.stringify({enabled:!x.enabled})});showToast(r2.message||'✓');PAGES.modeladmin(m)}catch(e){handleErr(e)}});
     tb.querySelectorAll('[data-md]').forEach(b=>b.onclick=()=>confirmModal(T('ma_del_t'),T('ma_del_s'),async()=>{try{await api('/admin/models/'+encodeURIComponent(b.dataset.md),{method:'DELETE'});showToast(T('saved'));PAGES.modeladmin(m)}catch(e){handleErr(e)}}));
-  }catch(e){handleErr(e)}
+  };
+  try{const r=await api('/admin/models');allModels=r.data||[];draw()}catch(e){handleErr(e)}
+  $('#maGrpFilter').onchange=e=>{grpFilter=e.target.value;draw()};
   const sel=()=>[...document.querySelectorAll('.maChk:checked')].map(x=>x.value);
   $('#maAll').onchange=e=>document.querySelectorAll('.maChk').forEach(x=>x.checked=e.target.checked);
   const batch=async action=>{const ids=sel();if(!ids.length)return showToast(T('batch_none'));try{const x=await api('/admin/models/batch',{method:'POST',body:JSON.stringify({ids,action})});showToast(t('batch_done',{n:x.done,m:(x.skipped||[]).length}));PAGES.modeladmin(m)}catch(e){handleErr(e)}};
@@ -1557,7 +1570,9 @@ async function openPriceCheck(c,m){
 PAGES.users=async m=>{
   let groups=[];try{groups=(await api('/admin/groups')).data||[]}catch(e){}
   const gopts=sel=>groups.map(g=>`<option value="${esc(g.name)}"${g.name===sel?' selected':''}>${esc(g.name)}</option>`).join('');
-  setMain(m,head(T('p_users'),T('users_s'),`<button class="btn btn-primary btn-sm" id="uNew">${ic('plus',15)} ${T('u_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>ID</th><th>${T('la_user')}</th><th>${T('col_role')}</th><th>${T('u_group')}</th><th>${T('col_points')}</th><th>${T('col_status')}</th><th>${T('col_last')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="uRows"></tbody></table></div></div>`);
+  const st={q:'',page:1,size:20,pages:1,total:0};
+  setMain(m,head(T('p_users'),T('users_s'),`<button class="btn btn-primary btn-sm" id="uNew">${ic('plus',15)} ${T('u_new')}</button>`)+`<div class="panel"><div class="pb" style="padding-bottom:0"><div class="tools"><input class="input" id="uSearch" style="width:220px" placeholder="${T('u_search_ph')}"><button class="btn btn-ghost btn-sm" id="uSearchBtn">${T('query')}</button><select class="select" id="uSize" style="width:auto"><option value="20">20</option><option value="50">50</option><option value="100">100</option></select></div></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>ID</th><th>${T('la_user')}</th><th>${T('col_role')}</th><th>${T('u_group')}</th><th>${T('col_points')}</th><th>${T('col_status')}</th><th>${T('col_last')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="uRows"></tbody></table></div><div class="tools" style="padding:10px 14px;justify-content:space-between"><span class="hint" id="uPageInfo"></span><div class="tools"><button class="btn btn-ghost btn-sm" id="uPrev">${T('u_prev')}</button><button class="btn btn-ghost btn-sm" id="uNext">${T('u_next')}</button></div></div></div>
+  <div class="panel" style="margin-top:14px"><div class="ph"><h2>${T('ip_bans_t')}</h2><span class="hint">${T('ip_bans_s')}</span></div><div class="pb"><div class="tools" style="align-items:flex-end;margin-bottom:10px"><label class="field" style="margin:0"><span>${T('ip_addr')}</span><input class="input" id="ipAddr" placeholder="1.2.3.4"></label><label class="field" style="margin:0"><span>${T('ip_hours')}</span><input class="input" id="ipHours" type="number" min="1" value="24"></label><label class="field" style="margin:0"><span>${T('ip_reason')}</span><input class="input" id="ipReason"></label><button class="btn btn-danger btn-sm" id="ipBanBtn">${T('ip_ban_add')}</button></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('ip_addr')}</th><th>${T('ip_hours')}</th><th>${T('ip_until')}</th><th>${T('ip_reason')}</th><th></th></tr></thead><tbody id="ipRows"></tbody></table></div></div></div>`);
   $('#uNew').onclick=()=>{
     openModal(`<h3>${T('u_new')}</h3><label class="field"><span>${T('la_user')}</span><input class="input" id="uName"></label><label class="field"><span>${T('u_pass')}</span><input class="input" id="uPass" type="password"></label><label class="field"><span>${T('la_email')}</span><input class="input" id="uEmail"></label><label class="field"><span>${T('u_points')}</span><input class="input" id="uPoints" type="number" min="0" step="0.01" value="0"></label><label class="field"><span>${T('u_group')}</span><select class="select" id="uGrp">${gopts('default')}</select><span class="hint">${T('user_group_hint')}</span></label><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="uOk">${T('create')}</button></div>`);
     $('#mCancel').onclick=closeModal;
@@ -1577,26 +1592,49 @@ PAGES.users=async m=>{
     $('#mCancel').onclick=closeModal;
     $('#ueOk').onclick=async()=>{const body={email:$('#ueEmail').value.trim(),role:parseInt($('#ueRole').value,10),password:$('#uePass').value,group_name:$('#ueGrp').value};try{await api('/admin/users/'+u.id,{method:'PUT',body:JSON.stringify(body)});await api('/admin/users/'+u.id+'/shop',{method:'POST',body:JSON.stringify({shop_enabled:$('#ueShop').value==='1',deposit:usdToMicro($('#ueDep').value)||0})});closeModal();showToast(T('saved'));PAGES.users(m)}catch(e){handleErr(e)}};
   };
-  try{const r=await api('/admin/users');const tb=$('#uRows');
-    tb.innerHTML=r.data.map(u=>`<tr><td class="num">${u.id}</td><td><div class="cell-main">${esc(u.username)}</div><div class="cell-sub">${esc(u.email||T('no_data'))}</div></td><td>${u.role===1?badge(T('u_role_admin'),'brand'):badge(T('u_role_user'),'gray')}</td><td>${badge(esc(u.group_name||'default'),'gray')}${u.shop_enabled===false?' '+badge(T('shop_off'),'red'):''}${(u.deposit||0)>0?`<div class="cell-sub">${T('deposit_badge')} ${fmtUsd(u.deposit)}</div>`:''}</td><td class="num" style="font-weight:600">${fmtUsd(u.points)}</td><td>${u.active?badge(T('ch_enabled'),'green'):badge(T('ch_paused'),'amber')}</td><td class="num">${fmtDate(u.last_active)}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-p="${u.id}" data-n="${esc(u.username)}">${T('u_pts_btn')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ue="${u.id}">${T('u_edit')}</button>${u.role!==1?` <button type="button" class="btn btn-ghost btn-sm" data-us="${u.id}">${u.active?T('u_pause'):T('u_enable')}</button> <button type="button" class="btn btn-danger btn-sm" data-d="${u.id}">${T('u_del')}</button>`:''}</td></tr>`).join('');
-    tb.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{
-      openModal(`<h3>${t('up_t',{n:b.dataset.n})}</h3><p class="sub">${T('up_s')}</p><label class="field"><span>${T('up_delta')}</span><input class="input" id="apD" type="number" step="0.01" placeholder="1.00 或 -1.00"></label><label class="field"><span>${T('up_note')}</span><input class="input" id="apN"></label><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="apOk">${T('up_ok')}</button></div>`);
-      $('#mCancel').onclick=closeModal;
-      $('#apOk').onclick=async()=>{const d=usdToMicro($('#apD').value);if(!d||isNaN(d))return showToast(T('up_delta'));try{await api('/admin/users/'+b.dataset.p+'/points',{method:'POST',body:JSON.stringify({delta:d,note:$('#apN').value.trim()})});closeModal();PAGES.users(m)}catch(e){handleErr(e)}};
-    });
-    tb.querySelectorAll('[data-ue]').forEach(b=>b.onclick=()=>userModal(r.data.find(x=>String(x.id)===b.dataset.ue)));
-    tb.querySelectorAll('[data-us]').forEach(b=>b.onclick=async()=>{const u=r.data.find(x=>String(x.id)===b.dataset.us);try{const r2=await api('/admin/users/'+u.id+'/status',{method:'POST',body:JSON.stringify({active:!u.active})});showToast(r2.message||'✓');PAGES.users(m)}catch(e){handleErr(e)}});
-    tb.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>confirmModal(T('ud_t'),T('ud_s'),async()=>{try{await api('/admin/users/'+b.dataset.d,{method:'DELETE'});PAGES.users(m)}catch(e){handleErr(e)}}));
-  }catch(e){handleErr(e)}
+  const banModal=u=>{
+    const opts=[u.banned?`<option value="0">${T('u_unban')}</option>`:'',`<option value="1">${T('u_ban_1h')}</option>`,`<option value="24" selected>${T('u_ban_1d')}</option>`,`<option value="168">${T('u_ban_7d')}</option>`,`<option value="720">${T('u_ban_30d')}</option>`,`<option value="87600">${T('u_ban_perm')}</option>`].join('');
+    openModal(`<h3>${T('u_ban_t')}</h3><p class="sub">${esc(u.username)} · ID ${u.id}${u.banned?` · ${t('u_banned_until',{t:fmtDate(u.banned_until)})}`:''}</p><label class="field"><span>${T('u_ban_hours')}</span><select class="select" id="ubHours">${opts}</select></label><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-danger" id="ubOk">${T('save')}</button></div>`);
+    $('#mCancel').onclick=closeModal;
+    $('#ubOk').onclick=async()=>{const hours=parseInt($('#ubHours').value,10);try{await api('/admin/users/'+u.id+'/ban',{method:'POST',body:JSON.stringify({hours})});closeModal();showToast(T('saved'));load()}catch(e){handleErr(e)}};
+  };
+  const load=async()=>{
+    try{const r=await api('/admin/users?q='+encodeURIComponent(st.q)+'&page='+st.page+'&size='+st.size);st.page=r.page||1;st.pages=r.pages||1;st.total=r.total||0;
+      $('#uPageInfo').textContent=t('u_page_info',{p:st.page,n:st.pages,total:st.total});
+      const tb=$('#uRows');
+      if(!(r.data||[]).length){tb.innerHTML=emptyRow(8,'users',T('empty'));return}
+      tb.innerHTML=r.data.map(u=>`<tr><td class="num">${u.id}</td><td><div class="cell-main">${esc(u.username)}</div><div class="cell-sub">${esc(u.email||T('no_data'))}</div></td><td>${u.role===1?badge(T('u_role_admin'),'brand'):badge(T('u_role_user'),'gray')}</td><td>${badge(esc(u.group_name||'default'),'gray')}${u.shop_enabled===false?' '+badge(T('shop_off'),'red'):''}${(u.deposit||0)>0?`<div class="cell-sub">${T('deposit_badge')} ${fmtUsd(u.deposit)}</div>`:''}</td><td class="num" style="font-weight:600">${fmtUsd(u.points)}</td><td>${u.active?badge(T('ch_enabled'),'green'):badge(T('ch_paused'),'amber')}${u.banned?' '+badge(T('u_banned'),'red'):''}</td><td class="num">${fmtDate(u.last_active)}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-p="${u.id}" data-n="${esc(u.username)}">${T('u_pts_btn')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ue="${u.id}">${T('u_edit')}</button>${u.role!==1?` <button type="button" class="btn btn-ghost btn-sm" data-us="${u.id}">${u.active?T('u_pause'):T('u_enable')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ub="${u.id}">${u.banned?T('u_unban'):T('u_ban')}</button> <button type="button" class="btn btn-danger btn-sm" data-d="${u.id}">${T('u_del')}</button>`:''}</td></tr>`).join('');
+      tb.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{
+        openModal(`<h3>${t('up_t',{n:b.dataset.n})}</h3><p class="sub">${T('up_s')}</p><label class="field"><span>${T('up_delta')}</span><input class="input" id="apD" type="number" step="0.01" placeholder="1.00 或 -1.00"></label><label class="field"><span>${T('up_note')}</span><input class="input" id="apN"></label><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="apOk">${T('up_ok')}</button></div>`);
+        $('#mCancel').onclick=closeModal;
+        $('#apOk').onclick=async()=>{const d=usdToMicro($('#apD').value);if(!d||isNaN(d))return showToast(T('up_delta'));try{await api('/admin/users/'+b.dataset.p+'/points',{method:'POST',body:JSON.stringify({delta:d,note:$('#apN').value.trim()})});closeModal();load()}catch(e){handleErr(e)}};
+      });
+      tb.querySelectorAll('[data-ue]').forEach(b=>b.onclick=()=>userModal(r.data.find(x=>String(x.id)===b.dataset.ue)));
+      tb.querySelectorAll('[data-us]').forEach(b=>b.onclick=async()=>{const u=r.data.find(x=>String(x.id)===b.dataset.us);try{const r2=await api('/admin/users/'+u.id+'/status',{method:'POST',body:JSON.stringify({active:!u.active})});showToast(r2.message||'✓');load()}catch(e){handleErr(e)}});
+      tb.querySelectorAll('[data-ub]').forEach(b=>b.onclick=()=>banModal(r.data.find(x=>String(x.id)===b.dataset.ub)));
+      tb.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>confirmModal(T('ud_t'),T('ud_s'),async()=>{try{await api('/admin/users/'+b.dataset.d,{method:'DELETE'});load()}catch(e){handleErr(e)}}));
+    }catch(e){handleErr(e)}
+  };
+  const loadIps=async()=>{try{const r=await api('/admin/ip-bans');const tb=$('#ipRows');const rows=r.data||[];
+    if(!rows.length){tb.innerHTML=emptyRow(5,'shield',T('ip_ban_none'));return}
+    tb.innerHTML=rows.map(x=>`<tr><td class="mono">${esc(x.ip)}</td><td class="num">${Math.max(0,Math.round((x.until-Math.floor(Date.now()/1000))/3600))}h</td><td class="num">${fmtDate(x.until)}</td><td>${esc(x.reason||T('no_data'))}</td><td style="text-align:right"><button type="button" class="btn btn-ghost btn-sm" data-ipx="${esc(x.ip)}">${T('u_unban')}</button></td></tr>`).join('');
+    tb.querySelectorAll('[data-ipx]').forEach(b=>b.onclick=()=>confirmModal(T('u_unban'),'',async()=>{try{await api('/admin/ip-bans/'+encodeURIComponent(b.dataset.ipx),{method:'DELETE'});loadIps()}catch(e){handleErr(e)}}));
+  }catch(e){handleErr(e)}};
+  $('#ipBanBtn').onclick=async()=>{const ip=$('#ipAddr').value.trim(),hours=parseInt($('#ipHours').value,10)||0,reason=$('#ipReason').value.trim();if(!ip||hours<=0)return showToast(T('ip_addr'));try{await api('/admin/ip-bans',{method:'POST',body:JSON.stringify({ip,hours,reason})});$('#ipAddr').value='';$('#ipReason').value='';showToast(T('saved'));loadIps()}catch(e){handleErr(e)}};
+  $('#uSearchBtn').onclick=()=>{st.q=$('#uSearch').value.trim();st.page=1;load()};
+  $('#uSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){st.q=$('#uSearch').value.trim();st.page=1;load()}});
+  $('#uSize').onchange=()=>{st.size=parseInt($('#uSize').value,10)||20;st.page=1;load()};
+  $('#uPrev').onclick=()=>{if(st.page>1){st.page--;load()}};
+  $('#uNext').onclick=()=>{if(st.page<st.pages){st.page++;load()}};
+  load();loadIps();
 };
 PAGES.billsadmin=async m=>{
-  setMain(m,head(T('p_billsadmin'),T('billsadmin_s'))+`<div class="panel"><div class="ph"><h2>${T('bills_detail')}</h2><div class="tools">${daysSel('abDays',7)}<select class="select" id="abLimit" style="width:auto"><option value="100">100</option><option value="1000">1,000</option><option value="10000">10,000</option></select><button class="btn btn-ghost btn-sm" id="abR">${ic('refresh',15)} ${T('query')}</button></div></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_time')}</th><th>${T('col_user_id')}</th><th>${T('col_model')}</th><th>${T('col_in_tok')}</th><th>${T('col_out_tok')}</th><th>${T('col_cost')}</th></tr></thead><tbody id="abRows"></tbody></table></div></div>`);
-  const load=async()=>{try{const r=await api('/admin/bills?days='+$('#abDays').value+'&limit='+($('#abLimit').value||100));const tb=$('#abRows');if(!(r.data||[]).length){tb.innerHTML=emptyRow(6,'chart',T('empty'));return}
-    tb.innerHTML=r.data.map(b=>`<tr><td class="num">${fmtDate(b.created_at)}</td><td class="num">${b.user_id||T('no_data')}</td><td class="cell-main">${esc(b.model)}</td><td class="num">${b.input_tokens}</td><td class="num">${b.output_tokens}</td><td class="num">${fmtUsd(b.amount)}</td></tr>`).join('');
+  setMain(m,head(T('p_billsadmin'),T('billsadmin_s'))+`<div class="panel"><div class="ph"><h2>${T('bills_detail')}</h2><div class="tools">${daysSel('abDays',7)}<select class="select" id="abLimit" style="width:auto"><option value="100">100</option><option value="1000">1,000</option><option value="10000">10,000</option><option value="100000">100,000</option></select><button class="btn btn-ghost btn-sm" id="abR">${ic('refresh',15)} ${T('query')}</button></div></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_time')}</th><th>${T('col_user_id')}</th><th>${T('col_model')}</th><th>${T('col_in_tok')}</th><th>${T('col_out_tok')}</th><th>${T('col_ttft')}</th><th>${T('col_tps')}</th><th>${T('col_cache_rate')}</th><th>${T('col_billing')}</th><th>${T('col_cost')}</th></tr></thead><tbody id="abRows"></tbody></table></div></div>`);
+  const load=async()=>{try{const r=await api('/admin/bills?days='+$('#abDays').value+'&limit='+($('#abLimit').value||100));const tb=$('#abRows');if(!(r.data||[]).length){tb.innerHTML=emptyRow(10,'chart',T('empty'));return}
+    tb.innerHTML=r.data.map(b=>`<tr><td class="num">${fmtDate(b.created_at)}</td><td class="num">${b.user_id||T('no_data')}</td><td class="cell-main">${esc(b.model)}</td><td class="num">${b.input_tokens}</td><td class="num">${b.output_tokens}</td><td class="num">${fmtTtft(b.ttfb_ms)}</td><td class="num">${fmtBillTps(b)}</td><td class="num">${fmtCacheRate(b)}</td><td>${b.billing_mode==='per_call'?badge(T('per_call'),'brand'):badge(T('bill_token'),'gray')}</td><td class="num">${fmtUsd(b.amount)}</td></tr>`).join('');
   }catch(e){handleErr(e)}};
   $('#abR').onclick=load;$('#abDays').onchange=load;$('#abLimit').onchange=load;load();
 };
-
 PAGES.adminmarket=async m=>{
   setMain(m,head(T('p_adminmarket'),T('adminmarket_s'),`<button class="btn btn-primary btn-sm" id="amNew">${ic('plus',15)} ${T('official_new')}</button>`)+`<div class="panel"><div class="pb" style="padding-bottom:0"><div class="batchbar"><label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" class="chk" id="amAll"><span>${T('batch_sel')}</span></label><button type="button" class="btn btn-ghost btn-sm" id="amBatchOff">${T('admin_delist')}</button><button type="button" class="btn btn-ghost btn-sm" id="amBatchOn">${T('am_restore')}</button><button type="button" class="btn btn-danger btn-sm" id="amBatchDel">${T('batch_delete')}</button></div></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th style="width:28px"></th><th>${T('col_channel')}</th><th>${T('col_seller')}</th><th>${T('col_price')}</th><th>${T('col_status')}</th><th>${T('col_created')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="amRows"></tbody></table></div></div>`);
   $('#amNew').onclick=()=>{

@@ -174,6 +174,7 @@ fn init_db(conn: &Connection) -> rusqlite::Result<()> {
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, email TEXT DEFAULT '', password_hash TEXT NOT NULL, role INTEGER DEFAULT 0, points INTEGER DEFAULT 0, must_change INTEGER DEFAULT 0, active INTEGER DEFAULT 1, created_at INTEGER, last_active INTEGER, group_name TEXT DEFAULT 'default', shop_enabled INTEGER DEFAULT 1, deposit INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS api_keys(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT, enc_key TEXT, prefix TEXT, hash TEXT DEFAULT '', active INTEGER DEFAULT 1, created_at INTEGER, expired_at INTEGER DEFAULT 0, quota_limit INTEGER DEFAULT 0, quota_used INTEGER DEFAULT 0, model_limits TEXT DEFAULT '', last_used_at INTEGER DEFAULT 0, group_name TEXT DEFAULT 'default', listing_id INTEGER DEFAULT 0, max_concurrency INTEGER DEFAULT 0, rpm_limit INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER);
+        CREATE TABLE IF NOT EXISTS ip_bans(ip TEXT PRIMARY KEY, until INTEGER NOT NULL, reason TEXT DEFAULT '', created_at INTEGER);
         CREATE TABLE IF NOT EXISTS holds(id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, amount INTEGER NOT NULL, created_at INTEGER);
         CREATE TABLE IF NOT EXISTS listing_votes(listing_id INTEGER NOT NULL, user_id INTEGER NOT NULL, vote INTEGER NOT NULL, created_at INTEGER, PRIMARY KEY(listing_id,user_id));
         CREATE TABLE IF NOT EXISTS price_audit(id INTEGER PRIMARY KEY, actor INTEGER DEFAULT 0, channel_id INTEGER DEFAULT 0, model TEXT, source TEXT, old_input INTEGER DEFAULT 0, new_input INTEGER DEFAULT 0, old_output INTEGER DEFAULT 0, new_output INTEGER DEFAULT 0, ratio REAL DEFAULT 1, created_at INTEGER);
@@ -264,6 +265,10 @@ fn init_db(conn: &Connection) -> rusqlite::Result<()> {
         ("api_keys", "max_concurrency", "INTEGER DEFAULT 0"),
         ("api_keys", "rpm_limit", "INTEGER DEFAULT 0"),
         ("models", "category", "TEXT DEFAULT '通用'"),
+        ("users", "banned_until", "INTEGER DEFAULT 0"),
+        ("bills", "ttfb_ms", "INTEGER DEFAULT 0"),
+        ("bills", "duration_ms", "INTEGER DEFAULT 0"),
+        ("bills", "billing_mode", "TEXT DEFAULT 'token'"),
     ];
     for (table, col, def) in migrations {
         let has: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM pragma_table_info('{}') WHERE name='{}'", table, col), [], |r| r.get(0)).unwrap_or(0);
@@ -413,7 +418,8 @@ async fn session_user(state: &AppState, h: &HeaderMap) -> Option<(i64, i64)> {
         if uid.is_none() { let _ = c.execute("DELETE FROM sessions WHERE token=?1", params![token]); }
         Ok(uid)
     }).await.ok()??;
-    let role = db(state, move |c| c.query_row("SELECT role FROM users WHERE id=?1 AND active=1", params![uid], |r| r.get::<_, i64>(0)).map_err(|_| notfound("用户不存在"))).await.ok()?;
+    let t2 = now();
+    let role = db(state, move |c| c.query_row("SELECT role FROM users WHERE id=?1 AND active=1 AND COALESCE(banned_until,0)<=?2", params![uid, t2], |r| r.get::<_, i64>(0)).map_err(|_| notfound("用户不存在"))).await.ok()?;
     Some((uid, role))
 }
 async fn require_user(state: &AppState, h: &HeaderMap) -> R<i64> { session_user(state, h).await.map(|(u, _)| u).ok_or_else(|| unauth("请先登录")) }
@@ -492,7 +498,8 @@ async fn mark_login_fail(state: &AppState, key: &str) {
     e.0 += 1;
     e.1 = now();
 }
-async fn login(State(state): State<AppState>, Json(req): Json<LoginReq>) -> R<Json<SessionResp>> {
+async fn login(State(state): State<AppState>, h: HeaderMap, Json(req): Json<LoginReq>) -> R<Json<SessionResp>> {
+    ensure_ip_allowed(&state, &h).await?;
     let uname = req.username.trim().to_string();
     let key = uname.to_lowercase();
     let need_captcha = {
@@ -511,14 +518,17 @@ async fn login(State(state): State<AppState>, Json(req): Json<LoginReq>) -> R<Js
         verify_captcha(&state, &req.captcha_id, &req.captcha_code).await?;
     }
     let lookup = db(&state, move |c| {
-        c.query_row("SELECT id,role,username,must_change,password_hash,active FROM users WHERE username=?1 COLLATE NOCASE", params![uname], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,i64>(3)?, r.get::<_,String>(4)?, r.get::<_,i64>(5)?))).map_err(|_| err(StatusCode::UNAUTHORIZED, "invalid_credentials", "用户名或密码错误"))
+        c.query_row("SELECT id,role,username,must_change,password_hash,active,COALESCE(banned_until,0) FROM users WHERE username=?1 COLLATE NOCASE", params![uname], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,i64>(3)?, r.get::<_,String>(4)?, r.get::<_,i64>(5)?, r.get::<_,i64>(6)?))).map_err(|_| err(StatusCode::UNAUTHORIZED, "invalid_credentials", "用户名或密码错误"))
     }).await;
-    let (uid, role, username, must, hash, active) = match lookup {
+    let (uid, role, username, must, hash, active, banned_until) = match lookup {
         Ok(v) => v,
         Err(_) => { mark_login_fail(&state, &key).await; return Err(err(StatusCode::UNAUTHORIZED, "invalid_credentials", "用户名或密码错误")); }
     };
     if active != 1 {
         return Err(err(StatusCode::FORBIDDEN, "account_disabled", "账号已被停用"));
+    }
+    if banned_until > now() {
+        return Err(err(StatusCode::FORBIDDEN, "account_banned", "账号已被封禁，请稍后再试"));
     }
     if !verify_password(&req.password, &hash) {
         mark_login_fail(&state, &key).await;
@@ -529,7 +539,8 @@ async fn login(State(state): State<AppState>, Json(req): Json<LoginReq>) -> R<Js
     let token = new_session(&state, uid).await;
     Ok(Json(SessionResp { token, id: uid, username, role, must_change: must == 1 }))
 }
-async fn register(State(state): State<AppState>, Json(req): Json<RegisterReq>) -> R<Json<SessionResp>> {
+async fn register(State(state): State<AppState>, h: HeaderMap, Json(req): Json<RegisterReq>) -> R<Json<SessionResp>> {
+    ensure_ip_allowed(&state, &h).await?;
     if !req.agree_terms { return Err(bad("terms_required", "请先阅读并同意用户条款")); }
     verify_captcha(&state, &req.captcha_id, &req.captcha_code).await?;
     username_ok(&req.username)?;
@@ -611,7 +622,10 @@ async fn user_create_key(State(state): State<AppState>, h: HeaderMap, Json(req):
     let (expired_at, quota_limit) = (req.expired_at, req.quota_limit);
     let limits_ins = limits.clone();
     let listing_id = req.listing_id;
-    let group_name = req.group_name.trim().to_string();
+    let (urole, ugroup): (i64, String) = rdb(&state, move |c| Ok(c.query_row("SELECT role, COALESCE(group_name,'default') FROM users WHERE id=?1", params![uid], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,String>(1)?))).unwrap_or((0, "default".to_string())))).await?;
+    let mut group_name = req.group_name.trim().to_string();
+    if urole != ROLE_ADMIN { group_name = ugroup.clone(); }
+    let group_name_resp = if group_name.is_empty() { ugroup.clone() } else { group_name.clone() };
     let mut quota_limit = quota_limit;
     let mut capped = false;
     if listing_id > 0 {
@@ -633,7 +647,7 @@ async fn user_create_key(State(state): State<AppState>, h: HeaderMap, Json(req):
         c.execute("INSERT INTO api_keys(user_id,name,enc_key,prefix,hash,active,created_at,expired_at,quota_limit,model_limits,group_name,listing_id,max_concurrency,rpm_limit) VALUES(?1,?2,?3,?4,?5,1,?6,?7,?8,?9,?10,?11,?12,?13)", params![uid, name, enc, prefix, hash, now(), expired_at, quota_limit, limits_ins, gname, listing_id, kmaxc, krpm]).map_err(|_| internal("create key"))?;
         Ok(c.last_insert_rowid())
     }).await?;
-    Ok(Json(serde_json::json!({"id":id,"name":req.name.trim(),"prefix":prefix_resp,"secret":secret,"created_at":now(),"expired_at":req.expired_at,"quota_limit":quota_limit,"model_limits":limits,"group_name":req.group_name,"listing_id":req.listing_id,"capped":capped,"max_concurrency":kmaxc,"rpm_limit":krpm})))
+    Ok(Json(serde_json::json!({"id":id,"name":req.name.trim(),"prefix":prefix_resp,"secret":secret,"created_at":now(),"expired_at":req.expired_at,"quota_limit":quota_limit,"model_limits":limits,"group_name":group_name_resp,"listing_id":req.listing_id,"capped":capped,"max_concurrency":kmaxc,"rpm_limit":krpm})))
 }
 async fn user_reveal_key(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>) -> R<Json<serde_json::Value>> {
     let uid = require_user(&state, &h).await?;
@@ -651,7 +665,9 @@ async fn user_edit_key(State(state): State<AppState>, h: HeaderMap, Path(id): Pa
     let name = req.name.trim().to_string();
     let (expired_at, mut quota_limit) = (req.expired_at, req.quota_limit);
     let listing_id = req.listing_id;
-    let group_name = req.group_name.trim().to_string();
+    let (urole, ugroup): (i64, String) = rdb(&state, move |c| Ok(c.query_row("SELECT role, COALESCE(group_name,'default') FROM users WHERE id=?1", params![uid], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,String>(1)?))).unwrap_or((0, "default".to_string())))).await?;
+    let mut group_name = req.group_name.trim().to_string();
+    if urole != ROLE_ADMIN { group_name = ugroup; }
     if req.max_concurrency < 0 || req.rpm_limit < 0 { return Err(bad("invalid_limit", "并发/RPM 不能为负")); }
     let (kmaxc, krpm) = (req.max_concurrency, req.rpm_limit);
     if listing_id > 0 {
@@ -1168,7 +1184,7 @@ async fn take_hold(state: &AppState, uid: i64, hold: i64) -> R<(String, i64)> {
     Ok((h2, hold))
 }
 
-async fn settle_usage(state: AppState, uid: i64, key_id: i64, model: String, listing: Option<(i64, i64)>, usage: Usage, status: String, hold_id: String, hold: i64, failure: bool) {
+async fn settle_usage(state: AppState, uid: i64, key_id: i64, model: String, listing: Option<(i64, i64)>, usage: Usage, status: String, hold_id: String, hold: i64, failure: bool, ttfb_ms: i64, duration_ms: i64) {
     let _ = db(&state, move |c| {
         let hour = (now() % 86400) / 3600;
         let mrow = c.query_row("SELECT input_price,output_price,cache_read_price,cache_write_price,cache_write_12h_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,tiers,billing_mode,per_call_price FROM models WHERE id=?1", params![model], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,i64>(6)?, r.get::<_,i64>(7)?, r.get::<_,i64>(8)?, r.get::<_,String>(9)?, r.get::<_,String>(10)?, r.get::<_,i64>(11)?)));
@@ -1223,8 +1239,9 @@ async fn settle_usage(state: AppState, uid: i64, key_id: i64, model: String, lis
             let plat = meta_get(&tx, "platform_points") + charge;
             meta_set(&tx, "platform_points", plat).map_err(|_| internal("meta"))?;
         }
-        tx.execute("INSERT INTO bills(user_id,model,input_tokens,output_tokens,amount,currency,minor_digits,status,ref,created_at,cached_tokens,cache_write_tokens,cache_write_12h_tokens) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
-            params![uid, model, usage.prompt as i64, usage.completion as i64, charge, "USD", 0, status, listing.map(|l| l.0).unwrap_or(0), now(), usage.cached as i64, usage.cache_write as i64, usage.cache_write_12h as i64]).map_err(|_| internal("bill"))?;
+        let bill_mode = if per_call > 0 { "per_call" } else { "token" };
+        tx.execute("INSERT INTO bills(user_id,model,input_tokens,output_tokens,amount,currency,minor_digits,status,ref,created_at,cached_tokens,cache_write_tokens,cache_write_12h_tokens,ttfb_ms,duration_ms,billing_mode) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
+            params![uid, model, usage.prompt as i64, usage.completion as i64, charge, "USD", 0, status, listing.map(|l| l.0).unwrap_or(0), now(), usage.cached as i64, usage.cache_write as i64, usage.cache_write_12h as i64, ttfb_ms, duration_ms, bill_mode]).map_err(|_| internal("bill"))?;
         tx.commit().map_err(|_| internal("commit"))?;
         Ok(())
     }).await;
@@ -1237,8 +1254,8 @@ impl Drop for StreamGuard {
         let dur = (self.t_start.elapsed().as_millis() as i64).max(1);
         record_relay(self.state.clone(), self.listing.map(|l| l.0).unwrap_or(0), self.channel_id, self.model.clone(), 0, self.ttfb_ms, dur, u.completion as i64);
         let st = self.state.clone(); let uid = self.uid; let key_id = self.key_id; let model = self.model.clone(); let listing = self.listing;
-        let hid = self.hold_id.clone(); let hd = self.hold;
-        tokio::spawn(async move { settle_usage(st, uid, key_id, model, listing, u, "estimated".into(), hid, hd, false).await; });
+        let hid = self.hold_id.clone(); let hd = self.hold; let ttfb = self.ttfb_ms;
+        tokio::spawn(async move { settle_usage(st, uid, key_id, model, listing, u, "estimated".into(), hid, hd, false, ttfb, dur).await; });
     }
 }
 async fn proxy_forward(state: AppState, url: String, up_key: String, payload: String, stream: bool, model: String, listing: Option<(i64, i64)>, relay_lid: i64, channel_id: i64, uid: i64, key_id: i64, prompt_est: u64, hold_id: String, hold: i64, inflight: Option<InflightGuard>) -> R<Response> {
@@ -1249,7 +1266,7 @@ async fn proxy_forward(state: AppState, url: String, up_key: String, payload: St
             let dur = (t_start.elapsed().as_millis() as i64).max(1);
             record_relay(state.clone(), relay_lid, channel_id, model.clone(), 0, dur, dur, 0);
             let u = Usage { prompt: prompt_est, completion: 0, cached: 0, cache_write: 0, cache_write_12h: 0 };
-            settle_usage(state.clone(), uid, key_id, model.clone(), listing, u, "failed".into(), hold_id.clone(), hold, true).await;
+            settle_usage(state.clone(), uid, key_id, model.clone(), listing, u, "failed".into(), hold_id.clone(), hold, true, dur, dur).await;
             return Err(bad("upstream_unreachable", format!("上游连接失败: {}", e)));
         }
     };
@@ -1259,7 +1276,7 @@ async fn proxy_forward(state: AppState, url: String, up_key: String, payload: St
         record_relay(state.clone(), relay_lid, channel_id, model.clone(), 0, ttfb_ms, ttfb_ms, 0);
         let txt = resp.text().await.unwrap_or_default();
         let u = Usage { prompt: prompt_est, completion: 0, cached: 0, cache_write: 0, cache_write_12h: 0 };
-        settle_usage(state.clone(), uid, key_id, model.clone(), listing, u, "failed".into(), hold_id.clone(), hold, true).await;
+        settle_usage(state.clone(), uid, key_id, model.clone(), listing, u, "failed".into(), hold_id.clone(), hold, true, ttfb_ms, ttfb_ms).await;
         return Err(err(StatusCode::BAD_GATEWAY, "upstream_error", format!("上游返回 {}: {}", up_status, txt.chars().take(300).collect::<String>())));
     }
     if !stream {
@@ -1267,7 +1284,8 @@ async fn proxy_forward(state: AppState, url: String, up_key: String, payload: St
             Ok(v) => v,
             Err(_) => {
                 let u = Usage { prompt: prompt_est, completion: 0, cached: 0, cache_write: 0, cache_write_12h: 0 };
-                settle_usage(state.clone(), uid, key_id, model.clone(), listing, u, "failed".into(), hold_id.clone(), hold, true).await;
+                let dur = (t_start.elapsed().as_millis() as i64).max(1);
+                settle_usage(state.clone(), uid, key_id, model.clone(), listing, u, "failed".into(), hold_id.clone(), hold, true, ttfb_ms, dur).await;
                 return Err(bad("upstream_bad_json", "上游响应非 JSON"));
             }
         };
@@ -1276,7 +1294,7 @@ async fn proxy_forward(state: AppState, url: String, up_key: String, payload: St
         let dur = (t_start.elapsed().as_millis() as i64).max(1);
         record_relay(state.clone(), relay_lid, channel_id, model.clone(), 1, ttfb_ms, dur, u.completion as i64);
         let st2 = state.clone(); let m2 = model.clone(); let l2 = listing;
-        tokio::spawn(async move { settle_usage(st2, uid, key_id, m2, l2, u, "ok".into(), hold_id, hold, false).await; });
+        tokio::spawn(async move { settle_usage(st2, uid, key_id, m2, l2, u, "ok".into(), hold_id, hold, false, ttfb_ms, dur).await; });
         return Ok(Json(v).into_response());
     }
     let usage = Arc::new(Mutex::new(None::<Usage>));
@@ -1297,7 +1315,7 @@ async fn proxy_forward(state: AppState, url: String, up_key: String, payload: St
                             let dur = (t_start.elapsed().as_millis() as i64).max(1);
                             record_relay(srec.clone(), relay_lid, channel_id, mrec.clone(), 1, ttfb_ms, dur, u.completion as i64);
                             let st = st.clone(); let m = m.clone(); let l = l; let hid = hold_id.clone();
-                            tokio::spawn(async move { settle_usage(st, uid, key_id, m, l, u, "ok".into(), hid, hold, false).await; });
+                            tokio::spawn(async move { settle_usage(st, uid, key_id, m, l, u, "ok".into(), hid, hold, false, ttfb_ms, dur).await; });
                         }
                     } else if data.contains("\"usage\"") {
                         if let Ok(v) = serde_json::from_str::<serde_json::Value>(data) {
@@ -1334,6 +1352,19 @@ fn client_ip(h: &HeaderMap) -> String {
     if let Some(v) = h.get("x-real-ip").and_then(|v| v.to_str().ok()) { if !v.trim().is_empty() { return v.trim().to_string(); } }
     String::new()
 }
+async fn ip_banned_until(state: &AppState, ip: &str) -> Option<i64> {
+    if ip.is_empty() { return None; }
+    let ipq = ip.to_string();
+    let until: i64 = rdb(state, move |c| Ok(c.query_row("SELECT until FROM ip_bans WHERE ip=?1", params![ipq], |r| r.get(0)).unwrap_or(0))).await.ok()?;
+    if until > now() { Some(until) } else { None }
+}
+async fn ensure_ip_allowed(state: &AppState, h: &HeaderMap) -> R<()> {
+    let ip = client_ip(h);
+    if let Some(until) = ip_banned_until(state, &ip).await {
+        return Err(err(StatusCode::FORBIDDEN, "ip_banned", format!("IP 已被封禁至 {}", until)));
+    }
+    Ok(())
+}
 async fn acquire_limits(state: &AppState, key_id: i64, kc: i64, kr: i64, ip: &str) -> R<Option<InflightGuard>> {
     let (dc, dr, di) = rdb(state, |c| Ok((meta_get(c, "default_key_concurrency"), meta_get(c, "default_key_rpm"), meta_get(c, "default_ip_rpm")))).await.unwrap_or((0, 0, 0));
     let conc = if kc > 0 { kc } else { dc };
@@ -1365,6 +1396,7 @@ async fn acquire_limits(state: &AppState, key_id: i64, kc: i64, kr: i64, ip: &st
 }
 
 async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::body::Bytes) -> R<Response> {
+    ensure_ip_allowed(&state, &h).await?;
     let secret = bearer(&h).ok_or_else(|| unauth("缺少 API Key"))?;
     let hash = sha256_hex(secret.as_bytes());
     let kmeta = rdb(&state, move |c| {
@@ -1375,8 +1407,9 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
     if kactive != 1 { return Err(err(StatusCode::FORBIDDEN, "token_disabled", "令牌已暂停")); }
     if expired_at > 0 && expired_at <= now() { return Err(err(StatusCode::UNAUTHORIZED, "token_expired", "令牌已过期")); }
     if quota_limit > 0 && quota_used >= quota_limit { return Err(err(StatusCode::FORBIDDEN, "token_exhausted", "令牌额度已用尽")); }
-    let uactive: i64 = rdb(&state, move |c| Ok(c.query_row("SELECT active FROM users WHERE id=?1", params![uid], |r| r.get::<_,i64>(0)).unwrap_or(0))).await?;
+    let (uactive, ubanned): (i64, i64) = rdb(&state, move |c| Ok(c.query_row("SELECT active, COALESCE(banned_until,0) FROM users WHERE id=?1", params![uid], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?))).unwrap_or((0, 0)))).await?;
     if uactive != 1 { return Err(err(StatusCode::FORBIDDEN, "account_disabled", "账户已停用")); }
+    if ubanned > now() { return Err(err(StatusCode::FORBIDDEN, "account_banned", "账号已被封禁")); }
     let mut req: serde_json::Value = serde_json::from_slice(&body).map_err(|_| bad("bad_json", "请求体非 JSON"))?;
     let model = req.get("model").and_then(|m| m.as_str()).unwrap_or("").to_string();
     if model.is_empty() { return Err(bad("missing_model", "缺少 model 字段")); }
@@ -1456,42 +1489,116 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
 }
 
 // ---------- models / channels ----------
+fn official_models_json(c: &rusqlite::Connection, cutoff: i64) -> rusqlite::Result<Vec<serde_json::Value>> {
+    let mut umap: std::collections::HashMap<String, (i64, i64)> = std::collections::HashMap::new();
+    if let Ok(mut st) = c.prepare("SELECT model, COALESCE(SUM(input_tokens+output_tokens),0), COUNT(*) FROM bills WHERE created_at>=?1 AND COALESCE(ref,0)=0 GROUP BY model") {
+        if let Ok(rows) = st.query_map(params![cutoff], |r| Ok((r.get::<_,String>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?))) {
+            for x in rows.flatten() { umap.insert(x.0, (x.1, x.2)); }
+        }
+    }
+    let mut chmap: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+    if let Ok(mut st) = c.prepare("SELECT name, models FROM channels WHERE enabled=1") {
+        if let Ok(rows) = st.query_map([], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?))) {
+            for (name, ms) in rows.flatten() {
+                let list: Vec<String> = serde_json::from_str(&ms).unwrap_or_default();
+                for m in list { chmap.entry(m).or_default().push(name.clone()); }
+            }
+        }
+    }
+    let mut stmt = c.prepare("SELECT id,name,description,provider,input_price,output_price,currency,minor_digits,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,cache_write_12h_price,enable_groups,tiers,billing_mode,per_call_price,category FROM models WHERE enabled=1 AND (input_price>0 OR output_price>0 OR per_call_price>0) ORDER BY provider, id")?;
+    let rows = stmt.query_map([], |r| {
+        let id: String = r.get(0)?;
+        let eg: String = r.get(15)?; let tj: String = r.get(16)?;
+        let enable_groups: Vec<String> = serde_json::from_str(&eg).unwrap_or_default();
+        let tiers: Vec<ModelTier> = serde_json::from_str(&tj).unwrap_or_default();
+        let (ut, ur) = umap.get(&id).copied().unwrap_or((0, 0));
+        let channels = chmap.get(&id).cloned().unwrap_or_default();
+        Ok(serde_json::json!({
+            "id":id,"name":r.get::<_,String>(1)?,"description":r.get::<_,String>(2)?,"provider":r.get::<_,String>(3)?,
+            "input_price_per_million":r.get::<_,i64>(4)?,"output_price_per_million":r.get::<_,i64>(5)?,"currency":r.get::<_,String>(6)?,"currency_minor_digits":r.get::<_,i64>(7)?,
+            "cache_read_price":r.get::<_,i64>(8)?,"cache_write_price":r.get::<_,i64>(9)?,
+            "offpeak_input_price":r.get::<_,i64>(10)?,"offpeak_output_price":r.get::<_,i64>(11)?,"offpeak_start":r.get::<_,i64>(12)?,"offpeak_end":r.get::<_,i64>(13)?,
+            "cache_write_12h_price":r.get::<_,i64>(14)?,"enable_groups":enable_groups,"tiers":tiers,
+            "billing_mode":r.get::<_,String>(17)?,"per_call_price":r.get::<_,i64>(18)?,"category":r.get::<_,String>(19)?,
+            "source":"official","channels":channels,"usage_30d":ut,"requests_30d":ur
+        }))
+    })?;
+    Ok(rows.filter_map(|x| x.ok()).collect())
+}
+fn shuffle_json(v: &mut [serde_json::Value]) {
+    let n = v.len();
+    if n < 2 { return; }
+    let r = rand_bytes(8);
+    let mut x = u64::from_le_bytes([r[0],r[1],r[2],r[3],r[4],r[5],r[6],r[7]]).max(1);
+    for i in (1..n).rev() {
+        x ^= x << 13; x ^= x >> 7; x ^= x << 17;
+        let j = (x % (i as u64 + 1)) as usize;
+        v.swap(i, j);
+    }
+}
 async fn public_models(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
-    rdb(&state, |c| {
-        let mut stmt = c.prepare("SELECT id,name,description,provider,input_price,output_price,currency,minor_digits,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,cache_write_12h_price,enable_groups,tiers,billing_mode,per_call_price,category FROM models WHERE enabled=1 AND (input_price>0 OR output_price>0 OR per_call_price>0) ORDER BY provider, id").map_err(|_| internal("q"))?;
-        let rows = stmt.query_map([], |r| {
-            let eg: String = r.get(15)?; let tj: String = r.get(16)?;
-            let enable_groups: Vec<String> = serde_json::from_str(&eg).unwrap_or_default();
-            let tiers: Vec<ModelTier> = serde_json::from_str(&tj).unwrap_or_default();
-            Ok(serde_json::json!({
-                "id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"description":r.get::<_,String>(2)?,"provider":r.get::<_,String>(3)?,
-                "input_price_per_million":r.get::<_,i64>(4)?,"output_price_per_million":r.get::<_,i64>(5)?,"currency":r.get::<_,String>(6)?,"currency_minor_digits":r.get::<_,i64>(7)?,
-                "cache_read_price":r.get::<_,i64>(8)?,"cache_write_price":r.get::<_,i64>(9)?,
-                "offpeak_input_price":r.get::<_,i64>(10)?,"offpeak_output_price":r.get::<_,i64>(11)?,"offpeak_start":r.get::<_,i64>(12)?,"offpeak_end":r.get::<_,i64>(13)?,
-                "cache_write_12h_price":r.get::<_,i64>(14)?,"enable_groups":enable_groups,"tiers":tiers,
-                "billing_mode":r.get::<_,String>(17)?,"per_call_price":r.get::<_,i64>(18)?,"category":r.get::<_,String>(19)?
-            }))
-        }).map_err(|_| internal("q"))?;
-        let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
+    let cutoff = now() - 30 * 86400;
+    rdb(&state, move |c| {
+        let data = official_models_json(c, cutoff).map_err(|_| internal("q"))?;
         let mut vs = c.prepare("SELECT DISTINCT provider FROM models WHERE enabled=1 AND provider<>'' ORDER BY provider").map_err(|_| internal("q"))?;
         let vendors: Vec<String> = vs.query_map([], |r| r.get::<_,String>(0)).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
         Ok(Json(serde_json::json!({"object":"list","data":data,"vendors":vendors})))
     }).await
 }
+async fn public_plaza(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
+    let cutoff = now() - 30 * 86400;
+    let t = now();
+    rdb(&state, move |c| {
+        let mut data = official_models_json(c, cutoff).map_err(|_| internal("q"))?;
+        let mut ps = c.prepare("SELECT l.id,l.model,l.title,u.username,COALESCE(l.input_price,0),COALESCE(l.output_price,0),COALESCE(l.cache_read_price,0),COALESCE(l.billing_mode,'token'),COALESCE(l.per_call_price,0),COALESCE(l.offpeak_input_price,0),COALESCE(l.offpeak_output_price,0),COALESCE(l.offpeak_start,0),COALESCE(l.offpeak_end,0),COALESCE(l.usage,0),(SELECT COALESCE(SUM(e.tokens),0) FROM relay_events e WHERE e.listing_id=l.id AND e.created_at>=?2),(SELECT COUNT(*) FROM relay_events e WHERE e.listing_id=l.id AND e.created_at>=?2) FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?1 ORDER BY l.usage DESC, l.id DESC LIMIT 1000").map_err(|_| internal("q"))?;
+        let players = ps.query_map(params![t, cutoff], |r| {
+            let model: String = r.get(1)?;
+            let seller: String = r.get(3)?;
+            Ok(serde_json::json!({
+                "id":model,"name":model,"description":r.get::<_,String>(2)?,"provider":seller,
+                "input_price_per_million":r.get::<_,i64>(4)?,"output_price_per_million":r.get::<_,i64>(5)?,"currency":"USD","currency_minor_digits":0,
+                "cache_read_price":r.get::<_,i64>(6)?,"cache_write_price":0,
+                "offpeak_input_price":r.get::<_,i64>(9)?,"offpeak_output_price":r.get::<_,i64>(10)?,"offpeak_start":r.get::<_,i64>(11)?,"offpeak_end":r.get::<_,i64>(12)?,
+                "cache_write_12h_price":0,"enable_groups":[],"tiers":[],
+                "billing_mode":r.get::<_,String>(7)?,"per_call_price":r.get::<_,i64>(8)?,"category":"玩家",
+                "source":"player","seller":seller,"title":r.get::<_,String>(2)?,"listing_id":r.get::<_,i64>(0)?,
+                "usage_30d":r.get::<_,i64>(14)?,"requests_30d":r.get::<_,i64>(15)?,"channels":[seller]
+            }))
+        }).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect::<Vec<_>>();
+        data.extend(players);
+        shuffle_json(&mut data);
+        let mut vs = c.prepare("SELECT DISTINCT provider FROM models WHERE enabled=1 AND provider<>'' ORDER BY provider").map_err(|_| internal("q"))?;
+        let vendors: Vec<String> = vs.query_map([], |r| r.get::<_,String>(0)).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
+        let mut gs = c.prepare("SELECT name, COALESCE(description,'') FROM groups WHERE enabled=1 ORDER BY name").map_err(|_| internal("q"))?;
+        let groups: Vec<serde_json::Value> = gs.query_map([], |r| Ok(serde_json::json!({"name":r.get::<_,String>(0)?,"description":r.get::<_,String>(1)?}))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
+        Ok(Json(serde_json::json!({"object":"list","data":data,"vendors":vendors,"groups":groups})))
+    }).await
+}
 async fn admin_models(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
     require_admin(&state, &h).await?;
     rdb(&state, |c| {
+        let mut chmap: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+        if let Ok(mut st) = c.prepare("SELECT name, models FROM channels WHERE enabled=1") {
+            if let Ok(rows) = st.query_map([], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?))) {
+                for (name, ms) in rows.flatten() {
+                    let list: Vec<String> = serde_json::from_str(&ms).unwrap_or_default();
+                    for m in list { chmap.entry(m).or_default().push(name.clone()); }
+                }
+            }
+        }
         let mut stmt = c.prepare("SELECT id,name,description,provider,input_price,output_price,currency,minor_digits,enabled,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,cache_write_12h_price,enable_groups,tiers,billing_mode,per_call_price,category FROM models ORDER BY provider, id").map_err(|_| internal("q"))?;
         let rows = stmt.query_map([], |r| {
+            let id: String = r.get(0)?;
             let eg: String = r.get(16)?; let tj: String = r.get(17)?;
             let enable_groups: Vec<String> = serde_json::from_str(&eg).unwrap_or_default();
             let tiers: Vec<ModelTier> = serde_json::from_str(&tj).unwrap_or_default();
+            let channels = chmap.get(&id).cloned().unwrap_or_default();
             Ok(serde_json::json!({
-                "id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"description":r.get::<_,String>(2)?,"provider":r.get::<_,String>(3)?,
+                "id":id,"name":r.get::<_,String>(1)?,"description":r.get::<_,String>(2)?,"provider":r.get::<_,String>(3)?,
                 "input_price":r.get::<_,i64>(4)?,"output_price":r.get::<_,i64>(5)?,"currency":r.get::<_,String>(6)?,"minor_digits":r.get::<_,i64>(7)?,"enabled":r.get::<_,i64>(8)?==1,
                 "cache_read_price":r.get::<_,i64>(9)?,"cache_write_price":r.get::<_,i64>(10)?,"offpeak_input_price":r.get::<_,i64>(11)?,"offpeak_output_price":r.get::<_,i64>(12)?,"offpeak_start":r.get::<_,i64>(13)?,"offpeak_end":r.get::<_,i64>(14)?,
                 "cache_write_12h_price":r.get::<_,i64>(15)?,"enable_groups":enable_groups,"tiers":tiers,
-                "billing_mode":r.get::<_,String>(18)?,"per_call_price":r.get::<_,i64>(19)?,"category":r.get::<_,String>(20)?
+                "billing_mode":r.get::<_,String>(18)?,"per_call_price":r.get::<_,i64>(19)?,"category":r.get::<_,String>(20)?,"channels":channels
             }))
         }).map_err(|_| internal("q"))?;
         let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
@@ -1801,6 +1908,8 @@ async fn fetch_upstream_pricing(state: &AppState, base_url: &str, key: &str) -> 
                         let mut input = 0i64; let mut output = 0i64; let mut cache_read = 0i64; let mut cache_write = 0i64; let mut cache_write_12h = 0i64;
                         let mut per_call = 0i64; let mut bmode = "token".to_string();
                         let enable_groups: Vec<String> = m.get("enable_groups").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|g| g.as_str().map(|s| s.to_string())).collect()).unwrap_or_default();
+                        let cache_ratio = m.get("cache_ratio").and_then(|x| x.as_f64()).unwrap_or(0.0);
+                        let create_cache_ratio = m.get("create_cache_ratio").and_then(|x| x.as_f64()).unwrap_or(0.0);
                         if !tiers.is_empty() {
                             if tiers.len() == 1 && tiers[0].max_context.is_none() {
                                 let t = tiers.remove(0);
@@ -1817,11 +1926,23 @@ async fn fetch_upstream_pricing(state: &AppState, base_url: &str, key: &str) -> 
                         } else {
                             let mr = m.get("model_ratio").and_then(|x| x.as_f64()).unwrap_or(0.0);
                             let cr = m.get("completion_ratio").and_then(|x| x.as_f64()).unwrap_or(0.0);
-                            let cache_ratio = m.get("cache_ratio").and_then(|x| x.as_f64()).unwrap_or(0.0);
                             if let Some((ip, op)) = ratio_to_usd_micro(mr, cr) {
                                 input = ip; output = op;
-                                if cache_ratio > 0.0 && cache_ratio.is_finite() { cache_read = ((ip as f64) * cache_ratio).round().max(1.0) as i64; }
                             } else { continue; }
+                        }
+                        // New API also exposes cache_ratio / create_cache_ratio on the model entry;
+                        // use them when billing_expr did not spell out cr / cc explicitly.
+                        if cache_read == 0 && cache_ratio > 0.0 && cache_ratio.is_finite() && input > 0 {
+                            cache_read = ((input as f64) * cache_ratio).round().max(1.0) as i64;
+                        }
+                        if cache_write == 0 && create_cache_ratio > 0.0 && create_cache_ratio.is_finite() && input > 0 {
+                            cache_write = ((input as f64) * create_cache_ratio).round().max(1.0) as i64;
+                        }
+                        if !tiers.is_empty() {
+                            for t in tiers.iter_mut() {
+                                if t.cache_read_price == 0 && cache_read > 0 { t.cache_read_price = ((t.input_price as f64) * cache_ratio).round().max(1.0) as i64; }
+                                if t.cache_write_price == 0 && create_cache_ratio > 0.0 && t.input_price > 0 { t.cache_write_price = ((t.input_price as f64) * create_cache_ratio).round().max(1.0) as i64; }
+                            }
                         }
                         out.push(SyncedPrice { name, input, output, cache_read, cache_write, cache_write_12h, per_call, billing_mode: bmode, tiers, enable_groups });
                     }
@@ -2384,7 +2505,8 @@ async fn site_logo(State(state): State<AppState>) -> Response {
 // ---------- bills ----------
 async fn bills_query(state: &AppState, uid_filter: Option<i64>, q: ListQuery) -> R<Json<serde_json::Value>> {
     let days = q.days.unwrap_or(7).clamp(1, 90);
-    let limit = q.limit.unwrap_or(100).clamp(1, 10000);
+    let max_limit = if uid_filter.is_some() { 1000 } else { 100000 };
+    let limit = q.limit.unwrap_or(100).clamp(1, max_limit);
     let offset = q.offset.unwrap_or(0).max(0);
     let model = q.model.unwrap_or_default().trim().to_string();
     let cutoff = now() - days * 86400;
@@ -2393,8 +2515,8 @@ async fn bills_query(state: &AppState, uid_filter: Option<i64>, q: ListQuery) ->
         let (total, total_amount): (i64, i64) = c.query_row(
             "SELECT COUNT(*), COALESCE(SUM(amount),0) FROM bills WHERE created_at>=?1 AND (?2=0 OR user_id=?2) AND (?3='' OR model=?3)",
             params![cutoff, uid, model], |r| Ok((r.get(0)?, r.get(1)?))).unwrap_or((0, 0));
-        let mut stmt = c.prepare("SELECT id,user_id,model,input_tokens,output_tokens,amount,currency,minor_digits,status,created_at,cached_tokens,cache_write_tokens,cache_write_12h_tokens FROM bills WHERE created_at>=?1 AND (?2=0 OR user_id=?2) AND (?3='' OR model=?3) ORDER BY id DESC LIMIT ?4 OFFSET ?5").map_err(|_| internal("q"))?;
-        let map = |r: &rusqlite::Row| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"user_id":r.get::<_,i64>(1)?,"model":r.get::<_,String>(2)?,"input_tokens":r.get::<_,i64>(3)?,"output_tokens":r.get::<_,i64>(4)?,"amount":r.get::<_,i64>(5)?,"currency":r.get::<_,String>(6)?,"minor_digits":r.get::<_,i64>(7)?,"status":r.get::<_,String>(8)?,"created_at":r.get::<_,i64>(9)?,"cached_tokens":r.get::<_,i64>(10)?,"cache_write_tokens":r.get::<_,i64>(11)?,"cache_write_12h_tokens":r.get::<_,i64>(12)?}));
+        let mut stmt = c.prepare("SELECT id,user_id,model,input_tokens,output_tokens,amount,currency,minor_digits,status,created_at,cached_tokens,cache_write_tokens,cache_write_12h_tokens,COALESCE(ttfb_ms,0),COALESCE(duration_ms,0),COALESCE(billing_mode,'token') FROM bills WHERE created_at>=?1 AND (?2=0 OR user_id=?2) AND (?3='' OR model=?3) ORDER BY id DESC LIMIT ?4 OFFSET ?5").map_err(|_| internal("q"))?;
+        let map = |r: &rusqlite::Row| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"user_id":r.get::<_,i64>(1)?,"model":r.get::<_,String>(2)?,"input_tokens":r.get::<_,i64>(3)?,"output_tokens":r.get::<_,i64>(4)?,"amount":r.get::<_,i64>(5)?,"currency":r.get::<_,String>(6)?,"minor_digits":r.get::<_,i64>(7)?,"status":r.get::<_,String>(8)?,"created_at":r.get::<_,i64>(9)?,"cached_tokens":r.get::<_,i64>(10)?,"cache_write_tokens":r.get::<_,i64>(11)?,"cache_write_12h_tokens":r.get::<_,i64>(12)?,"ttfb_ms":r.get::<_,i64>(13)?,"duration_ms":r.get::<_,i64>(14)?,"billing_mode":r.get::<_,String>(15)?}));
         let data: Vec<_> = stmt.query_map(params![cutoff, uid, model, limit, offset], map).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
         Ok(Json(serde_json::json!({"data":data,"count":data.len(),"total":total,"total_amount":total_amount,"days":days,"limit":limit,"offset":offset})))
     }).await
@@ -2550,14 +2672,62 @@ fn trim_logs(conn: &Connection, limit: usize) -> rusqlite::Result<()> {
     Ok(())
 }
 
-async fn admin_users(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+#[derive(Deserialize)] struct UserListQuery { q: Option<String>, page: Option<i64>, size: Option<i64> }
+async fn admin_users(State(state): State<AppState>, h: HeaderMap, Query(q): Query<UserListQuery>) -> R<Json<serde_json::Value>> {
     require_admin(&state, &h).await?;
-    rdb(&state, |c| {
-        let mut stmt = c.prepare("SELECT id,username,email,role,points,must_change,active,created_at,last_active,COALESCE(group_name,'default'),COALESCE(shop_enabled,1),COALESCE(deposit,0) FROM users ORDER BY id").map_err(|_| internal("q"))?;
-        let rows = stmt.query_map([], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"username":r.get::<_,String>(1)?,"email":r.get::<_,String>(2)?,"role":r.get::<_,i64>(3)?,"points":r.get::<_,i64>(4)?,"must_change":r.get::<_,i64>(5)?==1,"active":r.get::<_,i64>(6)?==1,"created_at":r.get::<_,i64>(7)?,"last_active":r.get::<_,i64>(8)?,"group_name":r.get::<_,String>(9)?,"shop_enabled":r.get::<_,i64>(10)?==1,"deposit":r.get::<_,i64>(11)?}))).map_err(|_| internal("q"))?;
-        let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
-        Ok(Json(serde_json::json!({"data":data,"total":data.len()})))
+    let search = q.q.unwrap_or_default().trim().to_string();
+    let page = q.page.unwrap_or(1).max(1);
+    let size = q.size.unwrap_or(20).clamp(1, 100);
+    let offset = (page - 1) * size;
+    let total: i64 = rdb(&state, { let s2 = search.clone(); move |c| Ok(c.query_row("SELECT COUNT(*) FROM users WHERE (?1='' OR instr(lower(username),lower(?1))>0 OR instr(lower(email),lower(?1))>0 OR CAST(id AS TEXT)=?1)", params![s2], |r| r.get(0)).unwrap_or(0)) }).await?;
+    let data: Vec<serde_json::Value> = rdb(&state, move |c| {
+        let mut stmt = c.prepare("SELECT id,username,email,role,points,must_change,active,created_at,last_active,COALESCE(group_name,'default'),COALESCE(shop_enabled,1),COALESCE(deposit,0),COALESCE(banned_until,0) FROM users WHERE (?1='' OR instr(lower(username),lower(?1))>0 OR instr(lower(email),lower(?1))>0 OR CAST(id AS TEXT)=?1) ORDER BY id DESC LIMIT ?2 OFFSET ?3").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map(params![search, size, offset], |r| {
+            let banned_until: i64 = r.get(12)?;
+            Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"username":r.get::<_,String>(1)?,"email":r.get::<_,String>(2)?,"role":r.get::<_,i64>(3)?,"points":r.get::<_,i64>(4)?,"must_change":r.get::<_,i64>(5)?==1,"active":r.get::<_,i64>(6)?==1,"created_at":r.get::<_,i64>(7)?,"last_active":r.get::<_,i64>(8)?,"group_name":r.get::<_,String>(9)?,"shop_enabled":r.get::<_,i64>(10)?==1,"deposit":r.get::<_,i64>(11)?,"banned_until":banned_until,"banned":banned_until>now()}))
+        }).map_err(|_| internal("q"))?;
+        Ok(rows.filter_map(|x| x.ok()).collect())
+    }).await?;
+    let pages = if size > 0 { (total + size - 1) / size } else { 1 };
+    Ok(Json(serde_json::json!({"data":data,"total":total,"page":page,"size":size,"pages":pages})))
+}
+#[derive(Deserialize)] struct BanReq { hours: i64 }
+async fn admin_user_ban(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>, Json(req): Json<BanReq>) -> R<Json<Msg>> {
+    let admin = require_admin(&state, &h).await?;
+    if id == admin && req.hours > 0 { return Err(bad("self_ban", "不能封禁当前登录的管理员")); }
+    let until = if req.hours <= 0 { 0 } else { now() + req.hours.clamp(1, 24 * 365 * 10) * 3600 };
+    let n = db(&state, move |c| c.execute("UPDATE users SET banned_until=?1 WHERE id=?2", params![until, id]).map_err(|_| internal("ban"))).await?;
+    if n == 0 { return Err(notfound("用户不存在")); }
+    Ok(ok_msg(if req.hours > 0 { "用户已封禁" } else { "已解除封禁" }))
+}
+async fn admin_ip_bans(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    let t = now();
+    rdb(&state, move |c| {
+        let mut st = c.prepare("SELECT ip,until,reason,created_at FROM ip_bans WHERE until>?1 ORDER BY until DESC").map_err(|_| internal("q"))?;
+        let rows = st.query_map(params![t], |r| Ok(serde_json::json!({"ip":r.get::<_,String>(0)?,"until":r.get::<_,i64>(1)?,"reason":r.get::<_,String>(2)?,"created_at":r.get::<_,i64>(3)?}))).map_err(|_| internal("q"))?;
+        Ok(Json(serde_json::json!({"data": rows.filter_map(|x| x.ok()).collect::<Vec<_>>()})))
     }).await
+}
+#[derive(Deserialize)] struct IpBanReq { ip: String, hours: i64, #[serde(default)] reason: String }
+async fn admin_ip_ban_save(State(state): State<AppState>, h: HeaderMap, Json(req): Json<IpBanReq>) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    let ip = req.ip.trim().to_string();
+    if ip.is_empty() || ip.len() > 64 { return Err(bad("invalid_ip", "IP 无效")); }
+    if req.hours <= 0 { return Err(bad("invalid_hours", "封禁时长需大于 0")); }
+    let until = now() + req.hours.clamp(1, 24 * 365 * 10) * 3600;
+    let (reason, created) = (req.reason.trim().to_string(), now());
+    db(&state, move |c| {
+        c.execute("INSERT INTO ip_bans(ip,until,reason,created_at) VALUES(?1,?2,?3,?4) ON CONFLICT(ip) DO UPDATE SET until=?2, reason=?3, created_at=?4", params![ip, until, reason, created]).map_err(|_| internal("ip ban"))?;
+        Ok(())
+    }).await?;
+    Ok(ok_msg("IP 已封禁"))
+}
+async fn admin_ip_ban_delete(State(state): State<AppState>, h: HeaderMap, Path(ip): Path<String>) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    let n = db(&state, move |c| c.execute("DELETE FROM ip_bans WHERE ip=?1", params![ip]).map_err(|_| internal("unban"))).await?;
+    if n == 0 { return Err(notfound("IP 不在封禁列表")); }
+    Ok(ok_msg("已解除 IP 封禁"))
 }
 async fn admin_create_user(State(state): State<AppState>, h: HeaderMap, Json(req): Json<AdminUserReq>) -> R<Json<Msg>> {
     require_admin(&state, &h).await?;
@@ -2780,6 +2950,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                             let _ = trim_logs(&tx, if lim <= 0 { 200_000 } else { lim as usize });
                             let _ = tx.execute("DELETE FROM holds WHERE created_at < ?1", params![now() - 7200]);
                             let _ = tx.execute("DELETE FROM sessions WHERE expires_at < ?1", params![now()]);
+                            let _ = tx.execute("DELETE FROM ip_bans WHERE until < ?1", params![now()]);
                             let _ = tx.commit();
                             let _ = c.execute_batch("PRAGMA optimize;");
                             let _ = c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
@@ -2849,6 +3020,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/api/market/listings/{id}", delete(market_remove))
         .route("/api/market/my-listings", get(market_my_listings))
         .route("/v1/models", get(public_models))
+        .route("/api/plaza", get(public_plaza))
         .route("/admin/models", get(admin_models).put(admin_replace_catalog))
         .route("/admin/models/batch", post(admin_models_batch))
         .route("/admin/models/save", post(admin_save_model))
@@ -2874,6 +3046,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/admin/price-audit", get(admin_price_audit))
         .route("/admin/users/{id}", put(admin_edit_user).delete(admin_delete_user))
         .route("/admin/users/{id}/status", post(admin_user_status))
+        .route("/admin/users/{id}/ban", post(admin_user_ban))
+        .route("/admin/ip-bans", get(admin_ip_bans).post(admin_ip_ban_save))
+        .route("/admin/ip-bans/{ip}", delete(admin_ip_ban_delete))
         .route("/admin/users/{id}/points", post(admin_adjust_points))
         .route("/admin/bills", get(admin_bills).post(admin_add_bill))
         .route("/admin/stats", get(admin_stats))
