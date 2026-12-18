@@ -1389,7 +1389,7 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
 // ---------- models / channels ----------
 async fn public_models(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
     rdb(&state, |c| {
-        let mut stmt = c.prepare("SELECT id,name,description,provider,input_price,output_price,currency,minor_digits,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,cache_write_12h_price,enable_groups,tiers,billing_mode,per_call_price,category FROM models WHERE enabled=1 ORDER BY provider, id").map_err(|_| internal("q"))?;
+        let mut stmt = c.prepare("SELECT id,name,description,provider,input_price,output_price,currency,minor_digits,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,cache_write_12h_price,enable_groups,tiers,billing_mode,per_call_price,category FROM models WHERE enabled=1 AND (input_price>0 OR output_price>0 OR per_call_price>0) ORDER BY provider, id").map_err(|_| internal("q"))?;
         let rows = stmt.query_map([], |r| {
             let eg: String = r.get(15)?; let tj: String = r.get(16)?;
             let enable_groups: Vec<String> = serde_json::from_str(&eg).unwrap_or_default();
