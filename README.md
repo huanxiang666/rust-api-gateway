@@ -6,6 +6,9 @@
 ![模型广场](docs/pricing.png)
 ![排行榜](docs/rankings.png)
 ![数据看板](docs/dashboard.png)
+![令牌与 API 地址](docs/tokens.png)
+![玩家市场](docs/market-free.png)
+![渠道选模型](docs/channel-picker.png)
 ![分组倍率](docs/groups.png)
 ![模型档位管理](docs/modeladmin.png)
 ![玩家市场](docs/market-free.png)
@@ -52,6 +55,17 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 上游**价格**同步（New API ratio 兼容）；当前已支持模型名一键同步
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
+
+## v0.12 新增（API 地址、选择性拉模型、玩家定价、真实品牌图标）
+
+- **令牌页 API 地址**：`/console/keys` 顶部展示可复制的 API Base URL；后台站点设置可配置最多 10 个加速地址（`api_base_urls`），留空使用当前域名 `/v1`，多个地址全部展示
+- **分组倍率说明**：模型广场分组 chips 旁新增「什么是分组倍率？」弹窗（价格 = 基准价 × 倍率，0.5 = 五折，1 = 原价）；`/api/me` 返回 `group_ratio`，概览页与用户编辑页显示分组与倍率说明
+- **渠道选择性拉模型**：`GET /admin/channels/{id}/upstream-models` 返回上游模型与价格，`POST /admin/channels/{id}/import-models {models, replace, update_prices}` 只导入勾选项；新模型默认**未上架**（`enabled=0`），未给价的模型单独提示，不再全量自动上架
+- **0 元价来源**：上游 `/api/pricing` 中 `model_ratio=0`、按次计费或缺少价格字段的模型会得到 0 价；旧版全量同步把它们直接上架。现改为选择性导入 + 未上架 + 未定价提示，管理员核对价格后再启用
+- **玩家市场定价**：上架时可填输入 / 输出 / 缓存读取价（美元/百万，必填），可一键「从平台目录带入」，也可「从上游拉取价格」（`POST /api/market/price-preview`，由玩家确认后保存）；上架价格直接参与中转结算，平台仍收 20%
+- **上架上限**：每位玩家最多 5 个上架，全站最多 1000 条；市场页显示两个上限
+- **真实品牌图标**：使用 `@lobehub/icons-static-svg` 1.107.0 的真实开发商 SVG（OpenAI / Anthropic / DeepSeek / Google / Gemini / Qwen / Alibaba / Moonshot / Kimi / Zhipu / Meta / Mistral / xAI / MiniMax / ByteDance / Doubao / Microsoft / New API），由 `/vendor-icons/{name}.svg` 提供
+- 验证：单测 20/20；live 20/21（唯一失败为测试预期写错：mock-a 当时不在目录，实际导入 2 个新模型）；浏览器 0 JS 错误（API 地址 2 条、真实图标 12 个、档位标签 5 个、玩家价 $3/$9、上限文案、渠道选模型 3 行）
 
 ## v0.11 新增（分组倍率 + 上下文档位 + 缓存写入 30 分钟 / 12 小时）
 
