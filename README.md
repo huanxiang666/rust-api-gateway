@@ -58,6 +58,17 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
 
+## v0.16 新增（公告/下载独立页、官方分类、来源标记、厂商识别）
+
+- **公告与下载独立**：首页不再放公告条；新增 `/announcements` 与 `/downloads`，导航可直达。下载页从 GitHub Release 实时读取 5 平台包、大小与 SHA 文件，失败时回退发布页
+- **官方市场补内容**：`/market/official` 不再是空的 listings 表，改为官方模型目录：按“全部 / 通用 / 高性能 / 轻量级 / 特惠”分类展示卡片，带官方徽章
+- **来源标记**：模型广场卡片标“官方”，玩家市场行标“玩家”；两处都能看到厂商图标
+- **官方分类替代公开分组**：模型广场的 chips 改为官方分类（轻量级/高性能/特惠/通用），后台“分组”只保留访问控制；玩家模型不参与分类
+- **厂商自动识别**：新增 `detect_vendor()`，模型保存/渠道导入时若 provider 为空或 Other，按模型名识别 OpenAI/Anthropic/Google/DeepSeek/Qwen/Zhipu/Moonshot/Meta/Mistral/xAI/ByteDance/MiniMax/Microsoft 等；前端也按模型名选图标，识别不出用首字母图标
+- **玩家模型按上架选择**：创建令牌选“玩家上架”时出现搜索框，按上架编号/模型/卖家过滤；绑定后额度仍受管理员预算上限约束
+- **验证**：单测 20/20；API 实测 gpt 模型自动识别为 OpenAI、分类写入并与公开接口一致；浏览器 0 JS 错误（公告/下载/官方市场/分类/搜索/模型分类字段均检查）
+- PostgreSQL schema 已重新生成（含 `category`），迁移说明见 `docs/postgres-migration.md`
+
 ## v0.15 新增（并发/RPM 限流、玩家市场预算上限、价格审计、保留清理）
 
 - **并发与限速**：令牌级最大并发、每分钟请求（RPM）与 IP RPM，默认 0=不限；令牌可单独覆盖（0=继承）。实测默认 RPM 3 时第 4 次 429；并发 1 时第二个慢请求 429
