@@ -513,6 +513,7 @@ pricing_group:'分组',group_price_note:'{g} 分组 · 价格以模型定价为�
 api_addr:'API 地址',api_addr_s:'把请求发到下面任一地址；兼容 OpenAI SDK，Key 用上方创建的令牌。',group_help:'什么是分组倍率？',group_help_t:'分组倍率说明',group_help_body:'分组只用于访问控制：模型可以限定只在某些分组开放。\n价格完全以模型（或玩家上架）的定价为准，分组不影响价格。\n管理员在后台为用户与令牌分配分组；令牌调用时按其分组的开放范围校验模型。',site_api_urls:'API 地址（每行一个）',site_api_urls_hint:'留空则使用当前域名 /v1；可配置多个加速地址，令牌页会全部展示。',fp_in_price:'输入价（美元 / 百万）',fp_out_price:'输出价（美元 / 百万）',fp_cache_price:'缓存读取价（美元 / 百万，可选）',fp_pull:'从上游拉取价格',fp_pull_ok:'已从上游拉取，请核对后保存',fp_pull_none:'上游没有该模型的价格',fp_price_note:'价格由你设定；平台按 20% 收取服务费，调用方按 token 或次数结算。发布后不可改价，改价需重新上架。',free_caps:'每位玩家最多 {u} 个 · 全站最多 {cap} 条',user_group_hint:'分组只控制可访问的模型，不影响价格',model_draft_hint:'从渠道拉取的模型默认未上架；核对价格后再启用。',
 ch_pick:'拉取模型',ch_pick_t:'选择要导入的模型',ch_pick_s:'勾选需要的模型；导入后默认未上架，请核对价格后再启用。',ch_pick_hint:'只导入勾选的模型，不会全量拉取；未定价的模型会单独提示。',ch_pick_ok:'导入所选',ch_pick_done:'导入完成（新增/更新）',ch_pick_unpriced:'上游未给价的模型数',cp_none:'清空',draft:'未上架',not_imported:'未入库',
 platform_catalog:'平台目录',key_scope:'调用范围',key_scope_hint:'选择平台目录，或绑定某个玩家上架；绑定后只能调用该上架的模型',fp_billing_mode:'计费方式',fp_mode_token:'按 token 计费',fp_mode_call:'按次计费',fp_per_call:'单次价格（美元 / 次）',fp_offpeak:'谷时价格（可选）',fp_offpeak_hint:'不设置开始/结束小时即为平价；谷时价留 0 则沿用普通价',fp_fee_note:'平台抽成 20%，预计到手',fp_earn_token:'按量每 1M token 到手',fp_earn_call:'按次每次到手',per_call:'按次',per_call_tag:'按次计费',per_call_unit:'/次',cache_default:'默认（按输入价）',cache_default_12h:'默认（同 30 分钟）',ma_mode:'计费方式',ma_mode_token:'按 token',ma_mode_call:'按次',ma_per_call_price:'单次价格（美元 / 次）',ch_check:'检查价格',ch_check_t:'上游价格检查',ch_check_hint:'只更新已入库模型；上游 0 价不会覆盖现有价格；可设置加价比率。',ch_price_ratio:'加价比率',ch_price_ratio_hint:'1 = 跟随上游；1.2 = 上游价 × 1.2',ch_check_run:'检查',ch_apply:'应用价格',ch_no_changes:'没有价格变化',ch_pending:'待应用',ch_updated:'已更新',ch_applied:'价格已应用',price_immutable:'价格发布后不可修改；改价请重新上架（生成新编号）',
+deposit_badge:'保证金',no_rating:'暂无评分',admin_delist:'下架',admin_delist_s:'下架后令牌与路由立即失效，确认下架？',shop_enabled:'玩家商店',shop_on:'开启',shop_off:'关闭',deposit_lb:'保证金（美元）',ops_t:'运营与日志',ops_guard:'消费安全边界（%）',ops_fail:'失败请求计费（%）',ops_markup:'默认加价（%）',ops_loglimit:'日志条数上限',ops_clear:'清空日志',ops_counts:'当前条数',ops_clear_t:'清空日志',ops_clear_s:'将删除调用事件、账单与账本记录，不可恢复。确认？',ops_cleared:'已清空',plans_t:'定时同步',plans_s:'按渠道定时拉取上游价格；空模型表示该渠道全部已入库模型。',plans_add:'添加计划',plans_model:'模型（空=全部）',plans_all:'全部模型',plans_ratio:'加价比率',plans_interval:'间隔（分钟）',plans_last:'上次',plans_none:'暂无计划',plans_on:'启用',plans_off:'暂停',pause:'暂停',
 err_invalid_key:'API Key 无效或已撤销',
 },
 en:{
@@ -602,6 +603,7 @@ pricing_group:'Group',group_price_note:'{g} group · model prices shown as-is',t
 api_addr:'API endpoint',api_addr_s:'Send requests to any endpoint below; OpenAI SDK compatible, using the keys above.',group_help:'What is a group ratio?',group_help_t:'About group ratios',group_help_body:'Groups are for access control only: models can be limited to specific groups.\nPrices are exactly the model (or player listing) prices — groups never change prices.\nThe admin assigns groups to users and tokens; relays check the token group when a model limits its groups.',site_api_urls:'API endpoints (one per line)',site_api_urls_hint:'Empty uses the current origin /v1; add multiple acceleration endpoints and they all appear on the token page.',fp_in_price:'Input price (USD/M)',fp_out_price:'Output price (USD/M)',fp_cache_price:'Cache read price (USD/M, optional)',fp_pull:'Pull price from upstream',fp_pull_ok:'Pulled from upstream; review before saving',fp_pull_none:'Upstream has no price for this model',fp_price_note:'You set the price; the platform takes a 20% fee and callers are billed per token or per call. Prices are immutable after publishing.',free_caps:'{u} per player max · {cap} listings site-wide',user_group_hint:'Groups only control which models are accessible, never prices',model_draft_hint:'Models pulled from a channel stay unpublished until you review prices and enable them.',
 ch_pick:'Pull models',ch_pick_t:'Select models to import',ch_pick_s:'Pick only the models you need; imported models stay unpublished until you review prices and enable them.',ch_pick_hint:'Only selected models are imported, never all upstream models; unpriced models are reported separately.',ch_pick_ok:'Import selected',ch_pick_done:'Imported (new/updated)',ch_pick_unpriced:'Models without upstream price',cp_none:'Clear',draft:'unpublished',not_imported:'not imported',
 platform_catalog:'Platform catalog',key_scope:'Call scope',key_scope_hint:'Use the platform catalog, or bind one player listing; a bound key can only call that listing.',fp_billing_mode:'Billing mode',fp_mode_token:'Per token',fp_mode_call:'Per call',fp_per_call:'Price per call (USD)',fp_offpeak:'Off-peak prices (optional)',fp_offpeak_hint:'Leave start/end at 0 for flat pricing; off-peak price 0 falls back to the normal price.',fp_fee_note:'20% platform fee, estimated payout',fp_earn_token:'Per 1M tokens you get',fp_earn_call:'Per call you get',per_call:'Per call',per_call_tag:'Per call',per_call_unit:'/call',cache_default:'Default (input price)',cache_default_12h:'Default (same as 30 min)',ma_mode:'Billing mode',ma_mode_token:'Per token',ma_mode_call:'Per call',ma_per_call_price:'Price per call (USD)',ch_check:'Check prices',ch_check_t:'Upstream price check',ch_check_hint:'Updates existing models only; upstream zero never overwrites a price; set a markup ratio.',ch_price_ratio:'Markup ratio',ch_price_ratio_hint:'1 = follow upstream; 1.2 = upstream × 1.2',ch_check_run:'Check',ch_apply:'Apply prices',ch_no_changes:'No price changes',ch_pending:'Pending',ch_updated:'Updated',ch_applied:'Prices applied',price_immutable:'Prices are immutable after publishing; changing a price requires a new listing (new code).',
+deposit_badge:'Deposit',no_rating:'No ratings',admin_delist:'Delist',admin_delist_s:'Delisting disables routing and bound keys immediately. Confirm?',shop_enabled:'Player shop',shop_on:'Enabled',shop_off:'Disabled',deposit_lb:'Deposit (USD)',ops_t:'Ops & logs',ops_guard:'Spend safety guard (%)',ops_fail:'Failed request fee (%)',ops_markup:'Default markup (%)',ops_loglimit:'Log row limit',ops_clear:'Clear logs',ops_counts:'Rows now',ops_clear_t:'Clear logs',ops_clear_s:'Deletes call events, bills and ledger rows. This cannot be undone. Confirm?',ops_cleared:'Cleared',plans_t:'Scheduled sync',plans_s:'Pull upstream prices on a schedule per channel; empty model means all imported models.',plans_add:'Add plan',plans_model:'Model (empty = all)',plans_all:'All models',plans_ratio:'Markup ratio',plans_interval:'Interval (minutes)',plans_last:'Last run',plans_none:'No plans yet',plans_on:'On',plans_off:'Paused',pause:'Pause',
 err_invalid_key:'Invalid or revoked API key',
 }};
 const T=k=>{const v=(D[lang]&&D[lang][k])!==undefined?D[lang][k]:D.zh[k];return v===undefined?k:v};
@@ -939,11 +941,15 @@ async function renderMarketFree(){
   try{const r=await api('/api/market/free');freeInfo={active:r.active,cap:r.cap,user_cap:r.user_cap||5,days:r.days,min_points:r.min_points};const capEl=$('#freeCap');if(capEl)capEl.textContent=t('cap_label',{n:r.active,cap:r.cap})+' · '+t('free_caps',{u:freeInfo.user_cap,cap:r.cap});const rows=r.data||[];
     $('#freeRows').innerHTML=rows.length?rows.map((l,i)=>{
       const own=session&&l.seller===session.username;
-      const actions=session?`<td style="white-space:nowrap;text-align:right">${own?`<button type="button" class="btn btn-ghost btn-sm" data-frn="${l.id}">${T('renew')}</button> <button type="button" class="btn btn-danger btn-sm" data-frm="${l.id}">${T('remove')}</button>`:''}</td>`:'';
-      return `<tr><td><span class="rank-num ${i<3?'top':''}">${i+1}</span></td><td><div class="cell-main mono">${esc(l.model)}</div><div class="cell-sub">${esc(l.code)} · ${esc(l.title)}</div></td><td>${esc(l.seller)}</td><td class="num">${l.billing_mode==='per_call'?fmtUsd(l.per_call_price)+T('per_call_unit'):fmtUsd(l.input_price)+" / "+fmtUsd(l.output_price)}</td><td class="num">${l.usage}</td><td>${rateHtml(l.success_rate)}</td><td class="num">${fmtDate(l.expires_at)}</td>${actions}</tr>`;
+      const votes=session&&!own?`<button type="button" class="btn btn-ghost btn-sm" data-frv="1" data-fid="${l.id}">👍 ${l.likes||0}</button> <button type="button" class="btn btn-ghost btn-sm" data-frv="-1" data-fid="${l.id}">👎 ${l.dislikes||0}</button>`:'';
+      const adminBtn=session&&session.role===1?`<button type="button" class="btn btn-danger btn-sm" data-fra="${l.id}">${T('admin_delist')}</button>`:'';
+      const actions=session?`<td style="white-space:nowrap;text-align:right">${own?`<button type="button" class="btn btn-ghost btn-sm" data-frn="${l.id}">${T('renew')}</button> <button type="button" class="btn btn-danger btn-sm" data-frm="${l.id}">${T('remove')}</button>`:''} ${votes} ${adminBtn}</td>`:'';
+      return `<tr><td><span class="rank-num ${i<3?'top':''}">${i+1}</span></td><td><div class="cell-main mono">${esc(l.model)}</div><div class="cell-sub">${esc(l.code)} · ${esc(l.title)}</div></td><td>${esc(l.seller)}${l.deposit>0?` <span class="badge green">${T('deposit_badge')} ${fmtUsd(l.deposit)}</span>`:''}<div class="cell-sub">${l.good_rate!=null?'👍 '+Math.round(l.good_rate*100)+'% ('+l.likes+'/'+(l.likes+l.dislikes)+')':T('no_rating')}</div></td><td class="num">${l.billing_mode==='per_call'?fmtUsd(l.per_call_price)+T('per_call_unit'):fmtUsd(l.input_price)+" / "+fmtUsd(l.output_price)}</td><td class="num">${l.usage}</td><td>${rateHtml(l.success_rate)}</td><td class="num">${fmtDate(l.expires_at)}</td>${actions}</tr>`;
     }).join(''):emptyRow(session?8:7,'store',T('free_empty'));
     $('#freeRows').querySelectorAll('[data-frn]').forEach(b=>b.onclick=()=>confirmModal(T('renew_t'),T('renew_s'),async()=>{try{await api('/api/market/free/'+b.dataset.frn+'/renew',{method:'POST'});showToast(T('renew')+' ✓');renderMarketFree()}catch(e){handleErr(e)}},false));
     $('#freeRows').querySelectorAll('[data-frm]').forEach(b=>b.onclick=()=>confirmModal(T('rm_t'),T('rm_s'),async()=>{try{await api('/api/market/listings/'+b.dataset.frm,{method:'DELETE'});renderMarketFree()}catch(e){handleErr(e)}}));
+    $('#freeRows').querySelectorAll('[data-frv]').forEach(b=>b.onclick=async()=>{try{const v=await api('/api/market/free/'+b.dataset.fid+'/vote',{method:'POST',body:JSON.stringify({vote:parseInt(b.dataset.frv,10)})});showToast('👍 '+(v.likes||0)+' · 👎 '+(v.dislikes||0));renderMarketFree()}catch(e){handleErr(e)}});
+    $('#freeRows').querySelectorAll('[data-fra]').forEach(b=>b.onclick=()=>confirmModal(T('admin_delist'),T('admin_delist_s'),async()=>{try{await api('/admin/listings/'+b.dataset.fra+'/status',{method:'POST',body:JSON.stringify({status:'removed'})});showToast(T('saved'));renderMarketFree()}catch(e){handleErr(e)}}));
   }catch(e){$('#freeRows').innerHTML=emptyRow(8,'store',errMsg(e))}
 }
 async function openFreePublish(){
@@ -1375,6 +1381,7 @@ PAGES.channels=async m=>{
       <div class="tools">
         <button type="button" class="btn btn-ghost btn-sm" id="cmTest">${T('ch_test')}</button>
         <button type="button" class="btn btn-primary btn-sm" id="cmPick">${T('ch_pick')}</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="cmPlans">${T('plans_t')}</button>
         <button type="button" class="btn btn-ghost btn-sm" id="cmCheck">${T('ch_check')}</button>
         <button type="button" class="btn btn-ghost btn-sm" id="cmPrice">${T('ch_sync_prices')}</button>
         <button type="button" class="btn btn-ghost btn-sm" id="cmCopy">${T('ch_copy')}</button>
@@ -1385,6 +1392,7 @@ PAGES.channels=async m=>{
     $('#mDone').onclick=closeModal;
     $('#cmPick').onclick=()=>{closeModal();openChannelPicker(c,m)};
     $('#cmTest').onclick=async()=>{const r=$('#cmRes');r.textContent='…';try{const x=await api('/admin/channels/'+c.id+'/test',{method:'POST'});r.textContent=x.ok?`${T('ch_test_ok')} · ${x.latency_ms}ms · ${x.models}`:`${T('ch_test_fail')} · ${x.error||''}`}catch(e){r.textContent=errMsg(e)}};
+    $('#cmPlans').onclick=()=>{closeModal();openPlans(c,m)};
     $('#cmCheck').onclick=()=>{closeModal();openPriceCheck(c,m)};
     $('#cmPrice').onclick=async()=>{try{const x=await api('/admin/channels/'+c.id+'/sync-prices',{method:'POST'});showToast(`${T('ch_price_done')} ✓ ${x.fetched} (${x.updated}/${x.inserted})`);closeModal();PAGES.channels(m)}catch(e){handleErr(e)}};
     $('#cmCopy').onclick=async()=>{try{await api('/admin/channels/'+c.id+'/copy',{method:'POST'});showToast(T('ch_copy_done'));closeModal();PAGES.channels(m)}catch(e){handleErr(e)}};
@@ -1412,6 +1420,7 @@ async function openChannelPicker(c,m){
     <p class="hint">${T('ch_pick_hint')}</p>
     <label class="field"><span>${T('ch_price_ratio')}</span><input class="input" id="cpRatio" type="number" min="0" step="0.01" value="1"><span class="hint">${T('ch_price_ratio_hint')}</span></label>
     <div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="cpOk">${T('ch_pick_ok')}</button></div>`);
+  api('/admin/ops').then(o=>{const e=$('#cpRatio');if(e)e.value=(1+(Number(o.default_markup_pct)||0)/100).toFixed(2)}).catch(()=>{});
   const cnt=()=>document.querySelectorAll('.cpChk:checked').length;
   const upd=()=>{const c2=cnt();$('#cpCount').textContent=`${c2} / ${rows.length}`};
   document.querySelectorAll('.cpChk').forEach(b=>b.onchange=upd);upd();
@@ -1429,6 +1438,26 @@ async function openChannelPicker(c,m){
       setTimeout(()=>PAGES.channels(m),400);
     }catch(e){handleErr(e)}
   };
+}
+
+async function openPlans(c,m){
+  let data=[];try{data=(await api('/admin/channels/'+c.id+'/plans')).data||[]}catch(e){handleErr(e);return}
+  openModal(`<h3>${T('plans_t')} · ${esc(c.name)}</h3><p class="sub">${T('plans_s')}</p>
+    <div class="tierbox" style="max-height:32vh;overflow:auto"><table class="tiertbl"><thead><tr><th style="text-align:left">${T('col_model')}</th><th>${T('plans_ratio')}</th><th>${T('plans_interval')}</th><th>${T('plans_last')}</th><th>${T('col_status')}</th><th></th></tr></thead><tbody id="plRows"></tbody></table></div>
+    <div class="form-grid" style="margin-top:10px">
+      <label class="field"><span>${T('plans_model')}</span><input class="input" id="plModel" placeholder="${T('plans_all')}"></label>
+      <label class="field"><span>${T('plans_ratio')}</span><input class="input" id="plRatio" type="number" min="0.01" step="0.01" value="1.2"></label>
+      <label class="field"><span>${T('plans_interval')}</span><input class="input" id="plInt" type="number" min="5" max="1440" step="5" value="60"></label>
+    </div>
+    <div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="plAdd">${T('plans_add')}</button></div>`);
+  $('#mCancel').onclick=closeModal;
+  const render=()=>{
+    $('#plRows').innerHTML=data.length?data.map(p=>`<tr><td style="text-align:left" class="mono">${esc(p.model||T('plans_all'))}</td><td class="num">${Number(p.ratio).toFixed(2)}x</td><td class="num">${p.interval_minutes}m</td><td class="num">${p.last_run_at?fmtDate(p.last_run_at)+' · '+esc(p.last_status||''):'—'}</td><td>${p.enabled?badge(T('plans_on'),'green'):badge(T('plans_off'),'gray')}</td><td style="text-align:right"><button class="btn btn-ghost btn-sm" data-plt="${p.id}" data-v="${p.enabled?0:1}">${p.enabled?T('pause'):T('enable')}</button> <button class="btn btn-danger btn-sm" data-pld="${p.id}">${T('remove')}</button></td></tr>`).join(''):`<tr><td colspan="6"><div class="empty">${T('plans_none')}</div></td></tr>`;
+    $('#plRows').querySelectorAll('[data-plt]').forEach(b=>b.onclick=async()=>{try{await api('/admin/plans/'+b.dataset.plt+'/status',{method:'POST',body:JSON.stringify({enabled:b.dataset.v==='1'})});closeModal();openPlans(c,m)}catch(e){handleErr(e)}});
+    $('#plRows').querySelectorAll('[data-pld]').forEach(b=>b.onclick=async()=>{try{await api('/admin/plans/'+b.dataset.pld,{method:'DELETE'});closeModal();openPlans(c,m)}catch(e){handleErr(e)}});
+  };
+  render();
+  $('#plAdd').onclick=async()=>{const ratio=parseFloat($('#plRatio').value);const iv=parseInt($('#plInt').value,10);if(!(ratio>0)||!(iv>=5))return showToast(T('plans_ratio'));try{await api('/admin/channels/'+c.id+'/plans',{method:'POST',body:JSON.stringify({model:$('#plModel').value.trim(),ratio,interval_minutes:iv,enabled:true})});closeModal();openPlans(c,m)}catch(e){handleErr(e)}};
 }
 
 async function openPriceCheck(c,m){
@@ -1466,12 +1495,16 @@ PAGES.users=async m=>{
       <label class="field"><span>${T('u_role_lb')}</span><select class="select" id="ueRole"><option value="0"${u.role===0?' selected':''}>${T('u_role_user')}</option><option value="1"${u.role===1?' selected':''}>${T('u_role_admin')}</option></select></label>
       <label class="field"><span>${T('u_group')}</span><select class="select" id="ueGrp">${gopts(u.group_name||'default')}</select><span class="hint">${T('user_group_hint')}</span></label>
       <label class="field"><span>${T('u_pw_lb')}</span><input class="input" id="uePass" type="password" autocomplete="new-password"></label>
+      <div class="form-grid">
+        <label class="field"><span>${T('shop_enabled')}</span><select class="select" id="ueShop"><option value="1"${u.shop_enabled!==false?' selected':''}>${T('shop_on')}</option><option value="0"${u.shop_enabled===false?' selected':''}>${T('shop_off')}</option></select></label>
+        <label class="field"><span>${T('deposit_lb')}</span><input class="input" id="ueDep" type="number" min="0" step="0.01" value="${microText(u.deposit||0)}"></label>
+      </div>
       <div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="ueOk">${T('save')}</button></div>`);
     $('#mCancel').onclick=closeModal;
-    $('#ueOk').onclick=async()=>{const body={email:$('#ueEmail').value.trim(),role:parseInt($('#ueRole').value,10),password:$('#uePass').value,group_name:$('#ueGrp').value};try{await api('/admin/users/'+u.id,{method:'PUT',body:JSON.stringify(body)});closeModal();showToast(T('saved'));PAGES.users(m)}catch(e){handleErr(e)}};
+    $('#ueOk').onclick=async()=>{const body={email:$('#ueEmail').value.trim(),role:parseInt($('#ueRole').value,10),password:$('#uePass').value,group_name:$('#ueGrp').value};try{await api('/admin/users/'+u.id,{method:'PUT',body:JSON.stringify(body)});await api('/admin/users/'+u.id+'/shop',{method:'POST',body:JSON.stringify({shop_enabled:$('#ueShop').value==='1',deposit:usdToMicro($('#ueDep').value)||0})});closeModal();showToast(T('saved'));PAGES.users(m)}catch(e){handleErr(e)}};
   };
   try{const r=await api('/admin/users');const tb=$('#uRows');
-    tb.innerHTML=r.data.map(u=>`<tr><td class="num">${u.id}</td><td><div class="cell-main">${esc(u.username)}</div><div class="cell-sub">${esc(u.email||T('no_data'))}</div></td><td>${u.role===1?badge(T('u_role_admin'),'brand'):badge(T('u_role_user'),'gray')}</td><td>${badge(esc(u.group_name||'default'),'gray')}</td><td class="num" style="font-weight:600">${fmtUsd(u.points)}</td><td>${u.active?badge(T('ch_enabled'),'green'):badge(T('ch_paused'),'amber')}</td><td class="num">${fmtDate(u.last_active)}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-p="${u.id}" data-n="${esc(u.username)}">${T('u_pts_btn')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ue="${u.id}">${T('u_edit')}</button>${u.role!==1?` <button type="button" class="btn btn-ghost btn-sm" data-us="${u.id}">${u.active?T('u_pause'):T('u_enable')}</button> <button type="button" class="btn btn-danger btn-sm" data-d="${u.id}">${T('u_del')}</button>`:''}</td></tr>`).join('');
+    tb.innerHTML=r.data.map(u=>`<tr><td class="num">${u.id}</td><td><div class="cell-main">${esc(u.username)}</div><div class="cell-sub">${esc(u.email||T('no_data'))}</div></td><td>${u.role===1?badge(T('u_role_admin'),'brand'):badge(T('u_role_user'),'gray')}</td><td>${badge(esc(u.group_name||'default'),'gray')}${u.shop_enabled===false?' '+badge(T('shop_off'),'red'):''}${(u.deposit||0)>0?`<div class="cell-sub">${T('deposit_badge')} ${fmtUsd(u.deposit)}</div>`:''}</td><td class="num" style="font-weight:600">${fmtUsd(u.points)}</td><td>${u.active?badge(T('ch_enabled'),'green'):badge(T('ch_paused'),'amber')}</td><td class="num">${fmtDate(u.last_active)}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-p="${u.id}" data-n="${esc(u.username)}">${T('u_pts_btn')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ue="${u.id}">${T('u_edit')}</button>${u.role!==1?` <button type="button" class="btn btn-ghost btn-sm" data-us="${u.id}">${u.active?T('u_pause'):T('u_enable')}</button> <button type="button" class="btn btn-danger btn-sm" data-d="${u.id}">${T('u_del')}</button>`:''}</td></tr>`).join('');
     tb.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{
       openModal(`<h3>${t('up_t',{n:b.dataset.n})}</h3><p class="sub">${T('up_s')}</p><label class="field"><span>${T('up_delta')}</span><input class="input" id="apD" type="number" step="0.01" placeholder="1.00 或 -1.00"></label><label class="field"><span>${T('up_note')}</span><input class="input" id="apN"></label><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="apOk">${T('up_ok')}</button></div>`);
       $('#mCancel').onclick=closeModal;
@@ -1551,11 +1584,23 @@ PAGES.settings=async m=>{
       <div class="field"><span>${T('theme_mode')}</span><div class="seg" id="stTheme"><button type="button" data-t="light" class="${theme==='light'?'active':''}">Light</button><button type="button" data-t="dark" class="${theme==='dark'?'active':''}">Dark</button></div></div>
     </div></div></div>
     <div class="panel"><div class="ph"><h2>${T('run_cfg')}</h2></div><div class="pb" style="font-family:var(--sans);font-size:13px;color:var(--text2);line-height:2">${T('run_body')}</div></div>
-    <div class="panel"><div class="ph"><h2>${T('clean_t')}</h2><button class="btn btn-danger btn-sm" id="stC">${ic('shield',15)} ${T('clean_btn')}</button></div><div class="pb" style="font-family:var(--sans);font-size:13px;color:var(--text2)">${T('clean_body')}</div></div>`);
+    <div class="panel"><div class="ph"><h2>${T('clean_t')}</h2><button class="btn btn-danger btn-sm" id="stC">${ic('shield',15)} ${T('clean_btn')}</button></div><div class="pb" style="font-family:var(--sans);font-size:13px;color:var(--text2)">${T('clean_body')}</div></div>
+    ${session.role===1?`<div class="panel"><div class="ph"><h2>${T('ops_t')}</h2></div><div class="pb"><div class="form-grid">
+      <label class="field"><span>${T('ops_guard')}</span><input class="input" id="opGuard" type="number" min="0" max="500" step="1"></label>
+      <label class="field"><span>${T('ops_fail')}</span><input class="input" id="opFail" type="number" min="0" max="100" step="1"></label>
+      <label class="field"><span>${T('ops_markup')}</span><input class="input" id="opMarkup" type="number" min="0" max="1000" step="1"></label>
+      <label class="field"><span>${T('ops_loglimit')}</span><input class="input" id="opLog" type="number" min="1000" max="10000000" step="1000"></label>
+    </div><div class="tools"><button type="button" class="btn btn-primary btn-sm" id="opSave">${T('save')}</button><button type="button" class="btn btn-danger btn-sm" id="opClear">${T('ops_clear')}</button><span class="hint" id="opCounts"></span></div></div></div>`:''}`);
   $('#stLayout').querySelectorAll('button').forEach(b=>b.onclick=()=>{layout=b.dataset.l;document.documentElement.dataset.layout=layout;localStorage.setItem('gw_layout',layout);PAGES.settings(m)});
   $('#stPreset').querySelectorAll('button').forEach(b=>b.onclick=()=>{preset=b.dataset.p;document.documentElement.dataset.preset=preset;localStorage.setItem('gw_preset',preset);PAGES.settings(m)});
   $('#stTheme').querySelectorAll('button').forEach(b=>b.onclick=()=>{theme=b.dataset.t;document.documentElement.dataset.theme=theme;localStorage.setItem('gw_theme',theme);renderTop(location.pathname.replace(/\/+$/,'')||'/');PAGES.settings(m)});
   $('#stC').onclick=()=>confirmModal(T('clean_confirm'),T('clean_confirm_s'),async()=>{try{const r=await api('/admin/privacy/cleanup',{method:'POST'});showToast(r.message||'✓')}catch(e){handleErr(e)}});
+  if(session.role===1){
+    const fillOps=async()=>{try{const o=await api('/admin/ops');$('#opGuard').value=o.spend_guard_pct;$('#opFail').value=o.failure_fee_pct;$('#opMarkup').value=o.default_markup_pct;$('#opLog').value=o.log_limit;$('#opCounts').textContent=`${T('ops_counts')} · bills ${o.counts.bills} / events ${o.counts.events} / ledger ${o.counts.ledger}`}catch(e){handleErr(e)}};
+    fillOps();
+    $('#opSave').onclick=async()=>{try{await api('/admin/ops',{method:'POST',body:JSON.stringify({spend_guard_pct:parseInt($('#opGuard').value,10)||0,failure_fee_pct:parseInt($('#opFail').value,10)||0,default_markup_pct:parseInt($('#opMarkup').value,10)||0,log_limit:parseInt($('#opLog').value,10)||200000})});showToast(T('saved'));fillOps()}catch(e){handleErr(e)}};
+    $('#opClear').onclick=()=>confirmModal(T('ops_clear_t'),T('ops_clear_s'),async()=>{try{const r=await api('/admin/logs/clear',{method:'POST',body:JSON.stringify({scope:'all'})});showToast(T('ops_cleared')+' '+r.deleted);fillOps()}catch(e){handleErr(e)}});
+  }
 };
 
 /* ---------- render ---------- */
