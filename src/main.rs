@@ -49,7 +49,6 @@ struct DbPool { w: Mutex<Connection>, r: Vec<Mutex<Connection>>, rr: AtomicUsize
 struct AppState {
     db: Arc<DbPool>,
     cipher: Arc<[u8; 32]>,
-    sessions: Arc<tokio::sync::Mutex<HashMap<String, (i64, Instant)>>>,
     captchas: Arc<tokio::sync::Mutex<HashMap<String, (String, Instant)>>>,
     http: reqwest::Client,
     login_fails: Arc<tokio::sync::Mutex<HashMap<String, (i64, i64)>>>,
@@ -174,6 +173,7 @@ fn init_db(conn: &Connection) -> rusqlite::Result<()> {
         PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, email TEXT DEFAULT '', password_hash TEXT NOT NULL, role INTEGER DEFAULT 0, points INTEGER DEFAULT 0, must_change INTEGER DEFAULT 0, active INTEGER DEFAULT 1, created_at INTEGER, last_active INTEGER, group_name TEXT DEFAULT 'default', shop_enabled INTEGER DEFAULT 1, deposit INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS api_keys(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT, enc_key TEXT, prefix TEXT, hash TEXT DEFAULT '', active INTEGER DEFAULT 1, created_at INTEGER, expired_at INTEGER DEFAULT 0, quota_limit INTEGER DEFAULT 0, quota_used INTEGER DEFAULT 0, model_limits TEXT DEFAULT '', last_used_at INTEGER DEFAULT 0, group_name TEXT DEFAULT 'default', listing_id INTEGER DEFAULT 0, max_concurrency INTEGER DEFAULT 0, rpm_limit INTEGER DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER);
         CREATE TABLE IF NOT EXISTS holds(id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, amount INTEGER NOT NULL, created_at INTEGER);
         CREATE TABLE IF NOT EXISTS listing_votes(listing_id INTEGER NOT NULL, user_id INTEGER NOT NULL, vote INTEGER NOT NULL, created_at INTEGER, PRIMARY KEY(listing_id,user_id));
         CREATE TABLE IF NOT EXISTS price_audit(id INTEGER PRIMARY KEY, actor INTEGER DEFAULT 0, channel_id INTEGER DEFAULT 0, model TEXT, source TEXT, old_input INTEGER DEFAULT 0, new_input INTEGER DEFAULT 0, old_output INTEGER DEFAULT 0, new_output INTEGER DEFAULT 0, ratio REAL DEFAULT 1, created_at INTEGER);
@@ -388,6 +388,7 @@ const SITE_DEFAULTS: &[(&str, &str)] = &[
     ("seo_description_en", "Lightweight AI API gateway: Rust single binary, USD metered billing, model plaza and player market."),
     ("terms_en", "By using this site you agree to these terms."),
     ("download_links", "DSH 官方版|https://github.com/deepseek-ai|官方发布页\nDSH 社区版|https://github.com/huanxiang666|社区构建与讨论\nCC Switch|https://github.com/farion1231/cc-switch/releases|Claude Code 多账号切换\nGitHub|https://github.com/huanxiang666/rust-api-gateway|源码、Issue 与 Release"),
+    ("download_links_en", "DSH Official|https://github.com/deepseek-ai|Official releases\nDSH Community|https://github.com/huanxiang666|Community builds and discussion\nCC Switch|https://github.com/farion1231/cc-switch/releases|Claude Code profile switcher\nGitHub|https://github.com/huanxiang666/rust-api-gateway|Source, issues and releases"),
     ("terms", "使用本站即表示你同意以下条款。\n\n一、账号\n你需要妥善保管账号与 API Key，因泄露造成的损失由账号持有人承担。\n\n二、计费\n所有调用按模型单价以美元计费，费用从账户余额扣除。价格以模型广场展示为准。\n\n三、市场\n玩家市场由上架者提供渠道，平台按约定比例分成并收取服务费；发布内容须合法合规。\n\n四、隐私\n本站不记录请求正文，账单与日志保留 60 天后自动删除。\n\n五、变更\n本站可随时调整条款与价格，重大变更将在公告中通知。"),
     ("api_base_urls", ""),
 ];
@@ -406,9 +407,12 @@ fn bearer(h: &HeaderMap) -> Option<String> {
 }
 async fn session_user(state: &AppState, h: &HeaderMap) -> Option<(i64, i64)> {
     let token = bearer(h)?;
-    let sess = state.sessions.lock().await;
-    let (uid, exp) = sess.get(&token).cloned()?;
-    if Instant::now() >= exp { return None; }
+    let t = now();
+    let uid = rdb(state, move |c| {
+        let uid: Option<i64> = c.query_row("SELECT user_id FROM sessions WHERE token=?1 AND expires_at>?2", params![token, t], |r| r.get(0)).ok();
+        if uid.is_none() { let _ = c.execute("DELETE FROM sessions WHERE token=?1", params![token]); }
+        Ok(uid)
+    }).await.ok()??;
     let role = db(state, move |c| c.query_row("SELECT role FROM users WHERE id=?1 AND active=1", params![uid], |r| r.get::<_, i64>(0)).map_err(|_| notfound("用户不存在"))).await.ok()?;
     Some((uid, role))
 }
@@ -418,7 +422,13 @@ async fn require_admin(state: &AppState, h: &HeaderMap) -> R<i64> {
 }
 async fn new_session(state: &AppState, uid: i64) -> String {
     let token = hex_lower(&rand_bytes(32));
-    state.sessions.lock().await.insert(token.clone(), (uid, Instant::now() + SESSION_TTL));
+    let t = now();
+    let exp = t + SESSION_TTL.as_secs() as i64;
+    let tok = token.clone();
+    let _ = db(state, move |c| {
+        c.execute("INSERT INTO sessions(token,user_id,expires_at,created_at) VALUES(?1,?2,?3,?4)", params![tok, uid, exp, t]).map_err(|_| internal("session"))?;
+        Ok(())
+    }).await;
     token
 }
 
@@ -540,7 +550,7 @@ async fn register(State(state): State<AppState>, Json(req): Json<RegisterReq>) -
     Ok(Json(SessionResp { token, id: uid, username: req.username.trim().into(), role: ROLE_USER, must_change: false }))
 }
 async fn logout(State(state): State<AppState>, h: HeaderMap) -> Json<Msg> {
-    if let Some(t) = bearer(&h) { state.sessions.lock().await.remove(&t); }
+    if let Some(t) = bearer(&h) { let _ = db(&state, move |c| { c.execute("DELETE FROM sessions WHERE token=?1", params![t]).map_err(|_| internal("session"))?; Ok(()) }).await; }
     ok_msg("已退出登录")
 }
 async fn me(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
@@ -2121,7 +2131,7 @@ async fn admin_group_delete(State(state): State<AppState>, h: HeaderMap, Path(na
 
 // ---------- site settings / metrics / model batch ----------
 #[derive(Deserialize)] struct ModelBatchReq { ids: Vec<String>, action: String }
-#[derive(Deserialize)] struct SiteReq { #[serde(default)] site_name: String, #[serde(default)] hero_title: String, #[serde(default)] hero_subtitle: String, #[serde(default)] seo_title: String, #[serde(default)] seo_description: String, #[serde(default)] seo_keywords: String, #[serde(default)] terms: String, #[serde(default)] api_base_urls: Vec<String>, #[serde(default)] site_name_en: String, #[serde(default)] hero_title_en: String, #[serde(default)] hero_subtitle_en: String, #[serde(default)] seo_title_en: String, #[serde(default)] seo_description_en: String, #[serde(default)] terms_en: String, #[serde(default)] download_links: String }
+#[derive(Deserialize)] struct SiteReq { #[serde(default)] site_name: String, #[serde(default)] hero_title: String, #[serde(default)] hero_subtitle: String, #[serde(default)] seo_title: String, #[serde(default)] seo_description: String, #[serde(default)] seo_keywords: String, #[serde(default)] terms: String, #[serde(default)] api_base_urls: Vec<String>, #[serde(default)] site_name_en: String, #[serde(default)] hero_title_en: String, #[serde(default)] hero_subtitle_en: String, #[serde(default)] seo_title_en: String, #[serde(default)] seo_description_en: String, #[serde(default)] terms_en: String, #[serde(default)] download_links: String, #[serde(default)] download_links_en: String }
 #[derive(Deserialize)] struct LogoReq { #[serde(default)] data_url: String }
 
 async fn admin_models_batch(State(state): State<AppState>, h: HeaderMap, Json(req): Json<ModelBatchReq>) -> R<Json<serde_json::Value>> {
@@ -2219,6 +2229,7 @@ async fn site_public(State(state): State<AppState>) -> R<Json<serde_json::Value>
             "seo_description_en": get_setting(c,"seo_description_en",""),
             "terms_en": get_setting(c,"terms_en",""),
             "download_links": get_setting(c,"download_links",""),
+            "download_links_en": get_setting(c,"download_links_en",""),
             "has_logo": !logo.is_empty(),
             "logo_version": get_setting(c,"logo_updated","0").parse::<i64>().unwrap_or(0),
             "api_base_urls": parse_api_urls(&get_setting(c,"api_base_urls",""))
@@ -2244,6 +2255,7 @@ async fn admin_site_get(State(state): State<AppState>, h: HeaderMap) -> R<Json<s
             "seo_description_en": get_setting(c,"seo_description_en",""),
             "terms_en": get_setting(c,"terms_en",""),
             "download_links": get_setting(c,"download_links",""),
+            "download_links_en": get_setting(c,"download_links_en",""),
             "has_logo": !logo.is_empty(),
             "logo_version": get_setting(c,"logo_updated","0").parse::<i64>().unwrap_or(0),
             "api_base_urls": parse_api_urls(&get_setting(c,"api_base_urls",""))
@@ -2268,6 +2280,7 @@ async fn admin_site_update(State(state): State<AppState>, h: HeaderMap, Json(req
             ("site_name_en", req.site_name_en.trim()), ("hero_title_en", req.hero_title_en.trim()), ("hero_subtitle_en", req.hero_subtitle_en.trim()),
             ("seo_title_en", req.seo_title_en.trim()), ("seo_description_en", req.seo_description_en.trim()), ("terms_en", req.terms_en.trim()),
             ("download_links", req.download_links.trim()),
+            ("download_links_en", req.download_links_en.trim()),
         ];
         set_setting(c, "api_base_urls", &urls_json).map_err(|_| internal("save settings"))?;
         for (k, v) in pairs { set_setting(c, k, v).map_err(|_| internal("save settings"))?; }
@@ -2711,7 +2724,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let state = AppState {
         db: pool.clone(),
         cipher: Arc::new(cipher),
-        sessions: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
         captchas: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
         http: reqwest::Client::builder().timeout(Duration::from_secs(30)).build()?,
         login_fails: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
@@ -2735,6 +2747,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                             let lim = meta_get(&tx, "log_limit");
                             let _ = trim_logs(&tx, if lim <= 0 { 200_000 } else { lim as usize });
                             let _ = tx.execute("DELETE FROM holds WHERE created_at < ?1", params![now() - 7200]);
+                            let _ = tx.execute("DELETE FROM sessions WHERE expires_at < ?1", params![now()]);
                             let _ = tx.commit();
                             let _ = c.execute_batch("PRAGMA optimize;");
                             let _ = c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
