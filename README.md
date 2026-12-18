@@ -58,6 +58,15 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
 
+## v0.15 新增（并发/RPM 限流、玩家市场预算上限、价格审计、保留清理）
+
+- **并发与限速**：令牌级最大并发、每分钟请求（RPM）与 IP RPM，默认 0=不限；令牌可单独覆盖（0=继承）。实测默认 RPM 3 时第 4 次 429；并发 1 时第二个慢请求 429
+- **玩家市场小额试跑**：市场页与发布弹窗加警告；绑定玩家上架的令牌额度自动收敛到管理员设定的 `market_budget_cap`（默认 $5，实测 $2 上限生效并返回 `capped=true`）
+- **价格变更记录**：新增 `price_audit`，记录手工改价、渠道导入、价格同步、定时计划的原价/新价/来源/操作者；运营页展示最近 50 条
+- **保留与清理**：`retention_days` 可配（0=永久，默认 60）；每小时按条数上限裁剪日志、清理过期上架/僵尸预授权，并执行 `PRAGMA optimize` + WAL checkpoint
+- **PostgreSQL**：本机无 Postgres 运行环境，**运行时尚未切换**；已提供 `deploy/postgres/schema.sql` 与 `tools/sqlite_to_postgres.py`，迁移步骤与代码改造清单见 [docs/postgres-migration.md](docs/postgres-migration.md)
+- **验证**：单测 20/20；v15 live 13/13（RPM、并发、预算上限、价格审计、保留设置）；浏览器 0 JS 错误
+
 ## v0.14 新增（预授权守卫、失败计费、玩家店铺、定时同步、日志上限）
 
 - **消费预授权**：请求前按估算费用冻结余额（`holds`），结算只扣实际费用并退回差额；安全边界默认 50%，管理员可在「设置 → 运营与日志」调整；余额不足直接 402。实测 $1 余额调用 $0.0075 后净扣 $0.0075，冻结全额释放

@@ -452,7 +452,7 @@ tab_models:'模型调用量',tab_users:'最佳用户',per_today:'今日',per_wee
 col_rank:'排名',col_calls:'调用次数',col_tokens:'Token 总量',col_user:'用户',empty_rank:'暂无排行数据',
 off_t:'官方市场',off_s:'平台直营渠道，按模型美元单价计费，调用即扣。',off_note:'官方渠道收益归平台，与玩家市场分开结算。',col_channel:'渠道',col_usage:'用量（Token）',col_calls24:'24h 调用',col_success24:'24h 成功率',off_empty:'官方暂未上架渠道',official_label:'平台直营',
 free_t:'玩家市场',free_s:'注册用户发布单模型渠道，调用按 Token 计费；发布者得 80%，平台收 20%。按用量排行，展示最近一天请求成功率。',
-free_note:'上架 30 天有效，可提前续期，过期自动清退；全平台最多 1000 个。',free_publish:'我要上架',free_publish_login:'登录后上架',
+free_note:'上架 30 天有效，可提前续期，过期自动清退；全平台最多 1000 个。玩家自报用量，建议先用小额预算令牌试跑。',free_publish:'我要上架',free_publish_login:'登录后上架',
 col_publisher:'发布者',col_price_pair:'美元/百万（入/出）',col_expires:'到期',col_actions:'操作',
 renew:'续期',remove:'下架',renew_t:'续期上架',renew_s:'续期后有效期延长 30 天，确定？',rm_t:'下架商品',rm_s:'下架后不再展示，确定？',free_empty:'暂无上架',cap_label:'已上架 {n} / {cap}',
 free_pub_t:'上架玩家市场',free_pub_s:'仅限一个模型。需余额不少于 {min}，按量结算，你得 80%。',
@@ -514,7 +514,7 @@ api_addr:'API 地址',api_addr_s:'把请求发到下面任一地址；兼容 Ope
 ch_pick:'拉取模型',ch_pick_t:'选择要导入的模型',ch_pick_s:'勾选需要的模型；导入后默认未上架，请核对价格后再启用。',ch_pick_hint:'只导入勾选的模型，不会全量拉取；未定价的模型会单独提示。',ch_pick_ok:'导入所选',ch_pick_done:'导入完成（新增/更新）',ch_pick_unpriced:'上游未给价的模型数',cp_none:'清空',draft:'未上架',not_imported:'未入库',
 platform_catalog:'平台目录',key_scope:'调用范围',key_scope_hint:'选择平台目录，或绑定某个玩家上架；绑定后只能调用该上架的模型',fp_billing_mode:'计费方式',fp_mode_token:'按 token 计费',fp_mode_call:'按次计费',fp_per_call:'单次价格（美元 / 次）',fp_offpeak:'谷时价格（可选）',fp_offpeak_hint:'不设置开始/结束小时即为平价；谷时价留 0 则沿用普通价',fp_fee_note:'平台抽成 20%，预计到手',fp_earn_token:'按量每 1M token 到手',fp_earn_call:'按次每次到手',per_call:'按次',per_call_tag:'按次计费',per_call_unit:'/次',cache_default:'默认（按输入价）',cache_default_12h:'默认（同 30 分钟）',ma_mode:'计费方式',ma_mode_token:'按 token',ma_mode_call:'按次',ma_per_call_price:'单次价格（美元 / 次）',ch_check:'检查价格',ch_check_t:'上游价格检查',ch_check_hint:'只更新已入库模型；上游 0 价不会覆盖现有价格；可设置加价比率。',ch_price_ratio:'加价比率',ch_price_ratio_hint:'1 = 跟随上游；1.2 = 上游价 × 1.2',ch_check_run:'检查',ch_apply:'应用价格',ch_no_changes:'没有价格变化',ch_pending:'待应用',ch_updated:'已更新',ch_applied:'价格已应用',price_immutable:'价格发布后不可修改；改价请重新上架（生成新编号）',
 deposit_badge:'保证金',no_rating:'暂无评分',admin_delist:'下架',admin_delist_s:'下架后令牌与路由立即失效，确认下架？',shop_enabled:'玩家商店',shop_on:'开启',shop_off:'关闭',deposit_lb:'保证金（美元）',ops_t:'运营与日志',ops_guard:'消费安全边界（%）',ops_fail:'失败请求计费（%）',ops_markup:'默认加价（%）',ops_loglimit:'日志条数上限',ops_clear:'清空日志',ops_counts:'当前条数',ops_clear_t:'清空日志',ops_clear_s:'将删除调用事件、账单与账本记录，不可恢复。确认？',ops_cleared:'已清空',plans_t:'定时同步',plans_s:'按渠道定时拉取上游价格；空模型表示该渠道全部已入库模型。',plans_add:'添加计划',plans_model:'模型（空=全部）',plans_all:'全部模型',plans_ratio:'加价比率',plans_interval:'间隔（分钟）',plans_last:'上次',plans_none:'暂无计划',plans_on:'启用',plans_off:'暂停',pause:'暂停',
-err_invalid_key:'API Key 无效或已撤销',
+key_conc:'最大并发（0=继承）',key_rpm:'每分钟请求（0=继承）',market_cap_hint:'玩家市场建议小额试跑，绑定令牌额度上限',market_capped:'玩家市场令牌额度已按管理员上限收敛',ops_conc:'默认令牌并发（0=不限）',ops_rpm:'默认令牌 RPM（0=不限）',ops_iprpm:'默认 IP RPM（0=不限）',ops_budget:'玩家市场令牌预算上限（美元，0=不限）',ops_retention:'日志保留天数（0=默认 60）',pa_source:'来源',pa_old:'原价（输入/输出）',pa_new:'新价（输入/输出）',pa_time:'时间',err_invalid_key:'API Key 无效或已撤销',
 },
 en:{
 nav_home:'Home',nav_pricing:'Models',nav_rankings:'Rankings',nav_official:'Official',nav_free:'Community',nav_console:'Console',
@@ -542,7 +542,7 @@ tab_models:'Model calls',tab_users:'Top users',per_today:'Today',per_week:'This 
 col_rank:'Rank',col_calls:'Calls',col_tokens:'Total tokens',col_user:'User',empty_rank:'No ranking data yet',
 off_t:'Official market',off_s:'Channels run by the platform, billed at the model points price on every call.',off_note:'Official channel revenue goes to the platform and settles separately from community listings.',col_channel:'Channel',col_usage:'Usage (tokens)',col_calls24:'24h calls',col_success24:'24h success',off_empty:'No official channels listed',official_label:'Platform',
 free_t:'Community market',free_s:'Registered users publish single-model channels; calls are billed in USD, the publisher receives 80% and the platform keeps 20%. Ranked by usage, showing the last 24h success rate.',
-free_note:'Listings last 30 days, can be renewed early and are removed once expired; at most 1000 listings platform-wide.',free_publish:'Publish a channel',free_publish_login:'Sign in to publish',
+free_note:'Listings last 30 days, can be renewed early and are removed once expired; at most 1000 listings platform-wide. Usage is self-reported; test with a small-budget key first.',free_publish:'Publish a channel',free_publish_login:'Sign in to publish',
 col_publisher:'Publisher',col_price_pair:'USD / M (in / out)',col_expires:'Expires',col_actions:'Actions',
 renew:'Renew',remove:'Remove',renew_t:'Renew listing',renew_s:'Extends the listing by 30 days. Continue?',rm_t:'Remove listing',rm_s:'It will no longer be shown. Continue?',free_empty:'No listings yet',cap_label:'Listed {n} / {cap}',
 free_pub_t:'Publish to community market',free_pub_s:'One model only. Requires at least {min} balance; you receive 80% of metered charges.',
@@ -604,7 +604,7 @@ api_addr:'API endpoint',api_addr_s:'Send requests to any endpoint below; OpenAI 
 ch_pick:'Pull models',ch_pick_t:'Select models to import',ch_pick_s:'Pick only the models you need; imported models stay unpublished until you review prices and enable them.',ch_pick_hint:'Only selected models are imported, never all upstream models; unpriced models are reported separately.',ch_pick_ok:'Import selected',ch_pick_done:'Imported (new/updated)',ch_pick_unpriced:'Models without upstream price',cp_none:'Clear',draft:'unpublished',not_imported:'not imported',
 platform_catalog:'Platform catalog',key_scope:'Call scope',key_scope_hint:'Use the platform catalog, or bind one player listing; a bound key can only call that listing.',fp_billing_mode:'Billing mode',fp_mode_token:'Per token',fp_mode_call:'Per call',fp_per_call:'Price per call (USD)',fp_offpeak:'Off-peak prices (optional)',fp_offpeak_hint:'Leave start/end at 0 for flat pricing; off-peak price 0 falls back to the normal price.',fp_fee_note:'20% platform fee, estimated payout',fp_earn_token:'Per 1M tokens you get',fp_earn_call:'Per call you get',per_call:'Per call',per_call_tag:'Per call',per_call_unit:'/call',cache_default:'Default (input price)',cache_default_12h:'Default (same as 30 min)',ma_mode:'Billing mode',ma_mode_token:'Per token',ma_mode_call:'Per call',ma_per_call_price:'Price per call (USD)',ch_check:'Check prices',ch_check_t:'Upstream price check',ch_check_hint:'Updates existing models only; upstream zero never overwrites a price; set a markup ratio.',ch_price_ratio:'Markup ratio',ch_price_ratio_hint:'1 = follow upstream; 1.2 = upstream × 1.2',ch_check_run:'Check',ch_apply:'Apply prices',ch_no_changes:'No price changes',ch_pending:'Pending',ch_updated:'Updated',ch_applied:'Prices applied',price_immutable:'Prices are immutable after publishing; changing a price requires a new listing (new code).',
 deposit_badge:'Deposit',no_rating:'No ratings',admin_delist:'Delist',admin_delist_s:'Delisting disables routing and bound keys immediately. Confirm?',shop_enabled:'Player shop',shop_on:'Enabled',shop_off:'Disabled',deposit_lb:'Deposit (USD)',ops_t:'Ops & logs',ops_guard:'Spend safety guard (%)',ops_fail:'Failed request fee (%)',ops_markup:'Default markup (%)',ops_loglimit:'Log row limit',ops_clear:'Clear logs',ops_counts:'Rows now',ops_clear_t:'Clear logs',ops_clear_s:'Deletes call events, bills and ledger rows. This cannot be undone. Confirm?',ops_cleared:'Cleared',plans_t:'Scheduled sync',plans_s:'Pull upstream prices on a schedule per channel; empty model means all imported models.',plans_add:'Add plan',plans_model:'Model (empty = all)',plans_all:'All models',plans_ratio:'Markup ratio',plans_interval:'Interval (minutes)',plans_last:'Last run',plans_none:'No plans yet',plans_on:'On',plans_off:'Paused',pause:'Pause',
-err_invalid_key:'Invalid or revoked API key',
+key_conc:'Max concurrency (0 = inherit)',key_rpm:'Requests per minute (0 = inherit)',market_cap_hint:'Player listings should be tested with a small budget; bound key quota is capped at',market_capped:'Player-market key quota was capped by the admin limit',ops_conc:'Default key concurrency (0 = unlimited)',ops_rpm:'Default key RPM (0 = unlimited)',ops_iprpm:'Default IP RPM (0 = unlimited)',ops_budget:'Player market key budget cap (USD, 0 = unlimited)',ops_retention:'Log retention days (0 = default 60)',pa_source:'Source',pa_old:'Old (input/output)',pa_new:'New (input/output)',pa_time:'Time',err_invalid_key:'Invalid or revoked API key',
 }};
 const T=k=>{const v=(D[lang]&&D[lang][k])!==undefined?D[lang][k]:D.zh[k];return v===undefined?k:v};
 const t=(k,vars)=>{let s=T(k);if(typeof s!=='string')return s;if(vars)for(const[a,b]of Object.entries(vars))s=s.replaceAll('{'+a+'}',b);return s};
@@ -1153,34 +1153,39 @@ PAGES.dashboard=async m=>{
 PAGES.keys=async m=>{
   setMain(m,head(T('p_keys'),T('keys_s'),`<button class="btn btn-primary btn-sm" id="kNew">${ic('plus',15)} ${T('key_new')}</button>`)+`<div class="panel"><div class="ph"><h2>${T('api_addr')}</h2><span class="hint">${T('api_addr_s')}</span></div><div class="pb" id="apiBases"></div></div><div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_name')}</th><th>${T('col_prefix')}</th><th>${T('col_status')}</th><th>${T('u_group')}</th><th>${T('key_scope')}</th><th>${T('col_quota')}</th><th>${T('col_expires')}</th><th>${T('col_last_used')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="kRows"></tbody></table></div></div>`);
   const bases=apiBaseUrls();$('#apiBases').innerHTML=bases.map(u=>`<div class="addr"><code>${esc(u)}</code><button type="button" class="btn btn-ghost btn-sm" data-cp="${esc(u)}">${T('copy')}</button></div>`).join('');$('#apiBases').querySelectorAll('[data-cp]').forEach(b=>b.onclick=()=>copyText(b.dataset.cp));
-  let groups=[],listings=[];
-  try{const [gr,mk]=await Promise.all([api('/api/groups').catch(()=>null),api('/api/market/free').catch(()=>null)]);groups=(gr&&gr.data)||[];listings=(mk&&mk.data)||[]}catch(e){}
+  let groups=[],listings=[],marketCap=5000000;
+  try{const [gr,mk]=await Promise.all([api('/api/groups').catch(()=>null),api('/api/market/free').catch(()=>null)]);groups=(gr&&gr.data)||[];listings=(mk&&mk.data)||[];marketCap=(mk&&mk.budget_cap)||5000000}catch(e){}
   const gopts=sel=>groups.map(g=>`<option value="${esc(g.name)}"${g.name===sel?' selected':''}>${esc(g.name)}</option>`).join('');
   const sopts=sel=>`<option value="0"${!sel?' selected':''}>${T('platform_catalog')}</option>`+listings.map(l=>`<option value="${l.id}"${String(l.id)===String(sel)?' selected':''}>${esc(l.code)} · ${esc(l.model)} · ${l.billing_mode==='per_call'?fmtUsd(l.per_call_price)+'/次':fmtUsd(l.input_price)+'/'+fmtUsd(l.output_price)}</option>`).join('');
   const keyModal=k=>{
     const edit=!!k;
     openModal(`<h3>${edit?T('key_edit_t'):T('key_new_t')}</h3><p class="sub">${T('key_new_s')}</p>
       <label class="field"><span>${T('key_name_lb')}</span><input class="input" id="nkName" value="${esc(edit?k.name:'')}"></label>
-      <label class="field"><span>${T('key_scope')}</span><select class="select" id="nkScope">${sopts(edit?k.listing_id:0)}</select><span class="hint">${T('key_scope_hint')}</span></label>
+      <label class="field"><span>${T('key_scope')}</span><select class="select" id="nkScope">${sopts(edit?k.listing_id:0)}</select><span class="hint">${T('key_scope_hint')}</span><span class="hint" id="nkCapHint"></span></label>
       <label class="field"><span>${T('u_group')}</span><select class="select" id="nkGrp">${gopts(edit?(k.group_name||'default'):'default')}</select></label>
       <div class="form-grid">
         <label class="field"><span>${T('lb_quota')}</span><input class="input" id="nkQuota" type="number" min="0" step="0.01" value="${edit?microText(k.quota_limit):0}"></label>
         <label class="field"><span>${T('lb_expires')}</span><input class="input" id="nkExp" type="datetime-local" value="${edit?toLocalInput(k.expired_at):''}"></label>
+        <label class="field"><span>${T('key_conc')}</span><input class="input" id="nkConc" type="number" min="0" step="1" value="${edit?(k.max_concurrency||0):0}"></label>
+        <label class="field"><span>${T('key_rpm')}</span><input class="input" id="nkRpm" type="number" min="0" step="1" value="${edit?(k.rpm_limit||0):0}"></label>
       </div>
       <label class="field"><span>${T('lb_models_allow')}</span><input class="input" id="nkModels" value="${esc(edit?k.model_limits:'')}"></label>
       <div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="nkOk">${edit?T('save'):T('create')}</button></div>`);
     const scope=$('#nkScope');
-    const toggleScope=()=>{const l=parseInt(scope.value,10)>0;$('#nkModels').disabled=l;if(l)$('#nkModels').value=''};
+    const toggleScope=()=>{const l=parseInt(scope.value,10)>0;$('#nkModels').disabled=l;if(l){$('#nkModels').value='';
+      const q=$('#nkQuota');const cur=usdToMicro(q.value)||0;if(cur===0||cur>marketCap)q.value=microText(marketCap);
+      $('#nkCapHint').textContent=`${T('market_cap_hint')} ${fmtUsd(marketCap)}`;
+    }else{$('#nkCapHint').textContent=''}};
     scope.onchange=toggleScope;toggleScope();
     $('#mCancel').onclick=closeModal;
     $('#nkOk').onclick=async()=>{
       const q=usdToMicro($('#nkQuota').value);if(isNaN(q)||q<0)return showToast(T('lb_quota'));
       const lid=parseInt(scope.value,10)||0;
-      const body={name:$('#nkName').value.trim(),quota_limit:q,expired_at:fromLocalInput($('#nkExp').value),model_limits:lid?'':$('#nkModels').value.trim(),group_name:$('#nkGrp').value,listing_id:lid};
+      const body={name:$('#nkName').value.trim(),quota_limit:q,expired_at:fromLocalInput($('#nkExp').value),model_limits:lid?'':$('#nkModels').value.trim(),group_name:$('#nkGrp').value,listing_id:lid,max_concurrency:parseInt($('#nkConc').value,10)||0,rpm_limit:parseInt($('#nkRpm').value,10)||0};
       if(!body.name)return showToast(T('key_name_lb'));
       try{
         if(edit){await api('/api/user/keys/'+k.id,{method:'PUT',body:JSON.stringify(body)});closeModal();showToast(T('saved'));PAGES.keys(m)}
-        else{const r=await api('/api/user/keys',{method:'POST',body:JSON.stringify(body)});closeModal();openModal(`<h3>${T('key_created_t')}</h3><p class="sub">${T('key_created_s')}</p><div class="secret-box">${esc(r.secret)}</div><div class="modal-actions"><button class="btn btn-ghost" id="cpS">${ic('copy',15)} ${T('copy')}</button><button class="btn btn-primary" id="mDone">${T('done')}</button></div>`);$('#cpS').onclick=()=>copyText(r.secret);$('#mDone').onclick=()=>{closeModal();PAGES.keys(m)}}
+        else{const r=await api('/api/user/keys',{method:'POST',body:JSON.stringify(body)});if(r.capped)showToast(T('market_capped'));closeModal();openModal(`<h3>${T('key_created_t')}</h3><p class="sub">${T('key_created_s')}</p><div class="secret-box">${esc(r.secret)}</div><div class="modal-actions"><button class="btn btn-ghost" id="cpS">${ic('copy',15)} ${T('copy')}</button><button class="btn btn-primary" id="mDone">${T('done')}</button></div>`);$('#cpS').onclick=()=>copyText(r.secret);$('#mDone').onclick=()=>{closeModal();PAGES.keys(m)}}
       }catch(e){handleErr(e)}
     };
   };
@@ -1590,15 +1595,24 @@ PAGES.settings=async m=>{
       <label class="field"><span>${T('ops_fail')}</span><input class="input" id="opFail" type="number" min="0" max="100" step="1"></label>
       <label class="field"><span>${T('ops_markup')}</span><input class="input" id="opMarkup" type="number" min="0" max="1000" step="1"></label>
       <label class="field"><span>${T('ops_loglimit')}</span><input class="input" id="opLog" type="number" min="1000" max="10000000" step="1000"></label>
-    </div><div class="tools"><button type="button" class="btn btn-primary btn-sm" id="opSave">${T('save')}</button><button type="button" class="btn btn-danger btn-sm" id="opClear">${T('ops_clear')}</button><span class="hint" id="opCounts"></span></div></div></div>`:''}`);
+      <label class="field"><span>${T('ops_conc')}</span><input class="input" id="opConc" type="number" min="0" max="10000" step="1"></label>
+      <label class="field"><span>${T('ops_rpm')}</span><input class="input" id="opRpm" type="number" min="0" max="1000000" step="10"></label>
+      <label class="field"><span>${T('ops_iprpm')}</span><input class="input" id="opIpRpm" type="number" min="0" max="1000000" step="10"></label>
+      <label class="field"><span>${T('ops_budget')}</span><input class="input" id="opBudget" type="number" min="0" max="100" step="0.01"></label>
+      <label class="field"><span>${T('ops_retention')}</span><input class="input" id="opRet" type="number" min="0" max="3650" step="1"></label>
+    </div><div class="tools"><button type="button" class="btn btn-primary btn-sm" id="opSave">${T('save')}</button><button type="button" class="btn btn-danger btn-sm" id="opClear">${T('ops_clear')}</button><span class="hint" id="opCounts"></span></div>
+    <div class="tierbox" style="max-height:30vh;overflow:auto;margin-top:10px"><table class="tiertbl"><thead><tr><th style="text-align:left">${T('col_model')}</th><th>${T('pa_source')}</th><th>${T('pa_old')}</th><th>${T('pa_new')}</th><th>${T('pa_time')}</th></tr></thead><tbody id="paRows"></tbody></table></div></div></div>`:''}`);
   $('#stLayout').querySelectorAll('button').forEach(b=>b.onclick=()=>{layout=b.dataset.l;document.documentElement.dataset.layout=layout;localStorage.setItem('gw_layout',layout);PAGES.settings(m)});
   $('#stPreset').querySelectorAll('button').forEach(b=>b.onclick=()=>{preset=b.dataset.p;document.documentElement.dataset.preset=preset;localStorage.setItem('gw_preset',preset);PAGES.settings(m)});
   $('#stTheme').querySelectorAll('button').forEach(b=>b.onclick=()=>{theme=b.dataset.t;document.documentElement.dataset.theme=theme;localStorage.setItem('gw_theme',theme);renderTop(location.pathname.replace(/\/+$/,'')||'/');PAGES.settings(m)});
   $('#stC').onclick=()=>confirmModal(T('clean_confirm'),T('clean_confirm_s'),async()=>{try{const r=await api('/admin/privacy/cleanup',{method:'POST'});showToast(r.message||'✓')}catch(e){handleErr(e)}});
   if(session.role===1){
-    const fillOps=async()=>{try{const o=await api('/admin/ops');$('#opGuard').value=o.spend_guard_pct;$('#opFail').value=o.failure_fee_pct;$('#opMarkup').value=o.default_markup_pct;$('#opLog').value=o.log_limit;$('#opCounts').textContent=`${T('ops_counts')} · bills ${o.counts.bills} / events ${o.counts.events} / ledger ${o.counts.ledger}`}catch(e){handleErr(e)}};
+    const fillOps=async()=>{try{const o=await api('/admin/ops');$('#opGuard').value=o.spend_guard_pct;$('#opFail').value=o.failure_fee_pct;$('#opMarkup').value=o.default_markup_pct;$('#opLog').value=o.log_limit;$('#opCounts').textContent=`${T('ops_counts')} · bills ${o.counts.bills} / events ${o.counts.events} / ledger ${o.counts.ledger}`;
+      $('#opConc').value=o.default_key_concurrency;$('#opRpm').value=o.default_key_rpm;$('#opIpRpm').value=o.default_ip_rpm;$('#opBudget').value=(o.market_budget_cap||0)/1000000;$('#opRet').value=o.retention_days;
+      const pa=await api('/admin/price-audit');$('#paRows').innerHTML=(pa.data||[]).length?(pa.data).map(x=>`<tr><td style="text-align:left" class="mono">${esc(x.model)}</td><td>${esc(x.source)}${x.channel_id?' #'+x.channel_id:''}</td><td class="num">${microText(x.old_input)} / ${microText(x.old_output)}</td><td class="num">${microText(x.new_input)} / ${microText(x.new_output)}</td><td>${fmtDate(x.created_at)}</td></tr>`).join(''):`<tr><td colspan="5"><div class="empty">${T('no_data')}</div></td></tr>`;
+    }catch(e){handleErr(e)}};
     fillOps();
-    $('#opSave').onclick=async()=>{try{await api('/admin/ops',{method:'POST',body:JSON.stringify({spend_guard_pct:parseInt($('#opGuard').value,10)||0,failure_fee_pct:parseInt($('#opFail').value,10)||0,default_markup_pct:parseInt($('#opMarkup').value,10)||0,log_limit:parseInt($('#opLog').value,10)||200000})});showToast(T('saved'));fillOps()}catch(e){handleErr(e)}};
+    $('#opSave').onclick=async()=>{try{await api('/admin/ops',{method:'POST',body:JSON.stringify({spend_guard_pct:parseInt($('#opGuard').value,10)||0,failure_fee_pct:parseInt($('#opFail').value,10)||0,default_markup_pct:parseInt($('#opMarkup').value,10)||0,log_limit:parseInt($('#opLog').value,10)||200000,default_key_concurrency:parseInt($('#opConc').value,10)||0,default_key_rpm:parseInt($('#opRpm').value,10)||0,default_ip_rpm:parseInt($('#opIpRpm').value,10)||0,market_budget_cap:Math.round((parseFloat($('#opBudget').value)||0)*1000000),retention_days:parseInt($('#opRet').value,10)||0})});showToast(T('saved'));fillOps()}catch(e){handleErr(e)}};
     $('#opClear').onclick=()=>confirmModal(T('ops_clear_t'),T('ops_clear_s'),async()=>{try{const r=await api('/admin/logs/clear',{method:'POST',body:JSON.stringify({scope:'all'})});showToast(T('ops_cleared')+' '+r.deleted);fillOps()}catch(e){handleErr(e)}});
   }
 };
