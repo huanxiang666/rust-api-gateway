@@ -350,6 +350,20 @@ textarea.input{height:auto;padding:10px 12px;resize:vertical}
 @media(max-width:900px){.techgrid,.featgrid,.casegrid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:620px){.techgrid,.featgrid,.casegrid,.why{grid-template-columns:1fr}}
 
+
+.gchips{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-bottom:12px}
+.gchip{cursor:pointer;border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:4px 11px;font-family:var(--sans);font-size:12px;color:var(--text2)}
+.gchip b{font-variant-numeric:tabular-nums;font-weight:600;color:var(--text3);margin-left:2px}
+.gchip.active{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}
+.gchip.active b{color:var(--brand)}
+.tierbox{overflow-x:auto;margin-top:6px}
+.tiertbl{width:100%;border-collapse:collapse;font-family:var(--sans);font-size:12px}
+.tiertbl th,.tiertbl td{padding:7px 8px;border-bottom:1px solid var(--border2);text-align:right;white-space:nowrap}
+.tiertbl th:first-child,.tiertbl td:first-child{text-align:left}
+.tiertbl th{font-weight:600;color:var(--text3);font-size:11px}
+.tiertbl input{padding:5px 6px;font-size:12px}
+.mtag.tiered{background:var(--brand-soft);color:var(--brand)}
+
 /* responsive */
 @media(max-width:980px){
   .hero-grid{grid-template-columns:1fr;gap:26px}
@@ -420,7 +434,7 @@ tech:[['一个入口','把不同厂商的 Key 收进网关：客户端只改 bas
 why_t:'为什么选择我们',
 why:[['价格公开','输入、输出、缓存命中、谷时价全部写在模型卡片上；未登录也能查。'],['两种市场','官方渠道由平台直营；玩家市场由注册用户发布单模型渠道，按用量排行，平台收 20% 服务费。'],['隐私默认','不记录请求正文；账单、账本与中转日志 60 天后自动删除。'],['自动清退','30 天不活跃且余额为零的账户自动清退，其市场上架一并清理。'],['部署简单','一个文件，一条命令；Linux、Windows、macOS 都有预编译版本。']],
 cta_band_t:'先看模型广场，再决定要不要注册。',ann_title:'站点公告',foot_note:'AGPL-3.0',
-pricing_t:'模型广场',pricing_s:'各模型按 Token 的美元单价，单位为美元 / 百万 Token。未登录也可查看。',
+pricing_t:'模型广场',pricing_s:'按分组倍率与上下文档位展示价格；输入、输出、缓存读取、30 分钟 / 12 小时缓存写入分别计价，单位为美元 / 百万 Token。未登录也可查看。',
 all_vendors:'全部供商',search_ph:'搜索模型',sort_default:'默认排序',sort_price:'按输入价',sort_name:'按名称',
 view_card:'卡片',view_table:'表格',unit_m:'/M',unit_k:'/K',
 col_model:'模型',col_provider:'供商',col_in:'输入',col_out:'输出',col_status:'状态',detail:'详情',available:'可用',empty_models:'暂无已启用模型',
@@ -457,7 +471,7 @@ st_active:'在售',st_sold:'已售出',st_removed:'已下架',
 ann_s:'发布与管理站点公告。',ann_new:'发布公告',ann_title_lb:'标题',ann_content_lb:'内容',ann_level_lb:'级别',ann_pin_lb:'置顶显示',ann_pinned:'置顶',ann_delete:'删除',lv_info:'信息',lv_warn:'警告',lv_success:'成功',
 modeladmin_s:'维护模型目录：供商、美元单价、缓存与谷时价格、启用状态。',ma_id:'模型 ID',ma_name:'显示名称',ma_provider:'供商',ma_desc:'描述',ma_in:'输入价（美元/百万）',ma_out:'输出价（美元/百万）',ma_enabled:'状态',ma_save:'保存模型',ma_new:'新建模型',ma_edit:'编辑',enabled_lb:'启用',disabled_lb:'停用',
 channels_s:'配置上游渠道，一键同步模型列表。',ch_new:'添加渠道',ch_name:'渠道名称',ch_provider:'提供方 / 供商',ch_url:'Base URL',ch_key:'上游 API Key',ch_add:'添加',ch_models:'模型数',ch_sync:'同步模型',ch_del:'删除',ch_syncing:'同步中',
-users_s:'管理账号、角色与余额。',u_new:'新建用户',u_pass:'初始密码',u_points:'初始余额（美元）',col_role:'角色',col_points:'余额',col_last:'最近活跃',u_role_admin:'管理员',u_role_user:'用户',u_del:'注销',u_pts_btn:'积分',
+users_s:'管理账号、角色与余额。',u_new:'新建用户',u_pass:'初始密码',u_points:'初始余额（美元）',col_role:'角色',col_points:'余额',col_last:'最近活跃',u_role_admin:'管理员',u_role_user:'用户',u_del:'注销',u_pts_btn:'余额',
 up_t:'调整余额：{n}',up_s:'正数为发放，负数为扣减。',up_delta:'变动量',up_note:'备注',up_ok:'确认',ud_t:'注销用户',ud_s:'删除资料与令牌，账单去关联；余额需先清零。',
 billsadmin_s:'全站用量与费用，最近 100 条。',col_user_id:'用户 ID',
 adminmarket_s:'查看全部上架与状态。',official_new:'上架官方渠道',col_seller:'发布者',col_created:'创建时间',col_price:'价格',
@@ -487,6 +501,7 @@ batch_sel:'全选',batch_enable:'批量上架',batch_disable:'批量暂停',batc
 dash_cache:'缓存读取',dash_cache_write:'缓存写入',dash_cache_ratio:'缓存占比',
 err_terms_required:'请先阅读并同意用户条款',err_invalid_offpeak:'谷时小时需在 0–23 之间',err_invalid_logo:'不支持的 Logo 图片',err_logo_too_large:'Logo 不得超过 512 KB',
 feat_t:'能力一览',use_t:'适合这些场景',f1t:'按量计费',f1s:'按 token 计费，账单精确到每一次调用；以美元结算，余额一变就写进账本。',f2t:'缓存命中价',f2s:'缓存读取单独计价，账单记录缓存 token，用得多省得多。',f3t:'谷时折扣',f3s:'每个模型可设 UTC 谷时时段与谷时价，按请求时刻自动切换。',f4t:'两种市场',f4s:'官方渠道由平台直营，玩家市场发布单模型渠道；按用量排行，平台收 20% 服务费。',case1t:'智能客服',case1s:'多轮对话与流式输出，按 token 计费，前端只需一个 Key。',case2t:'代码助手',case2s:'代码补全与解释，用多少付多少，账单逐笔可查。',case3t:'多语翻译',case3s:'批量文档翻译统一走网关，缓存与谷时折扣照常生效。',case4t:'数据摘要',case4s:'长文摘要与结构化抽取，先在模型广场比价再选用。',
+pricing_group:'分组',group_price_note:'{g} 分组 · {r} 倍率，价格已按倍率换算',tier:'档位',tier_name:'名称',tier_ctx:'上下文',tier_ctx_ph:'如 272000（留空=不限）',tier_unlimited:'不限',tiered_tag:'阶梯计价',cache_write_30m:'缓存写入（30 分钟）',cache_write_12h:'缓存写入（12 小时）',tier_add:'添加档位',tier_remove:'移除',tier_price_note:'价格 = 分组倍率 × 档位基准价，单位美元 / 百万 Token。',p_groups:'分组倍率',groups_s:'按分组设置价格倍率；模型可限定可用分组，倍率在计费与展示时生效。',g_new:'新建分组',g_edit:'编辑分组',g_name:'分组名称',g_ratio:'倍率',g_desc:'描述',g_del_t:'删除分组',g_del_s:'删除后模型中的分组引用会被清理；仍有用户使用时会拒绝删除。',default_lb:'默认',u_group:'分组',ma_groups:'可用分组（不选 = 全部）',ma_tiers:'阶梯价（按输入上下文长度分档）',
 err_invalid_key:'API Key 无效或已撤销',
 },
 en:{
@@ -505,7 +520,7 @@ tech:[['One endpoint','Collect provider keys in one gateway: clients change only
 why_t:'Why choose us',
 why:[['Public pricing','Input, output, cache-hit and off-peak prices are printed on every model card, visible before sign-in.'],['Two markets','Official channels run by the platform; community listings single-model channels ranked by usage, with a 20% platform fee.'],['Private by default','Request bodies are not logged; bills, ledger and relay logs are deleted after 60 days.'],['Clean without babysitting','Zero-balance accounts inactive for 30 days are purged together with their listings.'],['Simple to deploy','One file, one command; prebuilt binaries for Linux, Windows and macOS.']],
 cta_band_t:'Browse the model plaza first; sign up when you are ready.',ann_title:'Announcements',foot_note:'AGPL-3.0',
-pricing_t:'Model plaza',pricing_s:'USD price per token for each model, shown per million tokens. Readable without signing in.',
+pricing_t:'Model plaza',pricing_s:'Prices by group ratio and context tier; input, output, cache read, and 30 min / 12 h cache writes are priced separately, in USD per million tokens. Readable without signing in.',
 all_vendors:'All vendors',search_ph:'Search models',sort_default:'Default order',sort_price:'By input price',sort_name:'By name',
 view_card:'Cards',view_table:'Table',unit_m:'/M',unit_k:'/K',
 col_model:'Model',col_provider:'Vendor',col_in:'Input',col_out:'Output',col_status:'Status',detail:'Details',available:'Available',empty_models:'No enabled models',
@@ -572,6 +587,7 @@ batch_sel:'Select all',batch_enable:'Enable selected',batch_disable:'Disable sel
 dash_cache:'Cache read',dash_cache_write:'Cache write',dash_cache_ratio:'Cache share',
 err_terms_required:'Please read and accept the terms of service',err_invalid_offpeak:'Off-peak hours must be 0-23',err_invalid_logo:'Unsupported logo image',err_logo_too_large:'Logo must be 512 KB or smaller',
 feat_t:'Capabilities',use_t:'Built for these jobs',f1t:'Metered billing',f1s:'Per-token pricing recorded on every call; billed in USD, every balance change hits the ledger.',f2t:'Cache-hit pricing',f2s:'Cache reads have their own price; bills track cached tokens so the savings show up.',f3t:'Off-peak rates',f3s:'Each model can set a UTC off-peak window and price; billing switches automatically by request time.',f4t:'Two markets',f4s:'Official channels run by the platform plus community single-model listings ranked by usage, with a 20% fee.',case1t:'Support bot',case1s:'Multi-turn chat with streaming, billed per token behind one key.',case2t:'Code assistant',case2s:'Completion and explanation, pay as you go with a per-call ledger.',case3t:'Translation',case3s:'Batch translation through one gateway; cache and off-peak rates still apply.',case4t:'Summarization',case4s:'Long-doc summaries and extraction; compare prices in the plaza first.',
+pricing_group:'Group',group_price_note:'{g} group · {r}, prices already multiplied',tier:'Tier',tier_name:'Name',tier_ctx:'Context',tier_ctx_ph:'e.g. 272000 (empty = unlimited)',tier_unlimited:'Unlimited',tiered_tag:'Tiered',cache_write_30m:'Cache write (30 min)',cache_write_12h:'Cache write (12 h)',tier_add:'Add tier',tier_remove:'Remove',tier_price_note:'Price = group ratio × tier base price, in USD per million tokens.',p_groups:'Groups',groups_s:'Set price multipliers per group; models can be limited to specific groups. The ratio applies to billing and display.',g_new:'New group',g_edit:'Edit group',g_name:'Group name',g_ratio:'Ratio',g_desc:'Description',g_del_t:'Delete group',g_del_s:'Model references are cleaned up; deletion is refused while users still use the group.',default_lb:'Default',u_group:'Group',ma_groups:'Allowed groups (none = all)',ma_tiers:'Tiered prices by input context length',
 err_invalid_key:'Invalid or revoked API key',
 }};
 const T=k=>{const v=(D[lang]&&D[lang][k])!==undefined?D[lang][k]:D.zh[k];return v===undefined?k:v};
@@ -584,6 +600,7 @@ const fmtUsd=m=>{const v=(Number(m)||0)/1000000;if(v===0)return '$0';const a=Mat
 const usdToMicro=s=>{s=String(s??'').trim().replace(/[$,\s]/g,'');if(!s)return 0;let neg=s.startsWith('-');if(neg)s=s.slice(1);if(!/^\d*(\.\d*)?$/.test(s))return NaN;const [a,b='']=s.split('.');const frac=(b+'000000').slice(0,6);const v=BigInt(a||'0')*1000000n+BigInt(frac);return Number(neg?-v:v)};
 const microText=v=>String((Number(v)||0)/1000000);
 const fmtLatency=ms=>{ms=Number(ms)||0;return ms>=1000?(ms/1000).toFixed(2)+'s':Math.round(ms)+'ms'};
+const fmtRatio=r=>{const n=Number(r)||0;let t=n.toFixed(3);t=t.replace(/0+$/,'').replace(/\.$/,'');return t+'x'};
 const fmtTps=v=>{v=Number(v)||0;return v>=1000?(v/1000).toFixed(1)+'k t/s':v.toFixed(1)+' t/s'};
 const toLocalInput=ts=>{if(!ts)return '';const d=new Date(ts*1000),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
 const fromLocalInput=v=>v?Math.floor(new Date(v).getTime()/1000):0;
@@ -740,45 +757,71 @@ async function renderHome(){
 }
 
 /* ---------- pricing page ---------- */
-const pstate={vendor:'all',view:'card',unit:'M',search:'',sort:'default'};
-function pricingHTML(container,data,vendors,metrics){
-  const counts={};data.forEach(m=>{const v=provOf(m);counts[v]=(counts[v]||0)+1});
+const pstate={vendor:'all',view:'card',unit:'M',search:'',sort:'default',group:'',groupChosen:false};
+function pricingHTML(container,data,vendors,metrics,groups){
+  groups=(groups&&groups.length)?groups:[{name:'default',ratio:1,description:''}];
+  const countFor=g=>data.filter(m=>!m.enable_groups||!m.enable_groups.length||m.enable_groups.includes(g.name)).length;
+  let gsel=groups.find(g=>g.name===pstate.group);
+  if(!gsel||(!pstate.groupChosen&&countFor(gsel)===0)){
+    const def=groups.find(g=>g.name==='default'&&countFor(g)>0);
+    gsel=def||[...groups].sort((a,b)=>countFor(b)-countFor(a))[0]||groups[0];
+  }
+  const ratio=Number(gsel.ratio)||1;
+  const inGroup=m=>!m.enable_groups||!m.enable_groups.length||m.enable_groups.includes(gsel.name);
+  const counts={};data.filter(inGroup).forEach(m=>{const v=provOf(m);counts[v]=(counts[v]||0)+1});
   const vlist=['all',...vendors];
-  let list=data.filter(m=>pstate.vendor==='all'||provOf(m)===pstate.vendor);
+  let list=data.filter(inGroup).filter(m=>pstate.vendor==='all'||provOf(m)===pstate.vendor);
   if(pstate.search)list=list.filter(m=>(m.id+' '+m.name+' '+(m.description||'')).toLowerCase().includes(pstate.search.toLowerCase()));
   if(pstate.sort==='price')list=[...list].sort((a,b)=>a.input_price_per_million-b.input_price_per_million);
   if(pstate.sort==='name')list=[...list].sort((a,b)=>a.id.localeCompare(b.id));
-  const num=v=>fmtUsd(pstate.unit==='K'?Math.round(v/1000):v);
-  const mTag=m=>{let h='';if(m.cache_read_price>0)h+=`<span class="mtag cache">${T('cache_read')} ${num(m.cache_read_price)}</span>`;const off=(m.offpeak_start!==m.offpeak_end)&&((m.offpeak_input_price>0)||(m.offpeak_output_price>0));if(off)h+=`<span class="mtag off">${T('offpeak')} ${m.offpeak_start}–${m.offpeak_end}: ${num(m.offpeak_input_price||m.input_price_per_million)} / ${num(m.offpeak_output_price||m.output_price_per_million)}</span>`;return h;};
+  const priceOf=(v,unit)=>fmtUsd(Math.round((unit==='K'?v/1000:v)*ratio));
+  const num=v=>priceOf(v,pstate.unit);
+  const hasTiers=m=>Array.isArray(m.tiers)&&m.tiers.length>1;
+  const firstTier=m=>hasTiers(m)?m.tiers[0]:null;
+  const mTag=m=>{let h='';if(hasTiers(m))h+=`<span class="mtag tiered">${T('tiered_tag')}</span>`;const cr=(firstTier(m)&&firstTier(m).cache_read_price)||m.cache_read_price;if(cr>0)h+=`<span class="mtag cache">${T('cache_read')} ${num(cr)}</span>`;const off=(m.offpeak_start!==m.offpeak_end)&&((m.offpeak_input_price>0)||(m.offpeak_output_price>0));if(off)h+=`<span class="mtag off">${T('offpeak')} ${m.offpeak_start}–${m.offpeak_end}</span>`;return h;};
   const metricHtml=id=>{const x=metrics&&metrics[id];if(!x||!x.requests)return `<span class="hint">${T('m_no_data')}</span>`;return `<span class="hint" style="color:var(--text2)">${(x.success_rate*100).toFixed(2)}% · ${fmtLatency(x.latency_ms)} · ${fmtTps(x.tps)}</span>`;};
+  const groupBar=`<div class="gchips"><span class="hint">${T('pricing_group')}</span>${groups.map(g=>`<button type="button" class="gchip ${g.name===gsel.name?'active':''}" data-g="${esc(g.name)}">${esc(g.name)} <b>${fmtRatio(g.ratio)}</b></button>`).join('')}</div>`;
   const toolbar=`<div class="tools" style="justify-content:space-between;margin-bottom:14px">
-    <span class="hint"><b style="color:var(--text);font-size:13px">${list.length}</b> ${T('models_count')}</span>
+    <span class="hint"><b style="color:var(--text);font-size:13px">${list.length}</b> ${T('models_count')} · ${t('group_price_note',{g:esc(gsel.name),r:fmtRatio(ratio)})}</span>
     <div class="tools">
     <input class="input" id="pSearch" style="width:190px" placeholder="${T('search_ph')}" value="${esc(pstate.search)}">
     <select class="select" id="pSort" style="width:auto"><option value="default">${T('sort_default')}</option><option value="price"${pstate.sort==='price'?' selected':''}>${T('sort_price')}</option><option value="name"${pstate.sort==='name'?' selected':''}>${T('sort_name')}</option></select>
     <div class="seg" id="pUnit"><button type="button" data-u="M" class="${pstate.unit==='M'?'active':''}">${T('unit_m')}</button><button type="button" data-u="K" class="${pstate.unit==='K'?'active':''}">${T('unit_k')}</button></div>
     <div class="seg" id="pView"><button type="button" data-v="card" class="${pstate.view==='card'?'active':''}">${T('view_card')}</button><button type="button" data-v="table" class="${pstate.view==='table'?'active':''}">${T('view_table')}</button></div>
     </div></div>`;
-  const sidebar=`<div class="filterbox"><div class="fhead">${T('filter')}</div><div class="fsub">${T('all_vendors')}</div><div class="vendor-list">${vlist.map(v=>`<button type="button" class="vendor-item ${pstate.vendor===v?'active':''}" data-v="${esc(v)}">${v==='all'?'':vicon(v,18)}<span>${v==='all'?T('all_vendors'):esc(v)}</span><span class="cnt">${v==='all'?data.length:(counts[v]||0)}</span></button>`).join('')}</div></div>`;
+  const sidebar=`<div class="filterbox"><div class="fhead">${T('filter')}</div><div class="fsub">${T('all_vendors')}</div><div class="vendor-list">${vlist.map(v=>`<button type="button" class="vendor-item ${pstate.vendor===v?'active':''}" data-v="${esc(v)}">${v==='all'?'<span class="vicon" style="width:22px;height:22px;background:var(--surface2);color:var(--text2)">¤</span>':vicon(v,22)}<span>${v==='all'?T('all_vendors'):esc(v)}</span><span class="vcount">${v==='all'?data.filter(inGroup).length:(counts[v]||0)}</span></button>`).join('')}</div></div>`;
+  const cardIn=m=>firstTier(m)?num(firstTier(m).input_price):num(m.input_price_per_million);
+  const cardOut=m=>firstTier(m)?num(firstTier(m).output_price):num(m.output_price_per_million);
   const body=pstate.view==='card'
-    ?`<div class="model-grid">${list.length?list.map(m=>`<div class="mcard"><div class="top">${vicon((m.provider||'')+' '+(m.id||m.name||''),34)}<div><h3>${esc(m.name)}</h3><div class="prov">${esc(provOf(m))}</div></div></div><div class="desc">${esc(m.description||T('no_desc'))}</div><p class="billtag">${T('bill_metered')}</p><div class="prices"><span><small>${T('col_in')}</small><b>${num(m.input_price_per_million)}</b><small>${T('per_m_pts')}</small></span><span><small>${T('col_out')}</small><b>${num(m.output_price_per_million)}</b><small>${T('per_m_pts')}</small></span></div><div class="mtags">${mTag(m)}</div><div class="mfoot">${metricHtml(m.id)}<button type="button" class="btn btn-ghost btn-sm" data-detail="${esc(m.id)}">${T('detail')}</button></div></div>`).join(''):`<div class="empty">${ic('list',30)}${T('empty_models')}</div>`}</div>`
-    :`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_model')}</th><th>${T('col_provider')}</th><th>${T('col_in')} (${pstate.unit})</th><th>${T('col_out')} (${pstate.unit})</th><th>${T('col_status')}</th><th></th></tr></thead><tbody>${list.length?list.map(m=>`<tr><td><div style="display:flex;align-items:center;gap:10px">${vicon((m.provider||'')+' '+(m.id||m.name||''),28)}<div><div class="cell-main">${esc(m.name)}</div><div class="cell-sub mono">${esc(m.id)}</div></div></div></td><td>${esc(provOf(m))}</td><td class="num">${num(m.input_price_per_million)}</td><td class="num">${num(m.output_price_per_million)}</td><td>${metricHtml(m.id)}</td><td style="text-align:right"><button type="button" class="btn btn-ghost btn-sm" data-detail="${esc(m.id)}">${T('detail')}</button></td></tr>`).join(''):emptyRow(6,'list',T('empty_models'))}</tbody></table></div></div>`;
-  container.innerHTML=`<div class="pricing-layout"><div>${sidebar}</div><div>${toolbar}${body}</div></div>`;
-  container.querySelectorAll('.vendor-item').forEach(b=>b.onclick=()=>{pstate.vendor=b.dataset.v;pricingHTML(container,data,vendors,metrics)});
+    ?`<div class="model-grid">${list.length?list.map(m=>`<div class="mcard"><div class="top">${vicon((m.provider||'')+' '+(m.id||m.name||''),34)}<div><h3>${esc(m.name)}</h3><div class="prov">${esc(provOf(m))}</div></div></div><div class="desc">${esc(m.description||T('no_desc'))}</div><p class="billtag">${T('bill_metered')}</p><div class="prices"><span><small>${T('col_in')}</small><b>${cardIn(m)}</b><small>${T('per_m_pts')}</small></span><span><small>${T('col_out')}</small><b>${cardOut(m)}</b><small>${T('per_m_pts')}</small></span></div><div class="mtags">${mTag(m)}</div><div class="mfoot">${metricHtml(m.id)}<button type="button" class="btn btn-ghost btn-sm" data-detail="${esc(m.id)}">${T('detail')}</button></div></div>`).join(''):`<div class="empty">${ic('list',30)}${T('empty_models')}</div>`}</div>`
+    :`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('col_model')}</th><th>${T('col_provider')}</th><th>${T('col_in')} (${pstate.unit})</th><th>${T('col_out')} (${pstate.unit})</th><th>${T('col_status')}</th><th></th></tr></thead><tbody>${list.length?list.map(m=>`<tr><td><div style="display:flex;align-items:center;gap:10px">${vicon((m.provider||'')+' '+(m.id||m.name||''),28)}<div><div class="cell-main">${esc(m.name)}</div><div class="cell-sub mono">${esc(m.id)}</div></div></div></td><td>${esc(provOf(m))}</td><td class="num">${cardIn(m)}</td><td class="num">${cardOut(m)}</td><td>${metricHtml(m.id)}</td><td style="text-align:right"><button type="button" class="btn btn-ghost btn-sm" data-detail="${esc(m.id)}">${T('detail')}</button></td></tr>`).join(''):emptyRow(6,'list',T('empty_models'))}</tbody></table></div></div>`;
+  container.innerHTML=`<div class="pricing-layout"><div>${sidebar}</div><div>${groupBar}${toolbar}${body}</div></div>`;
+  container.querySelectorAll('.gchip').forEach(b=>b.onclick=()=>{pstate.group=b.dataset.g;pstate.groupChosen=true;pricingHTML(container,data,vendors,metrics,groups)});
+  container.querySelectorAll('.vendor-item').forEach(b=>b.onclick=()=>{pstate.vendor=b.dataset.v;pricingHTML(container,data,vendors,metrics,groups)});
   const ps=container.querySelector('#pSearch');
-  if(ps){ps.oninput=()=>{pstate.search=ps.value;pricingHTML(container,data,vendors,metrics);const np=container.querySelector('#pSearch');if(np){np.focus();try{np.setSelectionRange(np.value.length,np.value.length)}catch{}}}}
-  const sortEl=container.querySelector('#pSort');if(sortEl)sortEl.onchange=e=>{pstate.sort=e.target.value;pricingHTML(container,data,vendors,metrics)};
-  container.querySelectorAll('#pUnit button').forEach(b=>b.onclick=()=>{pstate.unit=b.dataset.u;pricingHTML(container,data,vendors,metrics)});
-  container.querySelectorAll('#pView button').forEach(b=>b.onclick=()=>{pstate.view=b.dataset.v;pricingHTML(container,data,vendors,metrics)});
-  container.querySelectorAll('[data-detail]').forEach(b=>b.onclick=()=>{const m=data.find(x=>x.id===b.dataset.detail);if(!m)return;openModal(`<h3 style="display:flex;align-items:center;gap:10px">${vicon((m.provider||'')+' '+(m.id||m.name||''),30)}<span>${esc(m.name)}</span></h3><p class="sub mono">${esc(m.id)}</p>
-    <dl class="spec"><div><dt>${T('provider')}</dt><dd>${esc(provOf(m))}</dd></div><div><dt>${T('description')}</dt><dd>${esc(m.description||T('no_data'))}</dd></div>
-    <div><dt>${T('input_price')} · ${T('per_m')}</dt><dd><b class="num">${m.input_price_per_million}</b></dd></div>
-    <div><dt>${T('output_price')} · ${T('per_m')}</dt><dd><b class="num">${m.output_price_per_million}</b></dd></div>
-    <div><dt>${T('cache_read')}</dt><dd class="num">${m.cache_read_price>0?fmtUsd(m.cache_read_price)+' /M':T('no_data')}</dd></div>
-    <div><dt>${T('cache_write')}</dt><dd class="num">${m.cache_write_price>0?fmtUsd(m.cache_write_price)+' /M':T('no_data')}</dd></div>
-    <div><dt>${T('offpeak')} (${T('offpeak_hours')})</dt><dd class="num">${(m.offpeak_start!==m.offpeak_end)&&((m.offpeak_input_price>0)||(m.offpeak_output_price>0))?`${m.offpeak_start}–${m.offpeak_end} · ${fmtUsd(m.offpeak_input_price||m.input_price_per_million)} / ${fmtUsd(m.offpeak_output_price||m.output_price_per_million)}`:'—'}</dd></div>
-    <div><dt>${T('m_success')} / ${T('m_latency')} / ${T('m_tps')}</dt><dd>${metricHtml(m.id)}</dd></div></dl>
-    <div class="modal-actions"><button class="btn btn-primary" id="mDone">${T('close')}</button></div>`);$('#mDone').onclick=closeModal});
+  if(ps){ps.oninput=()=>{pstate.search=ps.value;pricingHTML(container,data,vendors,metrics,groups);const np=container.querySelector('#pSearch');if(np){np.focus();try{np.setSelectionRange(np.value.length,np.value.length)}catch{}}}}
+  const sortEl=container.querySelector('#pSort');if(sortEl)sortEl.onchange=e=>{pstate.sort=e.target.value;pricingHTML(container,data,vendors,metrics,groups)};
+  container.querySelectorAll('#pUnit button').forEach(b=>b.onclick=()=>{pstate.unit=b.dataset.u;pricingHTML(container,data,vendors,metrics,groups)});
+  container.querySelectorAll('#pView button').forEach(b=>b.onclick=()=>{pstate.view=b.dataset.v;pricingHTML(container,data,vendors,metrics,groups)});
+  container.querySelectorAll('[data-detail]').forEach(b=>b.onclick=()=>{
+    const m=data.find(x=>x.id===b.dataset.detail);if(!m)return;
+    const tlist=hasTiers(m)?m.tiers:[];
+    let priceHtml='';
+    if(tlist.length){
+      priceHtml=`<div class="tierbox"><table class="tiertbl"><thead><tr><th>${T('tier')}</th><th>${T('tier_ctx')}</th><th>${T('col_in')}</th><th>${T('col_out')}</th><th>${T('cache_read')}</th><th>${T('cache_write_30m')}</th><th>${T('cache_write_12h')}</th></tr></thead><tbody>${tlist.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.max_context?('≤ '+x.max_context):T('tier_unlimited')}</td><td class="num">${priceOf(x.input_price,'M')}</td><td class="num">${priceOf(x.output_price,'M')}</td><td class="num">${x.cache_read_price?priceOf(x.cache_read_price,'M'):'—'}</td><td class="num">${x.cache_write_price?priceOf(x.cache_write_price,'M'):'—'}</td><td class="num">${x.cache_write_12h_price?priceOf(x.cache_write_12h_price,'M'):'—'}</td></tr>`).join('')}</tbody></table></div><p class="hint">${T('tier_price_note')}</p>`;
+    }else{
+      priceHtml=`<dl class="spec"><div><dt>${T('provider')}</dt><dd>${esc(provOf(m))}</dd></div><div><dt>${T('description')}</dt><dd>${esc(m.description||T('no_data'))}</dd></div>
+      <div><dt>${T('input_price')} · ${T('per_m_pts')}</dt><dd><b class="num">${priceOf(m.input_price_per_million,'M')}</b></dd></div>
+      <div><dt>${T('output_price')} · ${T('per_m_pts')}</dt><dd><b class="num">${priceOf(m.output_price_per_million,'M')}</b></dd></div>
+      <div><dt>${T('cache_read')}</dt><dd class="num">${m.cache_read_price?priceOf(m.cache_read_price,'M'):'—'}</dd></div>
+      <div><dt>${T('cache_write_30m')}</dt><dd class="num">${m.cache_write_price?priceOf(m.cache_write_price,'M'):'—'}</dd></div>
+      <div><dt>${T('cache_write_12h')}</dt><dd class="num">${m.cache_write_12h_price?priceOf(m.cache_write_12h_price,'M'):'—'}</dd></div>
+      <div><dt>${T('offpeak')} (${T('offpeak_hours')})</dt><dd class="num">${(m.offpeak_start!==m.offpeak_end)&&((m.offpeak_input_price>0)||(m.offpeak_output_price>0))?`${m.offpeak_start}–${m.offpeak_end} · ${priceOf(m.offpeak_input_price||m.input_price_per_million,'M')} / ${priceOf(m.offpeak_output_price||m.output_price_per_million,'M')}`:'—'}</dd></div>
+      <div><dt>${T('ma_groups')}</dt><dd>${(m.enable_groups||[]).join(' / ')||T('tier_unlimited')}</dd></div></dl>`;
+    }
+    openModal(`<h3 style="display:flex;align-items:center;gap:10px">${vicon((m.provider||'')+' '+(m.id||m.name||''),30)}<span>${esc(m.name)}</span><span class="mono hint">${esc(m.id)}</span></h3><p class="sub">${t('group_price_note',{g:esc(gsel.name),r:fmtRatio(ratio)})}</p>${priceHtml}<div class="modal-actions"><button class="btn btn-primary" id="mDone">${T('close')}</button></div>`);
+    $('#mDone').onclick=closeModal;
+  });
 }
 const provOf=m=>m.provider||T('no_data');
 const BRAND_GLYPHS=[
@@ -824,7 +867,7 @@ function vicon(name,size=30){
 async function renderPricingPage(){
   document.title=T('nav_pricing')+' · '+(SITE.site_name||'Rust Gateway');
   app.innerHTML=`<div class="page">${phead(T('pricing_t'),T('pricing_s'))}<div class="wrap" style="padding-bottom:56px"><div id="pricingBox"><div class="empty">…</div></div></div></div>`;
-  try{const [r,mt]=await Promise.all([api('/v1/models'),api('/api/metrics').catch(()=>null)]);pricingHTML($('#pricingBox'),r.data||[],r.vendors||[],(mt&&mt.models)||{})}catch(e){$('#pricingBox').innerHTML=`<div class="empty">${esc(errMsg(e))}</div>`}
+  try{const [r,mt,gr]=await Promise.all([api('/v1/models'),api('/api/metrics').catch(()=>null),api('/api/groups').catch(()=>null)]);if(session){try{const me=await api('/api/me');if(me.group_name)pstate.group=me.group_name}catch{}}pricingHTML($('#pricingBox'),r.data||[],r.vendors||[],(mt&&mt.models)||{},(gr&&gr.data)||[])}catch(e){$('#pricingBox').innerHTML=`<div class="empty">${esc(errMsg(e))}</div>`}
 }
 
 /* ---------- rankings page ---------- */
@@ -956,7 +999,7 @@ ROUTES['/register']=()=>renderAuth('register');
 
 /* ---------- console ---------- */
 const NAV_USER=[['overview','grid','p_overview'],['dashboard','activity','p_dashboard'],['keys','key','p_keys'],['points','wallet','p_points'],['bills','chart','p_bills'],['listings','box','p_listings']];
-const NAV_ADMIN=[['announcements','megaphone','p_ann'],['modeladmin','settings','p_modeladmin'],['channels','server','p_channels'],['users','users','p_users'],['billsadmin','chart','p_billsadmin'],['adminmarket','store','p_adminmarket'],['platform','shield','p_platform'],['siteadmin','globe','p_site'],['settings','settings','p_settings']];
+const NAV_ADMIN=[['announcements','megaphone','p_ann'],['groups','users','p_groups'],['modeladmin','settings','p_modeladmin'],['channels','server','p_channels'],['users','users','p_users'],['billsadmin','chart','p_billsadmin'],['adminmarket','store','p_adminmarket'],['platform','shield','p_platform'],['siteadmin','globe','p_site'],['settings','settings','p_settings']];
 const ADMIN_PAGES=new Set(['announcements','modeladmin','channels','users','billsadmin','adminmarket','platform','settings']);
 function renderSidebar(cur){
   let h=`<div class="side-group">${T('g_personal')}</div>`;
@@ -1137,37 +1180,78 @@ PAGES.announcements=async m=>{
     tb.querySelectorAll('[data-an]').forEach(b=>b.onclick=()=>confirmModal(T('ann_delete'),'',async()=>{try{await api('/admin/announcements/'+b.dataset.an,{method:'DELETE'});PAGES.announcements(m)}catch(e){handleErr(e)}}));
   }catch(e){handleErr(e)}
 };
+PAGES.groups=async m=>{
+  setMain(m,head(T('p_groups'),T('groups_s'),`<button class="btn btn-primary btn-sm" id="gNew">${ic('plus',15)} ${T('g_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${T('g_name')}</th><th>${T('g_ratio')}</th><th>${T('g_desc')}</th><th>${T('col_status')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="gRows"></tbody></table></div></div>`);
+  const modal=g=>{
+    const edit=!!g;
+    openModal(`<h3>${edit?T('g_edit'):T('g_new')}</h3><p class="sub">${T('groups_s')}</p>
+      <label class="field"><span>${T('g_name')}</span><input class="input" id="gName" value="${esc(edit?g.name:'')}" ${edit?'disabled':''}></label>
+      <label class="field"><span>${T('g_ratio')}</span><input class="input" id="gRatio" type="number" min="0" step="0.001" value="${g?g.ratio:1}"></label>
+      <label class="field"><span>${T('g_desc')}</span><input class="input" id="gDesc" value="${esc(g?g.description||'':'')}"></label>
+      <label class="field"><span>${T('col_status')}</span><select class="select" id="gEn"><option value="1">${T('enabled_lb')}</option><option value="0">${T('disabled_lb')}</option></select></label>
+      <div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="gOk">${T('save')}</button></div>`);
+    if(g)$('#gEn').value=g.enabled?'1':'0';
+    $('#mCancel').onclick=closeModal;
+    $('#gOk').onclick=async()=>{const name=($('#gName').value||'').trim();const ratio=parseFloat($('#gRatio').value);if(!name)return showToast(T('g_name'));if(isNaN(ratio)||ratio<0)return showToast(T('g_ratio'));try{await api('/admin/groups',{method:'POST',body:JSON.stringify({name,ratio,description:$('#gDesc').value.trim(),enabled:$('#gEn').value==='1'})});closeModal();PAGES.groups(m)}catch(e){handleErr(e)}};
+  };
+  $('#gNew').onclick=()=>modal(null);
+  try{const r=await api('/admin/groups');const tb=$('#gRows');
+    tb.innerHTML=(r.data||[]).map(g=>`<tr><td class="cell-main">${esc(g.name)}${g.name==='default'?` ${badge(T('default_lb'),'gray')}`:''}</td><td class="num">${fmtRatio(g.ratio)}</td><td style="color:var(--text2)">${esc(g.description||'—')}</td><td>${g.enabled?badge(T('enabled_lb'),'green'):badge(T('disabled_lb'),'gray')}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-ge="${esc(g.name)}">${T('edit')}</button>${g.name!=='default'?` <button type="button" class="btn btn-danger btn-sm" data-gd="${esc(g.name)}">${T('delete')}</button>`:''}</td></tr>`).join('');
+    tb.querySelectorAll('[data-ge]').forEach(b=>b.onclick=()=>modal(r.data.find(x=>x.name===b.dataset.ge)));
+    tb.querySelectorAll('[data-gd]').forEach(b=>b.onclick=()=>confirmModal(T('g_del_t'),T('g_del_s'),async()=>{try{await api('/admin/groups/'+encodeURIComponent(b.dataset.gd),{method:'DELETE'});PAGES.groups(m)}catch(e){handleErr(e)}}));
+  }catch(e){handleErr(e)}
+};
+
 PAGES.modeladmin=async m=>{
+  let groups=[];try{groups=(await api('/admin/groups')).data||[]}catch(e){}
+  const gchecks=groups.map(g=>`<label class="checkline" style="margin:0 14px 0 0"><input type="checkbox" class="chk maGrp" value="${esc(g.name)}"><span>${esc(g.name)} · ${fmtRatio(g.ratio)}</span></label>`).join('')||`<span class="hint">${T('no_data')}</span>`;
   setMain(m,head(T('p_modeladmin'),T('modeladmin_s'))+`<div class="panel"><div class="pb"><div class="form-grid">
     <label class="field"><span>${T('ma_id')}</span><input class="input" id="maId"></label>
     <label class="field"><span>${T('ma_name')}</span><input class="input" id="maName"></label>
     <label class="field"><span>${T('ma_provider')}</span><input class="input" id="maProv"></label>
     <label class="field"><span>${T('ma_in')}</span><input class="input" id="maIn" type="number" min="0" step="0.0001" value="0"></label>
     <label class="field"><span>${T('ma_out')}</span><input class="input" id="maOut" type="number" min="0" step="0.0001" value="0"></label>
-    <label class="field"><span>${T('cache_in')}</span><input class="input" id="maCacheIn" type="number" min="0" step="0.0001" value="0"></label>
-    <label class="field"><span>${T('cache_out')}</span><input class="input" id="maCacheOut" type="number" min="0" step="0.0001" value="0"></label>
+    <label class="field"><span>${T('cache_read')}</span><input class="input" id="maCacheIn" type="number" min="0" step="0.0001" value="0"></label>
+    <label class="field"><span>${T('cache_write_30m')}</span><input class="input" id="maCacheOut" type="number" min="0" step="0.0001" value="0"></label>
+    <label class="field"><span>${T('cache_write_12h')}</span><input class="input" id="maCache12" type="number" min="0" step="0.0001" value="0"></label>
     <label class="field"><span>${T('offpeak_in')}</span><input class="input" id="maOffIn" type="number" min="0" step="0.0001" value="0"></label>
     <label class="field"><span>${T('offpeak_out')}</span><input class="input" id="maOffOut" type="number" min="0" step="0.0001" value="0"></label>
     <label class="field"><span>${T('offpeak_start')}</span><input class="input" id="maOffStart" type="number" min="0" max="23" value="0"></label>
     <label class="field"><span>${T('offpeak_end')}</span><input class="input" id="maOffEnd" type="number" min="0" max="23" value="0"></label>
     <label class="field"><span>${T('ma_enabled')}</span><select class="select" id="maEn"><option value="1">${T('enabled_lb')}</option><option value="0">${T('disabled_lb')}</option></select></label>
     <label class="field full"><span>${T('ma_desc')}</span><input class="input" id="maDesc"></label>
+    <div class="field full"><span>${T('ma_groups')}</span><div id="maGroups" style="display:flex;flex-wrap:wrap;gap:4px 14px">${gchecks}</div></div>
+    <div class="field full"><span>${T('ma_tiers')}</span><div class="tierbox"><table class="tiertbl"><thead><tr><th>${T('tier_name')}</th><th>${T('tier_ctx')}</th><th>${T('col_in')}</th><th>${T('col_out')}</th><th>${T('cache_read')}</th><th>${T('cache_write_30m')}</th><th>${T('cache_write_12h')}</th><th></th></tr></thead><tbody id="maTierRows"></tbody></table></div><button type="button" class="btn btn-ghost btn-sm" id="maTierAdd" style="margin-top:8px">${ic('plus',14)} ${T('tier_add')}</button></div>
     <div class="field full" style="flex-direction:row;gap:8px"><button class="btn btn-primary" id="maSave">${T('ma_save')}</button><button class="btn btn-ghost" id="maNew">${T('ma_new')}</button></div>
   </div><p class="hint">${T('model_price_hint')}</p></div></div>
   <div class="panel"><div class="pb" style="padding-bottom:0"><div class="batchbar"><label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" class="chk" id="maAll"><span>${T('batch_sel')}</span></label><button type="button" class="btn btn-ghost btn-sm" id="maBatchOn">${T('batch_enable')}</button><button type="button" class="btn btn-ghost btn-sm" id="maBatchOff">${T('batch_disable')}</button><button type="button" class="btn btn-danger btn-sm" id="maBatchDel">${T('batch_delete')}</button></div></div>
   <div class="tbl-wrap"><table class="tbl"><thead><tr><th style="width:32px"></th><th>${T('col_model')}</th><th>${T('ma_provider')}</th><th>${T('col_in')}</th><th>${T('col_out')}</th><th>${T('col_status')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="maRows"><tr><td colspan="7"><div class="empty">…</div></td></tr></tbody></table></div></div>`);
-  const reset=()=>{['maId','maName','maProv','maDesc'].forEach(id=>$('#'+id).value='');['maIn','maOut','maCacheIn','maCacheOut','maOffIn','maOffOut','maOffStart','maOffEnd'].forEach(id=>$('#'+id).value=0);$('#maEn').value='1'};
+  const tierRow=(t={})=>{
+    const v=k=>microText(t[k]||0);
+    return `<tr><td><input class="input" data-tf="name" style="min-width:96px" value="${esc(t.name||'')}"></td><td><input class="input" data-tf="max_context" type="number" min="0" style="min-width:110px" value="${t.max_context??''}" placeholder="${T('tier_ctx_ph')}"></td><td><input class="input" data-tf="input_price" type="number" min="0" step="0.0001" style="min-width:92px" value="${v('input_price')}"></td><td><input class="input" data-tf="output_price" type="number" min="0" step="0.0001" style="min-width:92px" value="${v('output_price')}"></td><td><input class="input" data-tf="cache_read_price" type="number" min="0" step="0.0001" style="min-width:92px" value="${v('cache_read_price')}"></td><td><input class="input" data-tf="cache_write_price" type="number" min="0" step="0.0001" style="min-width:92px" value="${v('cache_write_price')}"></td><td><input class="input" data-tf="cache_write_12h_price" type="number" min="0" step="0.0001" style="min-width:92px" value="${v('cache_write_12h_price')}"></td><td><button type="button" class="btn btn-danger btn-sm" data-trm>${T('tier_remove')}</button></td></tr>`;
+  };
+  const bindRm=()=>$('#maTierRows').querySelectorAll('[data-trm]').forEach(b=>b.onclick=()=>b.closest('tr').remove());
+  const addRow=t=>{$('#maTierRows').insertAdjacentHTML('beforeend',tierRow(t||{}));bindRm()};
+  const reset=()=>{['maId','maName','maProv','maDesc'].forEach(id=>$('#'+id).value='');['maIn','maOut','maCacheIn','maCacheOut','maCache12','maOffIn','maOffOut','maOffStart','maOffEnd'].forEach(id=>$('#'+id).value=0);$('#maEn').value='1';document.querySelectorAll('.maGrp').forEach(c=>c.checked=false);$('#maTierRows').innerHTML=''};
   $('#maNew').onclick=reset;
+  $('#maTierAdd').onclick=()=>addRow();
+  const readTiers=()=>[...document.querySelectorAll('#maTierRows tr')].map(tr=>{const v=f=>tr.querySelector('[data-tf="'+f+'"]').value;const ctx=v('max_context').trim();return {name:v('name').trim(),max_context:ctx?parseInt(ctx,10):null,input_price:usdToMicro(v('input_price')),output_price:usdToMicro(v('output_price')),cache_read_price:usdToMicro(v('cache_read_price')),cache_write_price:usdToMicro(v('cache_write_price')),cache_write_12h_price:usdToMicro(v('cache_write_12h_price'))}}).filter(t=>t.name||t.input_price||t.output_price||t.cache_read_price||t.cache_write_price||t.cache_write_12h_price);
   $('#maSave').onclick=async()=>{
     const id=$('#maId').value.trim();if(!id)return showToast(T('ma_id'));
     const num=v=>{const x=usdToMicro(v);return isNaN(x)||x<0?0:x};
-    const body={id,name:$('#maName').value.trim()||id,provider:$('#maProv').value.trim(),description:$('#maDesc').value,input_price:num($('#maIn').value),output_price:num($('#maOut').value),cache_read_price:num($('#maCacheIn').value),cache_write_price:num($('#maCacheOut').value),offpeak_input_price:num($('#maOffIn').value),offpeak_output_price:num($('#maOffOut').value),offpeak_start:parseInt($('#maOffStart').value,10)||0,offpeak_end:parseInt($('#maOffEnd').value,10)||0,currency:'USD',minor_digits:0,enabled:$('#maEn').value==='1'};
+    const body={id,name:$('#maName').value.trim()||id,provider:$('#maProv').value.trim(),description:$('#maDesc').value,input_price:num($('#maIn').value),output_price:num($('#maOut').value),cache_read_price:num($('#maCacheIn').value),cache_write_price:num($('#maCacheOut').value),cache_write_12h_price:num($('#maCache12').value),offpeak_input_price:num($('#maOffIn').value),offpeak_output_price:num($('#maOffOut').value),offpeak_start:parseInt($('#maOffStart').value,10)||0,offpeak_end:parseInt($('#maOffEnd').value,10)||0,currency:'USD',minor_digits:0,enabled:$('#maEn').value==='1',enable_groups:[...document.querySelectorAll('.maGrp:checked')].map(x=>x.value),tiers:readTiers()};
     try{await api('/admin/models/save',{method:'POST',body:JSON.stringify(body)});showToast(T('saved'));PAGES.modeladmin(m)}catch(e){handleErr(e)}
   };
   try{const r=await api('/admin/models');const tb=$('#maRows');
     if(!(r.data||[]).length){tb.innerHTML=emptyRow(7,'list',T('empty_models'));return}
-    tb.innerHTML=r.data.map(x=>`<tr><td><input type="checkbox" class="chk maChk" value="${esc(x.id)}"></td><td><div class="cell-main">${esc(x.name)}</div><div class="cell-sub mono">${esc(x.id)}</div></td><td>${esc(x.provider||T('no_data'))}</td><td class="num">${fmtUsd(x.input_price)}</td><td class="num">${fmtUsd(x.output_price)}</td><td>${x.enabled?badge(T('enabled_lb'),'green'):badge(T('disabled_lb'),'gray')}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-ed="${esc(x.id)}">${T('ma_edit')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ms="${esc(x.id)}">${x.enabled?T('ma_pause'):T('ma_enable')}</button> <button type="button" class="btn btn-danger btn-sm" data-md="${esc(x.id)}">${T('ma_del')}</button></td></tr>`).join('');
-    tb.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{const x=r.data.find(z=>z.id===b.dataset.ed);if(!x)return;$('#maId').value=x.id;$('#maName').value=x.name;$('#maProv').value=x.provider||'';$('#maDesc').value=x.description||'';$('#maIn').value=microText(x.input_price);$('#maOut').value=microText(x.output_price);$('#maCacheIn').value=microText(x.cache_read_price||0);$('#maCacheOut').value=microText(x.cache_write_price||0);$('#maOffIn').value=microText(x.offpeak_input_price||0);$('#maOffOut').value=microText(x.offpeak_output_price||0);$('#maOffStart').value=x.offpeak_start||0;$('#maOffEnd').value=x.offpeak_end||0;$('#maEn').value=x.enabled?'1':'0';window.scrollTo({top:0,behavior:'smooth'})});
+    tb.innerHTML=r.data.map(x=>`<tr><td><input type="checkbox" class="chk maChk" value="${esc(x.id)}"></td><td><div class="cell-main">${esc(x.name)}</div><div class="cell-sub mono">${esc(x.id)}${x.tiers&&x.tiers.length?' · '+x.tiers.length+' '+T('tier'):''}</div></td><td>${esc(x.provider||T('no_data'))}</td><td class="num">${fmtUsd(x.input_price)}</td><td class="num">${fmtUsd(x.output_price)}</td><td>${x.enabled?badge(T('enabled_lb'),'green'):badge(T('disabled_lb'),'gray')}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-ed="${esc(x.id)}">${T('ma_edit')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ms="${esc(x.id)}">${x.enabled?T('ma_pause'):T('ma_enable')}</button> <button type="button" class="btn btn-danger btn-sm" data-md="${esc(x.id)}">${T('ma_del')}</button></td></tr>`).join('');
+    tb.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{const x=r.data.find(z=>z.id===b.dataset.ed);if(!x)return;
+      $('#maId').value=x.id;$('#maName').value=x.name;$('#maProv').value=x.provider||'';$('#maDesc').value=x.description||'';
+      $('#maIn').value=microText(x.input_price);$('#maOut').value=microText(x.output_price);$('#maCacheIn').value=microText(x.cache_read_price||0);$('#maCacheOut').value=microText(x.cache_write_price||0);$('#maCache12').value=microText(x.cache_write_12h_price||0);
+      $('#maOffIn').value=microText(x.offpeak_input_price||0);$('#maOffOut').value=microText(x.offpeak_output_price||0);$('#maOffStart').value=x.offpeak_start||0;$('#maOffEnd').value=x.offpeak_end||0;$('#maEn').value=x.enabled?'1':'0';
+      document.querySelectorAll('.maGrp').forEach(c=>c.checked=(x.enable_groups||[]).includes(c.value));
+      $('#maTierRows').innerHTML='';((x.tiers)||[]).forEach(t=>addRow(t));
+      window.scrollTo({top:0,behavior:'smooth'})});
     tb.querySelectorAll('[data-ms]').forEach(b=>b.onclick=async()=>{const x=r.data.find(z=>z.id===b.dataset.ms);try{const r2=await api('/admin/models/'+encodeURIComponent(x.id)+'/status',{method:'POST',body:JSON.stringify({enabled:!x.enabled})});showToast(r2.message||'✓');PAGES.modeladmin(m)}catch(e){handleErr(e)}});
     tb.querySelectorAll('[data-md]').forEach(b=>b.onclick=()=>confirmModal(T('ma_del_t'),T('ma_del_s'),async()=>{try{await api('/admin/models/'+encodeURIComponent(b.dataset.md),{method:'DELETE'});showToast(T('saved'));PAGES.modeladmin(m)}catch(e){handleErr(e)}}));
   }catch(e){handleErr(e)}
@@ -1233,23 +1317,26 @@ PAGES.channels=async m=>{
   }catch(e){handleErr(e)}
 };
 PAGES.users=async m=>{
-  setMain(m,head(T('p_users'),T('users_s'),`<button class="btn btn-primary btn-sm" id="uNew">${ic('plus',15)} ${T('u_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>ID</th><th>${T('la_user')}</th><th>${T('col_role')}</th><th>${T('col_points')}</th><th>${T('col_status')}</th><th>${T('col_last')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="uRows"></tbody></table></div></div>`);
+  let groups=[];try{groups=(await api('/admin/groups')).data||[]}catch(e){}
+  const gopts=sel=>groups.map(g=>`<option value="${esc(g.name)}"${g.name===sel?' selected':''}>${esc(g.name)} · ${fmtRatio(g.ratio)}</option>`).join('');
+  setMain(m,head(T('p_users'),T('users_s'),`<button class="btn btn-primary btn-sm" id="uNew">${ic('plus',15)} ${T('u_new')}</button>`)+`<div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>ID</th><th>${T('la_user')}</th><th>${T('col_role')}</th><th>${T('u_group')}</th><th>${T('col_points')}</th><th>${T('col_status')}</th><th>${T('col_last')}</th><th style="text-align:right">${T('col_actions')}</th></tr></thead><tbody id="uRows"></tbody></table></div></div>`);
   $('#uNew').onclick=()=>{
-    openModal(`<h3>${T('u_new')}</h3><label class="field"><span>${T('la_user')}</span><input class="input" id="uName"></label><label class="field"><span>${T('u_pass')}</span><input class="input" id="uPass" type="password"></label><label class="field"><span>${T('la_email')}</span><input class="input" id="uEmail"></label><label class="field"><span>${T('u_points')}</span><input class="input" id="uPoints" type="number" min="0" step="0.01" value="0"></label><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="uOk">${T('create')}</button></div>`);
+    openModal(`<h3>${T('u_new')}</h3><label class="field"><span>${T('la_user')}</span><input class="input" id="uName"></label><label class="field"><span>${T('u_pass')}</span><input class="input" id="uPass" type="password"></label><label class="field"><span>${T('la_email')}</span><input class="input" id="uEmail"></label><label class="field"><span>${T('u_points')}</span><input class="input" id="uPoints" type="number" min="0" step="0.01" value="0"></label><label class="field"><span>${T('u_group')}</span><select class="select" id="uGrp">${gopts('default')}</select></label><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="uOk">${T('create')}</button></div>`);
     $('#mCancel').onclick=closeModal;
-    $('#uOk').onclick=async()=>{const pts=usdToMicro($('#uPoints').value);if(isNaN(pts)||pts<0)return showToast(T('u_points'));const body={username:$('#uName').value.trim(),password:$('#uPass').value,email:$('#uEmail').value.trim(),points:pts};try{await api('/admin/users',{method:'POST',body:JSON.stringify(body)});closeModal();PAGES.users(m)}catch(e){handleErr(e)}};
+    $('#uOk').onclick=async()=>{const pts=usdToMicro($('#uPoints').value);if(isNaN(pts)||pts<0)return showToast(T('u_points'));const body={username:$('#uName').value.trim(),password:$('#uPass').value,email:$('#uEmail').value.trim(),points:pts,group_name:$('#uGrp').value};try{await api('/admin/users',{method:'POST',body:JSON.stringify(body)});closeModal();PAGES.users(m)}catch(e){handleErr(e)}};
   };
   const userModal=u=>{
     openModal(`<h3>${T('u_edit_t')}</h3><p class="sub">${esc(u.username)} · ID ${u.id}</p>
       <label class="field"><span>${T('la_email')}</span><input class="input" id="ueEmail" value="${esc(u.email||'')}"></label>
       <label class="field"><span>${T('u_role_lb')}</span><select class="select" id="ueRole"><option value="0"${u.role===0?' selected':''}>${T('u_role_user')}</option><option value="1"${u.role===1?' selected':''}>${T('u_role_admin')}</option></select></label>
+      <label class="field"><span>${T('u_group')}</span><select class="select" id="ueGrp">${gopts(u.group_name||'default')}</select></label>
       <label class="field"><span>${T('u_pw_lb')}</span><input class="input" id="uePass" type="password" autocomplete="new-password"></label>
       <div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="ueOk">${T('save')}</button></div>`);
     $('#mCancel').onclick=closeModal;
-    $('#ueOk').onclick=async()=>{const body={email:$('#ueEmail').value.trim(),role:parseInt($('#ueRole').value,10),password:$('#uePass').value};try{await api('/admin/users/'+u.id,{method:'PUT',body:JSON.stringify(body)});closeModal();showToast(T('saved'));PAGES.users(m)}catch(e){handleErr(e)}};
+    $('#ueOk').onclick=async()=>{const body={email:$('#ueEmail').value.trim(),role:parseInt($('#ueRole').value,10),password:$('#uePass').value,group_name:$('#ueGrp').value};try{await api('/admin/users/'+u.id,{method:'PUT',body:JSON.stringify(body)});closeModal();showToast(T('saved'));PAGES.users(m)}catch(e){handleErr(e)}};
   };
   try{const r=await api('/admin/users');const tb=$('#uRows');
-    tb.innerHTML=r.data.map(u=>`<tr><td class="num">${u.id}</td><td><div class="cell-main">${esc(u.username)}</div><div class="cell-sub">${esc(u.email||T('no_data'))}</div></td><td>${u.role===1?badge(T('u_role_admin'),'brand'):badge(T('u_role_user'),'gray')}</td><td class="num" style="font-weight:600">${fmtUsd(u.points)}</td><td>${u.active?badge(T('ch_enabled'),'green'):badge(T('ch_paused'),'amber')}</td><td class="num">${fmtDate(u.last_active)}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-p="${u.id}" data-n="${esc(u.username)}">${T('u_pts_btn')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ue="${u.id}">${T('u_edit')}</button>${u.role!==1?` <button type="button" class="btn btn-ghost btn-sm" data-us="${u.id}">${u.active?T('u_pause'):T('u_enable')}</button> <button type="button" class="btn btn-danger btn-sm" data-d="${u.id}">${T('u_del')}</button>`:''}</td></tr>`).join('');
+    tb.innerHTML=r.data.map(u=>`<tr><td class="num">${u.id}</td><td><div class="cell-main">${esc(u.username)}</div><div class="cell-sub">${esc(u.email||T('no_data'))}</div></td><td>${u.role===1?badge(T('u_role_admin'),'brand'):badge(T('u_role_user'),'gray')}</td><td>${badge(esc(u.group_name||'default'),'gray')}</td><td class="num" style="font-weight:600">${fmtUsd(u.points)}</td><td>${u.active?badge(T('ch_enabled'),'green'):badge(T('ch_paused'),'amber')}</td><td class="num">${fmtDate(u.last_active)}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-p="${u.id}" data-n="${esc(u.username)}">${T('u_pts_btn')}</button> <button type="button" class="btn btn-ghost btn-sm" data-ue="${u.id}">${T('u_edit')}</button>${u.role!==1?` <button type="button" class="btn btn-ghost btn-sm" data-us="${u.id}">${u.active?T('u_pause'):T('u_enable')}</button> <button type="button" class="btn btn-danger btn-sm" data-d="${u.id}">${T('u_del')}</button>`:''}</td></tr>`).join('');
     tb.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{
       openModal(`<h3>${t('up_t',{n:b.dataset.n})}</h3><p class="sub">${T('up_s')}</p><label class="field"><span>${T('up_delta')}</span><input class="input" id="apD" type="number" step="0.01" placeholder="1.00 或 -1.00"></label><label class="field"><span>${T('up_note')}</span><input class="input" id="apN"></label><div class="modal-actions"><button class="btn btn-ghost" id="mCancel">${T('cancel')}</button><button class="btn btn-primary" id="apOk">${T('up_ok')}</button></div>`);
       $('#mCancel').onclick=closeModal;

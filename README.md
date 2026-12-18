@@ -6,6 +6,8 @@
 ![模型广场](docs/pricing.png)
 ![排行榜](docs/rankings.png)
 ![数据看板](docs/dashboard.png)
+![分组倍率](docs/groups.png)
+![模型档位管理](docs/modeladmin.png)
 ![玩家市场](docs/market-free.png)
 ![管理控制台](docs/console.png)
 
@@ -50,6 +52,16 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 上游**价格**同步（New API ratio 兼容）；当前已支持模型名一键同步
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
+
+## v0.11 新增（分组倍率 + 上下文档位 + 缓存写入 30 分钟 / 12 小时）
+
+- **分组倍率**：新增 `groups(name, ratio, description, enabled)`，用户带 `group_name`；后台「分组倍率」页可增删改，默认分组受保护、仍有用户使用的分组拒绝删除；计费时 `费用 = 基础费用 × 分组倍率`
+- **上下文档位**：模型支持 `tiers`（JSON 数组），按输入 token 数自动选档（`max_context` 为空表示不限）；模型管理页内置档位编辑器（名称 / 上下文 / 输入 / 输出 / 缓存读取 / 缓存写入 30 分钟 / 缓存写入 12 小时）
+- **缓存写入两档价**：`cache_write_price`（30 分钟）+ `cache_write_12h_price`（12 小时）；解析上游 `cache_creation_input_tokens`、`cache_creation.ephemeral_5m/1h_input_tokens`、`cache_creation_12h_*` 字段，账单新增 `cache_write_12h_tokens`，看板与日志统计同步
+- **模型分组限制**：`enable_groups` 限定可用分组，空 = 全部；中转时按用户分组校验，不匹配返回 `group_not_allowed`
+- **价格同步升级**：解析 New API `billing_expr` DSL（`len <= 272000 ? tier("0_272k", p*2 + cr*0.1 + cc*2.5 + cc12h*5 + c*10) : tier("272k_plus", ...)`），同步分组倍率（`group_ratio` / `usable_group`）与每档五类价格；已对 `https://api.888425.xyz/api/pricing` 实测：同步 18 个模型、9 个分组，`gpt-6.2-sol` 两档价格 $2/$10 与 $4/$15、缓存 0.1/0.2、缓存写入 2.5/5、12 小时 5/10
+- **模型广场**：顶部分组 chips（倍率），价格按所选分组倍率换算；阶梯模型显示「阶梯计价」标签，详情弹窗输出 6 列档位表（档位 / 上下文 / 输入 / 输出 / 缓存读取 / 缓存写入 30 分钟 / 缓存写入 12 小时）
+- 验证：单测 20/20；live 验证分组创建/分配、0.5 倍率 + 272k_plus 档计费 $5.64、bob 跨分组 403、12h 缓存 token 入账、真实站价格同步；浏览器 0 JS 错误
 
 ## v0.10 新增（品牌图标 + 首页密度 + 排行榜修正）
 
