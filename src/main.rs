@@ -511,15 +511,18 @@ async fn login(State(state): State<AppState>, Json(req): Json<LoginReq>) -> R<Js
         verify_captcha(&state, &req.captcha_id, &req.captcha_code).await?;
     }
     let lookup = db(&state, move |c| {
-        c.query_row("SELECT id,role,username,must_change,password_hash,active FROM users WHERE username=?1 COLLATE NOCASE", params![uname], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,i64>(3)?, r.get::<_,String>(4)?, r.get::<_,i64>(5)?))).map_err(|_| unauth("用户名或密码错误"))
+        c.query_row("SELECT id,role,username,must_change,password_hash,active FROM users WHERE username=?1 COLLATE NOCASE", params![uname], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,i64>(3)?, r.get::<_,String>(4)?, r.get::<_,i64>(5)?))).map_err(|_| err(StatusCode::UNAUTHORIZED, "invalid_credentials", "用户名或密码错误"))
     }).await;
     let (uid, role, username, must, hash, active) = match lookup {
         Ok(v) => v,
-        Err(_) => { mark_login_fail(&state, &key).await; return Err(unauth("用户名或密码错误")); }
+        Err(_) => { mark_login_fail(&state, &key).await; return Err(err(StatusCode::UNAUTHORIZED, "invalid_credentials", "用户名或密码错误")); }
     };
-    if active != 1 || !verify_password(&req.password, &hash) {
+    if active != 1 {
+        return Err(err(StatusCode::FORBIDDEN, "account_disabled", "账号已被停用"));
+    }
+    if !verify_password(&req.password, &hash) {
         mark_login_fail(&state, &key).await;
-        return Err(unauth("用户名或密码错误"));
+        return Err(err(StatusCode::UNAUTHORIZED, "invalid_credentials", "用户名或密码错误"));
     }
     { let mut f = state.login_fails.lock().await; f.remove(&key); }
     let _ = db(&state, move |c| { c.execute("UPDATE users SET last_active=?1 WHERE id=?2", params![now(), uid]).map_err(|_| internal("update"))?; Ok(()) }).await;

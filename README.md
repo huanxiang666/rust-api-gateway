@@ -58,6 +58,12 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
 
+## v0.17.2 修复（登录错误提示）
+
+- **登录失败提示**：用户名/密码错误改为独立错误码 `invalid_credentials`，中英文分别提示「用户名或密码错误」/「Incorrect username or password」，不再误显示「请先登录」
+- **账号停用提示**：停用账号登录返回 `account_disabled`（「账号已被停用」）
+- **验证码提示**：连续失败触发验证码时返回 `captcha_required`，前端显示对应中英文提示并自动加载验证码
+
 ## v0.17.1 修复（会话落库、双语文案、下载页精简）
 
 - **会话持久化**：登录会话从进程内存改存 SQLite `sessions` 表，重启服务不再把所有用户踢回登录页；过期会话每小时清理
