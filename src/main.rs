@@ -55,6 +55,7 @@ struct AppState {
     inflight: Arc<tokio::sync::Mutex<HashMap<i64, usize>>>,
     rpm: Arc<tokio::sync::Mutex<HashMap<i64, (i64, i64)>>>,
     ip_rpm: Arc<tokio::sync::Mutex<HashMap<String, (i64, i64)>>>,
+    data_dir: Arc<PathBuf>,
 }
 async fn db<F, T>(state: &AppState, f: F) -> R<T>
 where F: FnOnce(&Connection) -> R<T> + Send + 'static, T: Send + 'static {
@@ -175,6 +176,11 @@ fn init_db(conn: &Connection) -> rusqlite::Result<()> {
         CREATE TABLE IF NOT EXISTS api_keys(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT, enc_key TEXT, prefix TEXT, hash TEXT DEFAULT '', active INTEGER DEFAULT 1, created_at INTEGER, expired_at INTEGER DEFAULT 0, quota_limit INTEGER DEFAULT 0, quota_used INTEGER DEFAULT 0, model_limits TEXT DEFAULT '', last_used_at INTEGER DEFAULT 0, group_name TEXT DEFAULT 'default', listing_id INTEGER DEFAULT 0, max_concurrency INTEGER DEFAULT 0, rpm_limit INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER);
         CREATE TABLE IF NOT EXISTS ip_bans(ip TEXT PRIMARY KEY, until INTEGER NOT NULL, reason TEXT DEFAULT '', created_at INTEGER);
+        CREATE TABLE IF NOT EXISTS peers(name TEXT PRIMARY KEY, base_url TEXT DEFAULT '', enc_secret TEXT DEFAULT '', created_at INTEGER DEFAULT 0, enabled INTEGER DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS cross_quotes(token TEXT PRIMARY KEY, user_id INTEGER, peer TEXT, to_uid INTEGER, to_masked TEXT, amount INTEGER, note TEXT DEFAULT '', expires_at INTEGER, used INTEGER DEFAULT 0, created_at INTEGER);
+        CREATE TABLE IF NOT EXISTS cross_transfers(txid TEXT PRIMARY KEY, from_user_id INTEGER, peer TEXT, to_uid INTEGER, to_masked TEXT, amount INTEGER, note TEXT DEFAULT '', status TEXT DEFAULT 'pending', last_error TEXT DEFAULT '', created_at INTEGER, updated_at INTEGER);
+        CREATE TABLE IF NOT EXISTS peer_inbox(txid TEXT PRIMARY KEY, from_peer TEXT, to_uid INTEGER, amount INTEGER, note TEXT DEFAULT '', created_at INTEGER);
+        CREATE TABLE IF NOT EXISTS peer_nonces(nonce TEXT PRIMARY KEY, created_at INTEGER);
         CREATE TABLE IF NOT EXISTS holds(id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, amount INTEGER NOT NULL, created_at INTEGER);
         CREATE TABLE IF NOT EXISTS listing_votes(listing_id INTEGER NOT NULL, user_id INTEGER NOT NULL, vote INTEGER NOT NULL, created_at INTEGER, PRIMARY KEY(listing_id,user_id));
         CREATE TABLE IF NOT EXISTS price_audit(id INTEGER PRIMARY KEY, actor INTEGER DEFAULT 0, channel_id INTEGER DEFAULT 0, model TEXT, source TEXT, old_input INTEGER DEFAULT 0, new_input INTEGER DEFAULT 0, old_output INTEGER DEFAULT 0, new_output INTEGER DEFAULT 0, ratio REAL DEFAULT 1, created_at INTEGER);
@@ -269,6 +275,7 @@ fn init_db(conn: &Connection) -> rusqlite::Result<()> {
         ("bills", "ttfb_ms", "INTEGER DEFAULT 0"),
         ("bills", "duration_ms", "INTEGER DEFAULT 0"),
         ("bills", "billing_mode", "TEXT DEFAULT 'token'"),
+        ("users", "last_ip", "TEXT DEFAULT ''"),
     ];
     for (table, col, def) in migrations {
         let has: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM pragma_table_info('{}') WHERE name='{}'", table, col), [], |r| r.get(0)).unwrap_or(0);
@@ -535,7 +542,8 @@ async fn login(State(state): State<AppState>, h: HeaderMap, Json(req): Json<Logi
         return Err(err(StatusCode::UNAUTHORIZED, "invalid_credentials", "用户名或密码错误"));
     }
     { let mut f = state.login_fails.lock().await; f.remove(&key); }
-    let _ = db(&state, move |c| { c.execute("UPDATE users SET last_active=?1 WHERE id=?2", params![now(), uid]).map_err(|_| internal("update"))?; Ok(()) }).await;
+    let ip_login = client_ip(&h);
+    let _ = db(&state, move |c| { c.execute("UPDATE users SET last_active=?1, last_ip=?2 WHERE id=?3", params![now(), ip_login, uid]).map_err(|_| internal("update"))?; Ok(()) }).await;
     let token = new_session(&state, uid).await;
     Ok(Json(SessionResp { token, id: uid, username, role, must_change: must == 1 }))
 }
@@ -622,10 +630,11 @@ async fn user_create_key(State(state): State<AppState>, h: HeaderMap, Json(req):
     let (expired_at, quota_limit) = (req.expired_at, req.quota_limit);
     let limits_ins = limits.clone();
     let listing_id = req.listing_id;
-    let (urole, ugroup): (i64, String) = rdb(&state, move |c| Ok(c.query_row("SELECT role, COALESCE(group_name,'default') FROM users WHERE id=?1", params![uid], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,String>(1)?))).unwrap_or((0, "default".to_string())))).await?;
-    let mut group_name = req.group_name.trim().to_string();
-    if urole != ROLE_ADMIN { group_name = ugroup.clone(); }
-    let group_name_resp = if group_name.is_empty() { ugroup.clone() } else { group_name.clone() };
+    let group_name = req.group_name.trim().to_string();
+    let group_name_resp = if group_name.is_empty() {
+        let uq = uid;
+        rdb(&state, move |c| Ok(c.query_row("SELECT COALESCE(group_name,'default') FROM users WHERE id=?1", params![uq], |r| r.get::<_,String>(0)).unwrap_or_else(|_| "default".into()))).await?
+    } else { group_name.clone() };
     let mut quota_limit = quota_limit;
     let mut capped = false;
     if listing_id > 0 {
@@ -665,9 +674,7 @@ async fn user_edit_key(State(state): State<AppState>, h: HeaderMap, Path(id): Pa
     let name = req.name.trim().to_string();
     let (expired_at, mut quota_limit) = (req.expired_at, req.quota_limit);
     let listing_id = req.listing_id;
-    let (urole, ugroup): (i64, String) = rdb(&state, move |c| Ok(c.query_row("SELECT role, COALESCE(group_name,'default') FROM users WHERE id=?1", params![uid], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,String>(1)?))).unwrap_or((0, "default".to_string())))).await?;
-    let mut group_name = req.group_name.trim().to_string();
-    if urole != ROLE_ADMIN { group_name = ugroup; }
+    let group_name = req.group_name.trim().to_string();
     if req.max_concurrency < 0 || req.rpm_limit < 0 { return Err(bad("invalid_limit", "并发/RPM 不能为负")); }
     let (kmaxc, krpm) = (req.max_concurrency, req.rpm_limit);
     if listing_id > 0 {
@@ -769,8 +776,8 @@ async fn market_upstream_models(State(state): State<AppState>, h: HeaderMap, Jso
     let resp = state.http.get(&url).bearer_auth(&key).timeout(Duration::from_secs(20)).send().await.map_err(|e| bad("upstream_unreachable", format!("无法连接上游: {}", e)))?;
     if !resp.status().is_success() { return Err(bad("upstream_error", format!("上游返回 {}", resp.status()))); }
     let body: serde_json::Value = resp.json().await.map_err(|_| bad("upstream_bad_json", "上游响应非 JSON"))?;
-    let ids: Vec<String> = body.get("data").and_then(|d| d.as_array()).map(|arr| arr.iter().filter_map(|m| m.get("id").and_then(|i| i.as_str()).map(|s| s.to_string())).collect()).unwrap_or_default();
-    if ids.is_empty() { return Err(bad("upstream_no_models", "上游未返回模型列表")); }
+    let ids: Vec<String> = body.get("data").and_then(|d| d.as_array()).map(|arr| arr.iter().filter_map(|m| m.get("id").and_then(|i| i.as_str()).map(|s| s.to_string())).filter(|s| model_name_ok(s)).collect()).unwrap_or_default();
+    if ids.is_empty() { return Err(bad("upstream_no_models", "上游未返回可用的英文模型名")); }
     let pricing = fetch_upstream_pricing(&state, &base, &key).await.map(|(p, _)| p).unwrap_or_default();
     let pmap: std::collections::HashMap<String, SyncedPrice> = pricing.into_iter().map(|p| (p.name.clone(), p)).collect();
     let models: Vec<serde_json::Value> = ids.iter().map(|id| match pmap.get(id) {
@@ -821,11 +828,18 @@ async fn market_free_list(State(state): State<AppState>) -> R<Json<serde_json::V
 }
 async fn market_free_create(State(state): State<AppState>, h: HeaderMap, Json(req): Json<FreeListingReq>) -> R<Json<serde_json::Value>> {
     let uid = require_user(&state, &h).await?;
-    if req.title.trim().is_empty() || req.title.len() > 120 { return Err(bad("invalid_listing", "标题无效")); }
     if !(req.base_url.starts_with("https://") || req.base_url.starts_with("http://")) { return Err(bad("invalid_url", "API 地址需为 http(s)")); }
     if req.key.trim().is_empty() { return Err(bad("invalid_key", "请填写 API Key")); }
     let model = req.model.trim().to_string();
-    if model.is_empty() || model.contains(',') { return Err(bad("single_model", "自由市场每个上架仅限一个模型")); }
+    if !model_name_ok(&model) { return Err(bad("invalid_model", "模型名仅允许英文字母、数字与 . _ - : / @ +，禁止中文与自定义内容")); }
+    {
+        let up_url = format!("{}/models", req.base_url.trim().trim_end_matches('/'));
+        let resp = state.http.get(&up_url).bearer_auth(req.key.trim()).timeout(Duration::from_secs(20)).send().await.map_err(|e| bad("upstream_unreachable", format!("无法连接上游: {}", e)))?;
+        if !resp.status().is_success() { return Err(bad("upstream_error", format!("上游返回 {}", resp.status()))); }
+        let body: serde_json::Value = resp.json().await.map_err(|_| bad("upstream_bad_json", "上游响应非 JSON"))?;
+        let listed = body.get("data").and_then(|d| d.as_array()).map(|arr| arr.iter().filter_map(|m| m.get("id").and_then(|i| i.as_str())).any(|id| id == model)).unwrap_or(false);
+        if !listed { return Err(bad("unknown_model", "该模型不在上游 /models 列表中，请先拉取模型后再选择")); }
+    }
     if req.input_price < 0 || req.output_price < 0 || req.cache_read_price < 0 || req.per_call_price < 0 || req.offpeak_input_price < 0 || req.offpeak_output_price < 0 { return Err(bad("invalid_price", "价格不能为负")); }
     let bmode = if req.billing_mode.trim().is_empty() { "token".to_string() } else { req.billing_mode.trim().to_string() };
     if bmode != "token" && bmode != "per_call" { return Err(bad("invalid_billing_mode", "计费方式无效")); }
@@ -834,7 +848,7 @@ async fn market_free_create(State(state): State<AppState>, h: HeaderMap, Json(re
     if !(0..=23).contains(&req.offpeak_start) || !(0..=23).contains(&req.offpeak_end) { return Err(bad("invalid_offpeak", "谷时小时需在 0–23 之间")); }
     let cipher = state.cipher.clone();
     let enc = encrypt(&cipher, req.key.trim());
-    let (title, base_url) = (req.title.trim().to_string(), req.base_url);
+    let (title, base_url) = (model.clone(), req.base_url);
     let (ip, op, cr, pc, oi, oo, os, oe) = (req.input_price, req.output_price, req.cache_read_price, req.per_call_price, req.offpeak_input_price, req.offpeak_output_price, req.offpeak_start, req.offpeak_end);
     let id = db(&state, move |c| {
         let (points, shop): (i64, i64) = c.query_row("SELECT points, COALESCE(shop_enabled,1) FROM users WHERE id=?1", params![uid], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| notfound("用户"))?;
@@ -1365,9 +1379,15 @@ async fn ensure_ip_allowed(state: &AppState, h: &HeaderMap) -> R<()> {
     }
     Ok(())
 }
-async fn ip_ban_mw(State(state): State<AppState>, req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+async fn ip_ban_mw(State(state): State<AppState>, mut req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    // Direct connections have no proxy headers; use the socket peer address as the client IP.
+    if client_ip(req.headers()).is_empty() {
+        if let Some(ci) = req.extensions().get::<axum::extract::ConnectInfo<SocketAddr>>() {
+            if let Ok(val) = axum::http::HeaderValue::from_str(&ci.0.ip().to_string()) { req.headers_mut().insert("x-real-ip", val); }
+        }
+    }
     let path = req.uri().path().to_string();
-    if path != "/healthz" && !path.starts_with("/admin/ip-bans") {
+    if path != "/healthz" && !path.starts_with("/admin/ip-bans") && !path.starts_with("/internal/") {
         let ip = client_ip(req.headers());
         if let Some(until) = ip_banned_until(&state, &ip).await {
             return (StatusCode::FORBIDDEN, Json(serde_json::json!({"error":{"code":"ip_banned","message":format!("IP 已被封禁至 {}", until)}}))).into_response();
@@ -1375,6 +1395,118 @@ async fn ip_ban_mw(State(state): State<AppState>, req: axum::extract::Request, n
     }
     next.run(req).await
 }
+fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
+    let mut k = [0u8; 64];
+    if key.len() > 64 { let h = Sha256::digest(key); k[..32].copy_from_slice(&h); } else { k[..key.len()].copy_from_slice(key); }
+    let mut ipad = [0x36u8; 64]; let mut opad = [0x5cu8; 64];
+    for i in 0..64 { ipad[i] ^= k[i]; opad[i] ^= k[i]; }
+    let mut inner = Sha256::new(); inner.update(ipad); inner.update(msg);
+    let ih = inner.finalize();
+    let mut outer = Sha256::new(); outer.update(opad); outer.update(&ih);
+    let out = outer.finalize(); let mut a = [0u8; 32]; a.copy_from_slice(&out); a
+}
+fn peer_sign(secret: &str, method: &str, path: &str, ts: i64, nonce: &str, body: &str) -> String {
+    let msg = format!("{}\n{}\n{}\n{}\n{}", method.to_uppercase(), path, ts, nonce, body);
+    hex_lower(&hmac_sha256(secret.as_bytes(), msg.as_bytes()))
+}
+#[derive(Debug)]
+enum PeerErr { Net(String), Http(u16, String) }
+impl PeerErr {
+    fn message(&self) -> String {
+        match self { PeerErr::Net(e) => format!("peer network error: {}", e), PeerErr::Http(c, m) => format!("peer returned {}: {}", c, m.chars().take(160).collect::<String>()) }
+    }
+}
+fn peer_err_to_app(e: PeerErr) -> AppError {
+    match e { PeerErr::Http(404, _) => err(StatusCode::NOT_FOUND, "peer_user_not_found", "目标服务器用户不存在"), PeerErr::Http(c, _) if c == 401 || c == 403 => err(StatusCode::BAD_GATEWAY, "peer_auth_failed", "互通密钥或服务器名称不匹配"), _ => bad("peer_unreachable", e.message()) }
+}
+async fn peer_call(state: &AppState, peer: &str, method: &str, path: &str, body: &serde_json::Value) -> Result<serde_json::Value, PeerErr> {
+    let pq = peer.to_string();
+    let row: Option<(String, String, i64)> = rdb(state, move |c| Ok(c.query_row("SELECT base_url,enc_secret,COALESCE(enabled,1) FROM peers WHERE name=?1", params![pq], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?, r.get::<_,i64>(2)?))).ok())).await.map_err(|e| PeerErr::Net(e.msg))?;
+    let (base, enc, enabled) = row.ok_or_else(|| PeerErr::Net("peer not found".into()))?;
+    if enabled != 1 { return Err(PeerErr::Net("peer disabled".into())); }
+    let secret = decrypt(&state.cipher, &enc).map_err(|_| PeerErr::Net("peer secret cannot be decrypted".into()))?;
+    let self_name: String = rdb(state, |c| Ok(get_setting(c, "peer_name", ""))).await.map_err(|e| PeerErr::Net(e.msg))?;
+    if self_name.trim().is_empty() { return Err(PeerErr::Net("set this server name first".into())); }
+    let ts = now(); let nonce = hex_lower(&rand_bytes(16)); let body_str = body.to_string();
+    let sig = peer_sign(&secret, method, path, ts, &nonce, &body_str);
+    let url = format!("{}{}", base.trim_end_matches('/'), path);
+    let req = if method.eq_ignore_ascii_case("GET") { state.http.get(&url) } else { state.http.post(&url).header("Content-Type", "application/json").body(body_str) };
+    let resp = req.header("X-Peer-Id", &self_name).header("X-Peer-Ts", ts.to_string()).header("X-Peer-Nonce", &nonce).header("X-Peer-Sig", &sig).timeout(Duration::from_secs(20)).send().await.map_err(|e| PeerErr::Net(e.to_string()))?;
+    let status = resp.status().as_u16();
+    let text = resp.text().await.unwrap_or_default();
+    if (200..300).contains(&status) { serde_json::from_str(&text).map_err(|_| PeerErr::Net("peer returned non-JSON".into())) } else { Err(PeerErr::Http(status, text)) }
+}
+async fn verify_peer_req(state: &AppState, h: &HeaderMap, method: &str, path: &str, body: &str) -> R<String> {
+    let g = |name: &str| h.get(name).and_then(|v| v.to_str().ok()).unwrap_or("").trim().to_string();
+    let pid = g("x-peer-id"); let ts: i64 = g("x-peer-ts").parse().unwrap_or(0); let nonce = g("x-peer-nonce"); let sig = g("x-peer-sig");
+    if pid.is_empty() || ts == 0 || nonce.is_empty() || sig.is_empty() { return Err(unauth("缺少互通认证头")); }
+    let nowi = now();
+    if (nowi - ts).abs() > 300 { return Err(unauth("互通请求已过期")); }
+    let pq = pid.clone();
+    let enc: Option<String> = rdb(state, move |c| Ok(c.query_row("SELECT enc_secret FROM peers WHERE name=?1 AND enabled=1", params![pq], |r| r.get::<_,String>(0)).ok())).await?;
+    let enc = enc.ok_or_else(|| unauth("未知互通服务器"))?;
+    let secret = decrypt(&state.cipher, &enc)?;
+    let expect = peer_sign(&secret, method, path, ts, &nonce, body);
+    if !ct_eq(expect.as_bytes(), sig.as_bytes()) { return Err(unauth("互通签名校验失败")); }
+    let n2 = nonce.clone();
+    db(state, move |c| {
+        let _ = c.execute("DELETE FROM peer_nonces WHERE created_at < ?1", params![nowi - 600]);
+        let n = c.execute("INSERT OR IGNORE INTO peer_nonces(nonce,created_at) VALUES(?1,?2)", params![n2, nowi]).map_err(|_| internal("nonce"))?;
+        if n == 0 { return Err(unauth("重复的互通请求")); }
+        Ok(())
+    }).await?;
+    Ok(pid)
+}
+async fn internal_peer_ping(State(state): State<AppState>, h: HeaderMap, body: axum::body::Bytes) -> R<Json<serde_json::Value>> {
+    let raw = String::from_utf8_lossy(&body).to_string();
+    let _ = verify_peer_req(&state, &h, "POST", "/internal/peer/ping", &raw).await?;
+    Ok(Json(serde_json::json!({"ok":true,"service":"rust-api-gateway","time":now()})))
+}
+#[derive(Deserialize)] struct PeerResolveReq { uid: i64 }
+async fn internal_peer_resolve(State(state): State<AppState>, h: HeaderMap, body: axum::body::Bytes) -> R<Json<serde_json::Value>> {
+    let raw = String::from_utf8_lossy(&body).to_string();
+    let _ = verify_peer_req(&state, &h, "POST", "/internal/peer/resolve", &raw).await?;
+    let req: PeerResolveReq = serde_json::from_str(&raw).map_err(|_| bad("bad_json", "请求体非 JSON"))?;
+    let nowi = now();
+    let urow: Option<(String, i64, i64)> = rdb(&state, move |c| Ok(c.query_row("SELECT username,active,COALESCE(banned_until,0) FROM users WHERE id=?1", params![req.uid], |r| Ok((r.get::<_,String>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?))).ok())).await?;
+    let (username, active, banned) = urow.ok_or_else(|| notfound("目标用户不存在"))?;
+    if active != 1 || banned > nowi { return Err(bad("user_unavailable", "目标用户不可用")); }
+    Ok(Json(serde_json::json!({"uid":req.uid,"masked":mask_name(&username),"username":mask_name(&username),"exists":true})))
+}
+#[derive(Deserialize)] struct PeerCreditReq { txid: String, to_uid: i64, amount: i64, #[serde(default)] note: String }
+async fn internal_peer_credit(State(state): State<AppState>, h: HeaderMap, body: axum::body::Bytes) -> R<Json<serde_json::Value>> {
+    let raw = String::from_utf8_lossy(&body).to_string();
+    let from_peer = verify_peer_req(&state, &h, "POST", "/internal/peer/credit", &raw).await?;
+    let req: PeerCreditReq = serde_json::from_str(&raw).map_err(|_| bad("bad_json", "请求体非 JSON"))?;
+    if req.txid.len() < 16 || req.txid.len() > 100 || !req.txid.chars().all(|c| c.is_ascii_alphanumeric()) { return Err(bad("invalid_txid", "交易号无效")); }
+    if req.amount <= 0 || req.amount > 1_000_000_000_000 { return Err(bad("invalid_amount", "金额无效")); }
+    let txid = req.txid.clone(); let to_uid = req.to_uid; let amount = req.amount; let note = req.note.chars().take(120).collect::<String>();
+    let peer = from_peer.clone();
+    let res = db(&state, move |c| {
+        let exists: i64 = c.query_row("SELECT COUNT(*) FROM peer_inbox WHERE txid=?1", params![txid], |r| r.get(0)).unwrap_or(0);
+        if exists > 0 { return Ok((true, false)); }
+        let urow: Option<(i64, i64)> = c.query_row("SELECT active,COALESCE(banned_until,0) FROM users WHERE id=?1", params![to_uid], |r| Ok((r.get(0)?, r.get(1)?))).ok();
+        let (active, banned) = urow.ok_or_else(|| notfound("目标用户不存在"))?;
+        if active != 1 || banned > now() { return Err(bad("user_unavailable", "目标用户不可用")); }
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        let memo = if note.trim().is_empty() { format!("跨服转入 · {}", peer) } else { format!("跨服转入 · {} · {}", peer, note.trim()) };
+        add_ledger(&tx, to_uid, amount, "transfer_in", &memo, 0)?;
+        tx.execute("INSERT INTO peer_inbox(txid,from_peer,to_uid,amount,note,created_at) VALUES(?1,?2,?3,?4,?5,?6)", params![req.txid, peer, to_uid, amount, note, now()]).map_err(|_| internal("peer inbox"))?;
+        tx.commit().map_err(|_| internal("commit"))?;
+        Ok((true, true))
+    }).await?;
+    Ok(Json(serde_json::json!({"ok":true,"duplicate":!res.1})))
+}
+#[derive(Deserialize)] struct PeerStatusReq { txid: String }
+async fn internal_peer_status(State(state): State<AppState>, h: HeaderMap, body: axum::body::Bytes) -> R<Json<serde_json::Value>> {
+    let raw = String::from_utf8_lossy(&body).to_string();
+    let _ = verify_peer_req(&state, &h, "POST", "/internal/peer/status", &raw).await?;
+    let req: PeerStatusReq = serde_json::from_str(&raw).map_err(|_| bad("bad_json", "请求体非 JSON"))?;
+    let txid = req.txid.clone();
+    let credited: i64 = rdb(&state, move |c| Ok(c.query_row("SELECT COUNT(*) FROM peer_inbox WHERE txid=?1", params![txid], |r| r.get(0)).unwrap_or(0))).await?;
+    Ok(Json(serde_json::json!({"ok":true,"credited":credited>0})))
+}
+
 async fn acquire_limits(state: &AppState, key_id: i64, kc: i64, kr: i64, ip: &str) -> R<Option<InflightGuard>> {
     let (dc, dr, di) = rdb(state, |c| Ok((meta_get(c, "default_key_concurrency"), meta_get(c, "default_key_rpm"), meta_get(c, "default_ip_rpm")))).await.unwrap_or((0, 0, 0));
     let conc = if kc > 0 { kc } else { dc };
@@ -1420,6 +1552,10 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
     let (uactive, ubanned): (i64, i64) = rdb(&state, move |c| Ok(c.query_row("SELECT active, COALESCE(banned_until,0) FROM users WHERE id=?1", params![uid], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?))).unwrap_or((0, 0)))).await?;
     if uactive != 1 { return Err(err(StatusCode::FORBIDDEN, "account_disabled", "账户已停用")); }
     if ubanned > now() { return Err(err(StatusCode::FORBIDDEN, "account_banned", "账号已被封禁")); }
+    {
+        let ipc = client_ip(&h);
+        let _ = db(&state, move |c| { c.execute("UPDATE users SET last_ip=?1 WHERE id=?2", params![ipc, uid]).map_err(|_| internal("last ip"))?; Ok(()) }).await;
+    }
     let mut req: serde_json::Value = serde_json::from_slice(&body).map_err(|_| bad("bad_json", "请求体非 JSON"))?;
     let model = req.get("model").and_then(|m| m.as_str()).unwrap_or("").to_string();
     if model.is_empty() { return Err(bad("missing_model", "缺少 model 字段")); }
@@ -1824,6 +1960,9 @@ fn ratio_to_usd_micro(model_ratio: f64, completion_ratio: f64) -> Option<(i64, i
     Some((ip, op))
 }
 fn to_micro_usd(x: f64) -> i64 { if !x.is_finite() || x <= 0.0 { 0 } else { (x * 1_000_000.0).round() as i64 } }
+fn model_name_ok(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 128 && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ':' | '/' | '@' | '+'))
+}
 fn parse_coeffs(inner: &str) -> (i64, i64, i64, i64, i64) {
     let mut p = 0.0; let mut c = 0.0; let mut cr = 0.0; let mut cc = 0.0; let mut cc12 = 0.0;
     for part in inner.split('+') {
@@ -2691,15 +2830,46 @@ async fn admin_users(State(state): State<AppState>, h: HeaderMap, Query(q): Quer
     let offset = (page - 1) * size;
     let total: i64 = rdb(&state, { let s2 = search.clone(); move |c| Ok(c.query_row("SELECT COUNT(*) FROM users WHERE (?1='' OR instr(lower(username),lower(?1))>0 OR instr(lower(email),lower(?1))>0 OR CAST(id AS TEXT)=?1)", params![s2], |r| r.get(0)).unwrap_or(0)) }).await?;
     let data: Vec<serde_json::Value> = rdb(&state, move |c| {
-        let mut stmt = c.prepare("SELECT id,username,email,role,points,must_change,active,created_at,last_active,COALESCE(group_name,'default'),COALESCE(shop_enabled,1),COALESCE(deposit,0),COALESCE(banned_until,0) FROM users WHERE (?1='' OR instr(lower(username),lower(?1))>0 OR instr(lower(email),lower(?1))>0 OR CAST(id AS TEXT)=?1) ORDER BY id DESC LIMIT ?2 OFFSET ?3").map_err(|_| internal("q"))?;
+        let mut stmt = c.prepare("SELECT id,username,email,role,points,must_change,active,created_at,last_active,COALESCE(group_name,'default'),COALESCE(shop_enabled,1),COALESCE(deposit,0),COALESCE(banned_until,0),COALESCE(last_ip,'') FROM users WHERE (?1='' OR instr(lower(username),lower(?1))>0 OR instr(lower(email),lower(?1))>0 OR CAST(id AS TEXT)=?1) ORDER BY id DESC LIMIT ?2 OFFSET ?3").map_err(|_| internal("q"))?;
         let rows = stmt.query_map(params![search, size, offset], |r| {
             let banned_until: i64 = r.get(12)?;
-            Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"username":r.get::<_,String>(1)?,"email":r.get::<_,String>(2)?,"role":r.get::<_,i64>(3)?,"points":r.get::<_,i64>(4)?,"must_change":r.get::<_,i64>(5)?==1,"active":r.get::<_,i64>(6)?==1,"created_at":r.get::<_,i64>(7)?,"last_active":r.get::<_,i64>(8)?,"group_name":r.get::<_,String>(9)?,"shop_enabled":r.get::<_,i64>(10)?==1,"deposit":r.get::<_,i64>(11)?,"banned_until":banned_until,"banned":banned_until>now()}))
+            Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"username":r.get::<_,String>(1)?,"email":r.get::<_,String>(2)?,"role":r.get::<_,i64>(3)?,"points":r.get::<_,i64>(4)?,"must_change":r.get::<_,i64>(5)?==1,"active":r.get::<_,i64>(6)?==1,"created_at":r.get::<_,i64>(7)?,"last_active":r.get::<_,i64>(8)?,"group_name":r.get::<_,String>(9)?,"shop_enabled":r.get::<_,i64>(10)?==1,"deposit":r.get::<_,i64>(11)?,"banned_until":banned_until,"banned":banned_until>now(),"last_ip":r.get::<_,String>(13)?}))
         }).map_err(|_| internal("q"))?;
         Ok(rows.filter_map(|x| x.ok()).collect())
     }).await?;
     let pages = if size > 0 { (total + size - 1) / size } else { 1 };
     Ok(Json(serde_json::json!({"data":data,"total":total,"page":page,"size":size,"pages":pages})))
+}
+#[derive(Deserialize)] struct UserBatchReq { ids: Vec<i64>, action: String, #[serde(default)] hours: i64 }
+async fn admin_users_batch(State(state): State<AppState>, h: HeaderMap, Json(req): Json<UserBatchReq>) -> R<Json<serde_json::Value>> {
+    let admin = require_admin(&state, &h).await?;
+    if req.ids.is_empty() || req.ids.len() > 500 { return Err(bad("invalid_ids", "用户列表为空或过多")); }
+    if !["enable", "disable", "delete", "ban", "unban"].contains(&req.action.as_str()) { return Err(bad("invalid_action", "未知批量操作")); }
+    let (done, skipped) = db(&state, move |c| {
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        let mut done = 0usize; let mut skipped: Vec<i64> = Vec::new();
+        let until = if req.hours <= 0 { 0 } else { now() + req.hours.clamp(1, 24 * 365 * 10) * 3600 };
+        for id in &req.ids {
+            if *id == admin { skipped.push(*id); continue; }
+            let info: Option<(i64, i64)> = tx.query_row("SELECT role, points FROM users WHERE id=?1", params![id], |r| Ok((r.get(0)?, r.get(1)?))).ok();
+            let (role, points) = match info { Some(v) => v, None => { skipped.push(*id); continue; } };
+            match req.action.as_str() {
+                "delete" => {
+                    if role == ROLE_ADMIN || points != 0 { skipped.push(*id); continue; }
+                    purge_user(&tx, *id).map_err(|_| internal("purge user"))?;
+                    done += 1;
+                }
+                "enable" => { let n = tx.execute("UPDATE users SET active=1, banned_until=0 WHERE id=?1", params![id]).map_err(|_| internal("batch enable"))?; if n > 0 { done += 1 } }
+                "disable" => { if role == ROLE_ADMIN { skipped.push(*id); continue; } let n = tx.execute("UPDATE users SET active=0 WHERE id=?1", params![id]).map_err(|_| internal("batch disable"))?; if n > 0 { done += 1 } }
+                "ban" => { if role == ROLE_ADMIN { skipped.push(*id); continue; } let n = tx.execute("UPDATE users SET banned_until=?1 WHERE id=?2", params![until, id]).map_err(|_| internal("batch ban"))?; if n > 0 { done += 1 } }
+                "unban" => { let n = tx.execute("UPDATE users SET banned_until=0 WHERE id=?1", params![id]).map_err(|_| internal("batch unban"))?; if n > 0 { done += 1 } }
+                _ => {}
+            }
+        }
+        tx.commit().map_err(|_| internal("commit"))?;
+        Ok((done, skipped))
+    }).await?;
+    Ok(Json(serde_json::json!({"done":done,"skipped":skipped})))
 }
 #[derive(Deserialize)] struct BanReq { hours: i64 }
 async fn admin_user_ban(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>, Json(req): Json<BanReq>) -> R<Json<Msg>> {
@@ -2738,6 +2908,369 @@ async fn admin_ip_ban_delete(State(state): State<AppState>, h: HeaderMap, Path(i
     let n = db(&state, move |c| c.execute("DELETE FROM ip_bans WHERE ip=?1", params![ip]).map_err(|_| internal("unban"))).await?;
     if n == 0 { return Err(notfound("IP 不在封禁列表")); }
     Ok(ok_msg("已解除 IP 封禁"))
+}
+// ---------- federation: peers / server sync ----------
+#[derive(Deserialize)] struct PeerReq { name: String, #[serde(default)] base_url: String, #[serde(default)] secret: String, #[serde(default)] enabled: Option<bool> }
+async fn admin_peers(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    rdb(&state, |c| {
+        let self_name = get_setting(c, "peer_name", "");
+        let mut st = c.prepare("SELECT name,base_url,enabled,created_at,CASE WHEN enc_secret<>'' THEN 1 ELSE 0 END FROM peers ORDER BY name").map_err(|_| internal("q"))?;
+        let data: Vec<serde_json::Value> = st.query_map([], |r| Ok(serde_json::json!({"name":r.get::<_,String>(0)?,"base_url":r.get::<_,String>(1)?,"enabled":r.get::<_,i64>(2)?==1,"created_at":r.get::<_,i64>(3)?,"has_secret":r.get::<_,i64>(4)?==1}))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
+        Ok(Json(serde_json::json!({"data":data,"self_name":self_name})))
+    }).await
+}
+async fn admin_peer_save(State(state): State<AppState>, h: HeaderMap, Json(req): Json<PeerReq>) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    let name = req.name.trim().to_string();
+    if name.is_empty() || name.len() > 64 || !name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')) { return Err(bad("invalid_peer", "服务器名需为 1–64 位字母数字与 . _ -")); }
+    let base_url = req.base_url.trim().to_string();
+    if !base_url.is_empty() && !(base_url.starts_with("https://") || base_url.starts_with("http://")) { return Err(bad("invalid_url", "API 地址需为 http(s)")); }
+    let secret = req.secret.trim().to_string();
+    if !secret.is_empty() && secret.len() < 32 { return Err(bad("weak_secret", "互通密钥至少 32 位")); }
+    let enabled = req.enabled.unwrap_or(true) as i64;
+    let cipher = state.cipher.clone();
+    let enc = if secret.is_empty() { String::new() } else { encrypt(&cipher, &secret) };
+    db(&state, move |c| {
+        if enc.is_empty() {
+            let exists: i64 = c.query_row("SELECT COUNT(*) FROM peers WHERE name=?1", params![name], |r| r.get(0)).unwrap_or(0);
+            if exists == 0 { return Err(bad("missing_secret", "首次添加互通服务器需填写共享密钥")); }
+            c.execute("UPDATE peers SET base_url=?1, enabled=?2 WHERE name=?3", params![base_url, enabled, name]).map_err(|_| internal("peer save"))?;
+        } else {
+            c.execute("INSERT INTO peers(name,base_url,enc_secret,created_at,enabled) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(name) DO UPDATE SET base_url=?2, enc_secret=?3, enabled=?5", params![name, base_url, enc, now(), enabled]).map_err(|_| internal("peer save"))?;
+        }
+        Ok(())
+    }).await?;
+    Ok(ok_msg("互通服务器已保存"))
+}
+async fn admin_peer_delete(State(state): State<AppState>, h: HeaderMap, Path(name): Path<String>) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    let n = db(&state, move |c| c.execute("DELETE FROM peers WHERE name=?1", params![name]).map_err(|_| internal("peer del"))).await?;
+    if n == 0 { return Err(notfound("互通服务器不存在")); }
+    Ok(ok_msg("互通服务器已删除"))
+}
+async fn admin_peer_ping(State(state): State<AppState>, h: HeaderMap, Path(name): Path<String>) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    let t0 = Instant::now();
+    peer_call(&state, &name, "POST", "/internal/peer/ping", &serde_json::json!({})).await.map_err(peer_err_to_app)?;
+    Ok(Json(serde_json::json!({"ok":true,"latency_ms":(t0.elapsed().as_millis() as i64).max(1)})))
+}
+#[derive(Deserialize)] struct ServerCfgReq { #[serde(default)] role: String, #[serde(default)] peer_name: String, #[serde(default)] master_url: String, #[serde(default)] master_key: String, #[serde(default)] auto: bool, #[serde(default)] interval_min: i64, #[serde(default)] ratio: f64 }
+async fn admin_server_get(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    rdb(&state, |c| {
+        let enc = get_setting(c, "master_key_enc", "");
+        Ok(Json(serde_json::json!({
+            "role":get_setting(c,"server_role","backup"),
+            "peer_name":get_setting(c,"peer_name",""),
+            "master_url":get_setting(c,"master_url",""),
+            "has_master_key":!enc.is_empty(),
+            "auto":get_setting(c,"master_auto","0")=="1",
+            "interval_min":get_setting(c,"master_interval_min","60").parse::<i64>().unwrap_or(60),
+            "ratio":get_setting(c,"master_ratio","1").parse::<f64>().unwrap_or(1.0),
+            "last_sync":get_setting(c,"master_last_sync","0").parse::<i64>().unwrap_or(0),
+            "last_status":get_setting(c,"master_last_status",""),
+        })))
+    }).await
+}
+async fn admin_server_save(State(state): State<AppState>, h: HeaderMap, Json(req): Json<ServerCfgReq>) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    let role = if req.role == "master" { "master" } else { "backup" };
+    let pn = req.peer_name.trim().to_string();
+    if pn.len() > 64 || !pn.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')) { return Err(bad("invalid_peer_name", "本服务器名称仅允许字母数字与 . _ -")); }
+    let murl = req.master_url.trim().trim_end_matches('/').to_string();
+    if !murl.is_empty() && !(murl.starts_with("https://") || murl.starts_with("http://")) { return Err(bad("invalid_url", "主服务器地址需为 http(s)")); }
+    let ratio = if req.ratio.is_finite() && req.ratio > 0.0 { req.ratio.clamp(0.01, 100.0) } else { 1.0 };
+    let iv = req.interval_min.clamp(1, 24 * 60 * 30);
+    let cipher = state.cipher.clone();
+    let enc = if req.master_key.trim().is_empty() { String::new() } else { encrypt(&cipher, req.master_key.trim()) };
+    db(&state, move |c| {
+        set_setting(c, "server_role", role).map_err(|_| internal("save"))?;
+        set_setting(c, "peer_name", &pn).map_err(|_| internal("save"))?;
+        set_setting(c, "master_url", &murl).map_err(|_| internal("save"))?;
+        set_setting(c, "master_auto", if req.auto { "1" } else { "0" }).map_err(|_| internal("save"))?;
+        set_setting(c, "master_interval_min", &iv.to_string()).map_err(|_| internal("save"))?;
+        set_setting(c, "master_ratio", &ratio.to_string()).map_err(|_| internal("save"))?;
+        if !enc.is_empty() { set_setting(c, "master_key_enc", &enc).map_err(|_| internal("save"))?; }
+        Ok(())
+    }).await?;
+    Ok(ok_msg("服务器同步设置已保存"))
+}
+async fn user_transfer_peers(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    let _ = require_user(&state, &h).await?;
+    rdb(&state, |c| {
+        let mut st = c.prepare("SELECT name FROM peers WHERE enabled=1 ORDER BY name").map_err(|_| internal("q"))?;
+        let data: Vec<serde_json::Value> = st.query_map([], |r| Ok(serde_json::json!({"name":r.get::<_,String>(0)?}))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
+        Ok(Json(serde_json::json!({"data":data})))
+    }).await
+}
+#[derive(Deserialize)] struct CrossPreviewReq { peer: String, to_uid: i64, amount: i64, #[serde(default)] note: String }
+async fn user_cross_preview(State(state): State<AppState>, h: HeaderMap, Json(req): Json<CrossPreviewReq>) -> R<Json<serde_json::Value>> {
+    let uid = require_user(&state, &h).await?;
+    let peer = req.peer.trim().to_string();
+    if peer.is_empty() { return Err(bad("invalid_peer", "请选择目标服务器")); }
+    if req.to_uid <= 0 { return Err(bad("invalid_uid", "目标用户 ID 无效")); }
+    if req.amount <= 0 { return Err(bad("invalid_amount", "金额无效")); }
+    let note = req.note.trim().chars().take(120).collect::<String>();
+    let bal: i64 = rdb(&state, move |c| Ok(c.query_row("SELECT points FROM users WHERE id=?1", params![uid], |r| r.get(0)).unwrap_or(0))).await?;
+    if bal < req.amount { return Err(err(StatusCode::PAYMENT_REQUIRED, "insufficient_balance", "余额不足")); }
+    let res = peer_call(&state, &peer, "POST", "/internal/peer/resolve", &serde_json::json!({"uid":req.to_uid})).await.map_err(peer_err_to_app)?;
+    let masked = res.get("masked").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    if masked.is_empty() { return Err(bad("peer_bad_response", "目标服务器返回无效用户信息")); }
+    let token = hex_lower(&rand_bytes(24));
+    let exp = now() + 600;
+    let (t2, p2) = (token.clone(), peer.clone());
+    let (m2, n2) = (masked.clone(), note.clone());
+    let (amount, to_uid) = (req.amount, req.to_uid);
+    db(&state, move |c| {
+        c.execute("INSERT INTO cross_quotes(token,user_id,peer,to_uid,to_masked,amount,note,expires_at,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)", params![t2, uid, p2, to_uid, m2, amount, n2, exp, now()]).map_err(|_| internal("quote"))?;
+        Ok(())
+    }).await?;
+    Ok(Json(serde_json::json!({"quote_id":token,"peer":peer,"to_uid":req.to_uid,"to_masked":masked,"amount":amount,"note":note,"expires_in":600})))
+}
+#[derive(Deserialize)] struct CrossConfirmReq { quote_id: String }
+async fn mark_cross_done(state: &AppState, txid: &str) {
+    let t = txid.to_string();
+    let _ = db(state, move |c| { c.execute("UPDATE cross_transfers SET status='done', last_error='', updated_at=?1 WHERE txid=?2 AND status='pending'", params![now(), t]).map_err(|_| internal("cross done"))?; Ok(()) }).await;
+}
+async fn refund_cross(state: &AppState, txid: &str, errmsg: &str) -> R<()> {
+    let t = txid.to_string(); let em = errmsg.chars().take(200).collect::<String>();
+    db(state, move |c| {
+        let row: Option<(i64, i64, String, String)> = c.query_row("SELECT from_user_id,amount,peer,to_masked FROM cross_transfers WHERE txid=?1 AND status='pending'", params![t], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).ok();
+        let (from, amount, peer, masked) = match row { Some(v) => v, None => return Ok(()) };
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        let n = tx.execute("UPDATE cross_transfers SET status='refunded', last_error=?1, updated_at=?2 WHERE txid=?3 AND status='pending'", params![em, now(), t]).map_err(|_| internal("refund status"))?;
+        if n > 0 { add_ledger(&tx, from, amount, "transfer_in", &format!("跨服转账退回 → {} · {}", peer, masked), 0)?; }
+        tx.commit().map_err(|_| internal("commit"))?;
+        Ok(())
+    }).await
+}
+async fn retry_pending_cross(state: &AppState) {
+    let rows: Vec<(String, String, i64, i64, String)> = rdb(state, |c| {
+        let mut st = c.prepare("SELECT txid,peer,to_uid,amount,note FROM cross_transfers WHERE status='pending' ORDER BY created_at LIMIT 50").map_err(|_| internal("q"))?;
+        let v: Vec<(String, String, i64, i64, String)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
+        Ok(v)
+    }).await.unwrap_or_default();
+    for (txid, peer, to_uid, amount, note) in rows {
+        match peer_call(state, &peer, "POST", "/internal/peer/credit", &serde_json::json!({"txid":txid,"to_uid":to_uid,"amount":amount,"note":note})).await {
+            Ok(_) => mark_cross_done(state, &txid).await,
+            Err(PeerErr::Http(code, _)) if (400..500).contains(&code) => { let _ = refund_cross(state, &txid, "peer rejected").await; }
+            Err(e) => { let t = txid.clone(); let em = e.message().chars().take(200).collect::<String>(); let _ = db(state, move |c| { c.execute("UPDATE cross_transfers SET last_error=?1, updated_at=?2 WHERE txid=?3 AND status='pending'", params![em, now(), t]).map_err(|_| internal("cross err"))?; Ok(()) }).await; }
+        }
+    }
+}
+async fn user_cross_confirm(State(state): State<AppState>, h: HeaderMap, Json(req): Json<CrossConfirmReq>) -> R<Json<serde_json::Value>> {
+    let uid = require_user(&state, &h).await?;
+    let token = req.quote_id.trim().to_string();
+    if token.is_empty() { return Err(bad("invalid_quote", "确认信息无效")); }
+    let nowi = now();
+    let (peer, to_uid, masked, amount, note, txid) = db(&state, move |c| {
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        let row = tx.query_row("SELECT peer,to_uid,to_masked,amount,note,used,expires_at FROM cross_quotes WHERE token=?1 AND user_id=?2", params![token, uid], |r| Ok((r.get::<_,String>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,i64>(3)?, r.get::<_,String>(4)?, r.get::<_,i64>(5)?, r.get::<_,i64>(6)?))).map_err(|_| notfound("确认信息不存在或已过期"))?;
+        let (peer, to_uid, masked, amount, note, used, exp) = row;
+        if used != 0 { return Err(conflict("该确认已使用，请重新发起")); }
+        if exp <= nowi { return Err(bad("quote_expired", "确认已过期，请重新发起")); }
+        let bal: i64 = tx.query_row("SELECT points FROM users WHERE id=?1", params![uid], |r| r.get(0)).unwrap_or(0);
+        if bal < amount { return Err(err(StatusCode::PAYMENT_REQUIRED, "insufficient_balance", "余额不足")); }
+        let changed = tx.execute("UPDATE cross_quotes SET used=1 WHERE token=?1 AND used=0", params![token]).map_err(|_| internal("use quote"))?;
+        if changed == 0 { return Err(conflict("该确认已使用，请重新发起")); }
+        add_ledger(&tx, uid, -amount, "transfer_out", &format!("跨服转出 → {} · {}", peer, masked), 0)?;
+        let txid = hex_lower(&rand_bytes(24));
+        tx.execute("INSERT INTO cross_transfers(txid,from_user_id,peer,to_uid,to_masked,amount,note,status,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,'pending',?8,?8)", params![txid, uid, peer, to_uid, masked, amount, note, nowi]).map_err(|_| internal("cross tx"))?;
+        tx.commit().map_err(|_| internal("commit"))?;
+        Ok((peer, to_uid, masked, amount, note, txid))
+    }).await?;
+    let mut last_err = String::new();
+    for attempt in 0..3 {
+        match peer_call(&state, &peer, "POST", "/internal/peer/credit", &serde_json::json!({"txid":txid,"to_uid":to_uid,"amount":amount,"note":note})).await {
+            Ok(_) => {
+                mark_cross_done(&state, &txid).await;
+                return Ok(Json(serde_json::json!({"ok":true,"status":"done","txid":txid,"to_masked":masked,"amount":amount,"peer":peer})));
+            }
+            Err(PeerErr::Http(code, txt)) if (400..500).contains(&code) => {
+                let _ = refund_cross(&state, &txid, &format!("peer rejected {}", code)).await;
+                return Ok(Json(serde_json::json!({"ok":false,"status":"refunded","txid":txid,"message":txt.chars().take(200).collect::<String>()})));
+            }
+            Err(e) => { last_err = e.message(); if attempt < 2 { tokio::time::sleep(Duration::from_millis(400)).await; } }
+        }
+    }
+    let t2 = txid.clone(); let em = last_err.chars().take(200).collect::<String>();
+    let _ = db(&state, move |c| { c.execute("UPDATE cross_transfers SET last_error=?1, updated_at=?2 WHERE txid=?3 AND status='pending'", params![em, now(), t2]).map_err(|_| internal("cross err"))?; Ok(()) }).await;
+    Ok(Json(serde_json::json!({"ok":true,"status":"pending","txid":txid,"to_masked":masked,"amount":amount,"peer":peer,"message":"对方服务器暂未确认，系统会自动重试"})))
+}
+fn micro_usd_num(v: i64) -> String {
+    let s = format!("{:.6}", v as f64 / 1_000_000.0);
+    let t = s.trim_end_matches('0').trim_end_matches('.').to_string();
+    if t.is_empty() { "0".into() } else { t }
+}
+fn price_terms(ip: i64, op: i64, cr: i64, cw: i64, cw12: i64) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if ip > 0 { parts.push(format!("p * {}", micro_usd_num(ip))); }
+    if op > 0 { parts.push(format!("c * {}", micro_usd_num(op))); }
+    if cr > 0 { parts.push(format!("cr * {}", micro_usd_num(cr))); }
+    if cw > 0 { parts.push(format!("cc * {}", micro_usd_num(cw))); }
+    if cw12 > 0 { parts.push(format!("cc12h * {}", micro_usd_num(cw12))); }
+    if parts.is_empty() { "p * 0".into() } else { parts.join(" + ") }
+}
+fn tier_term(t: &ModelTier) -> String {
+    format!("tier(\"{}\", {})", t.name.replace('"', "'"), price_terms(t.input_price, t.output_price, t.cache_read_price, t.cache_write_price, t.cache_write_12h_price))
+}
+fn tiers_billing_expr(tiers: &[ModelTier]) -> String {
+    let mut sorted = tiers.to_vec();
+    sorted.sort_by_key(|t| t.max_context.unwrap_or(i64::MAX));
+    if sorted.is_empty() { return "tier(\"base\", p * 0)".into(); }
+    let mut rest = tier_term(&sorted[sorted.len() - 1]);
+    for i in (0..sorted.len().saturating_sub(1)).rev() {
+        let t = &sorted[i];
+        let m = t.max_context.unwrap_or(i64::MAX - 1);
+        rest = format!("len <= {} ? {} : {}", m, tier_term(t), rest);
+    }
+    rest
+}
+async fn api_pricing(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
+    rdb(&state, |c| {
+        let mut stmt = c.prepare("SELECT id,input_price,output_price,cache_read_price,cache_write_price,cache_write_12h_price,per_call_price,COALESCE(billing_mode,'token'),COALESCE(tiers,'[]'),COALESCE(enable_groups,'[]') FROM models WHERE enabled=1 AND (input_price>0 OR output_price>0 OR per_call_price>0) ORDER BY id").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_,String>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,i64>(6)?, r.get::<_,String>(7)?, r.get::<_,String>(8)?, r.get::<_,String>(9)?))).map_err(|_| internal("q"))?;
+        let mut data: Vec<serde_json::Value> = Vec::new();
+        for row in rows.flatten() {
+            let (id, ip, op, cr, cw, cw12, pc, bm, tj, ej) = row;
+            let tiers: Vec<ModelTier> = serde_json::from_str(&tj).unwrap_or_default();
+            let eg: Vec<String> = serde_json::from_str(&ej).unwrap_or_default();
+            if bm == "per_call" && pc > 0 {
+                data.push(serde_json::json!({"model_name":id,"quota_type":1,"model_price":micro_usd_num(pc).parse::<f64>().unwrap_or(0.0),"model_ratio":0,"completion_ratio":0,"cache_ratio":0,"billing_mode":"per_call","enable_groups":eg}));
+            } else if !tiers.is_empty() {
+                data.push(serde_json::json!({"model_name":id,"quota_type":0,"model_price":0,"model_ratio":0,"completion_ratio":0,"cache_ratio":0,"billing_mode":"tiered_expr","billing_expr":tiers_billing_expr(&tiers),"enable_groups":eg}));
+            } else {
+                data.push(serde_json::json!({"model_name":id,"quota_type":0,"model_price":0,"model_ratio":0,"completion_ratio":0,"cache_ratio":0,"billing_mode":"tiered_expr","billing_expr":format!("tier(\"base\", {})", price_terms(ip, op, cr, cw, cw12)),"enable_groups":eg}));
+            }
+        }
+        let mut gr = serde_json::Map::new(); let mut ug = serde_json::Map::new();
+        if let Ok(mut gs) = c.prepare("SELECT name, ratio, COALESCE(description,'') FROM groups WHERE enabled=1") {
+            if let Ok(rows) = gs.query_map([], |r| Ok((r.get::<_,String>(0)?, r.get::<_,f64>(1)?, r.get::<_,String>(2)?))) {
+                for (n, ra, d) in rows.flatten() { gr.insert(n.clone(), serde_json::json!(ra)); ug.insert(n, serde_json::json!(d)); }
+            }
+        }
+        Ok(Json(serde_json::json!({"success":true,"object":"list","data":data,"group_ratio":gr,"usable_group":ug,"pricing_version":"rust-gateway"})))
+    }).await
+}
+async fn master_sync(state: &AppState) -> R<serde_json::Value> {
+    let (url, enc_b64, ratio) = rdb(state, |c| Ok((get_setting(c, "master_url", ""), get_setting(c, "master_key_enc", ""), get_setting(c, "master_ratio", "1").parse::<f64>().unwrap_or(1.0)))).await?;
+    if url.trim().is_empty() { return Err(bad("master_not_configured", "请先配置主服务器地址")); }
+    if enc_b64.is_empty() { return Err(bad("master_key_missing", "请先配置主服务器 API Key")); }
+    let key = decrypt(&state.cipher, &enc_b64)?;
+    let ratio = if ratio.is_finite() && ratio > 0.0 { ratio.clamp(0.01, 100.0) } else { 1.0 };
+    let fetched_res = fetch_upstream_pricing(state, url.trim(), &key).await;
+    let (prices, _groups) = match fetched_res {
+        Some(v) => v,
+        None => {
+            let msg = "主服务器未返回可用价格";
+            let _ = db(state, move |c| { let _ = set_setting(c, "master_last_sync", &now().to_string()); let _ = set_setting(c, "master_last_status", &format!("error:{}", msg)); Ok(()) }).await;
+            return Err(bad("master_no_pricing", msg));
+        }
+    };
+    let fetched = prices.len();
+    let (updated, inserted) = db(state, move |c| {
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        let scale = |v: i64| -> i64 { if v > 0 { ((v as f64) * ratio).round().max(1.0) as i64 } else { 0 } };
+        let mut updated = 0usize; let mut inserted = 0usize;
+        for p in &prices {
+            let ip = scale(p.input); let op = scale(p.output); let cr = scale(p.cache_read); let cw = scale(p.cache_write); let cw12 = scale(p.cache_write_12h); let pc = scale(p.per_call);
+            if ip == 0 && op == 0 && pc == 0 { continue; }
+            let bmode = if p.billing_mode == "per_call" && pc > 0 { "per_call" } else { "token" };
+            let tiers: Vec<serde_json::Value> = p.tiers.iter().map(|t| serde_json::json!({"name":t.name,"max_context":t.max_context,"input_price":scale(t.input_price),"output_price":scale(t.output_price),"cache_read_price":scale(t.cache_read_price),"cache_write_price":scale(t.cache_write_price),"cache_write_12h_price":scale(t.cache_write_12h_price)})).collect();
+            let tj = serde_json::to_string(&tiers).unwrap_or_else(|_| "[]".into());
+            let old: Option<(i64, i64)> = c.query_row("SELECT input_price, output_price FROM models WHERE id=?1", params![p.name], |r| Ok((r.get(0)?, r.get(1)?))).ok();
+            if let Some((oip, oop)) = old {
+                tx.execute("UPDATE models SET input_price=?1, output_price=?2, cache_read_price=?3, cache_write_price=?4, cache_write_12h_price=?5, per_call_price=?6, billing_mode=?7, tiers=?8, currency='USD', minor_digits=0 WHERE id=?9", params![ip, op, cr, cw, cw12, pc, bmode, tj, p.name]).map_err(|_| internal("master update"))?;
+                let _ = audit_price(&tx, 0, 0, &p.name, "master", oip, ip, oop, op, ratio);
+                updated += 1;
+            } else {
+                let prov = detect_vendor(&p.name);
+                tx.execute("INSERT INTO models(id,name,description,provider,input_price,output_price,currency,minor_digits,enabled,cache_read_price,cache_write_price,cache_write_12h_price,tiers,billing_mode,per_call_price,category) VALUES(?1,?1,'',?2,?3,?4,'USD',0,1,?5,?6,?7,?8,?9,?10,'通用')", params![p.name, prov, ip, op, cr, cw, cw12, tj, bmode, pc]).map_err(|_| internal("master insert"))?;
+                inserted += 1;
+            }
+        }
+        tx.commit().map_err(|_| internal("commit"))?;
+        Ok((updated, inserted))
+    }).await?;
+    let status = format!("ok: fetched {} updated {} inserted {}", fetched, updated, inserted);
+    let s2 = status.clone();
+    let _ = db(state, move |c| { let _ = set_setting(c, "master_last_sync", &now().to_string()); let _ = set_setting(c, "master_last_status", &s2); Ok(()) }).await;
+    Ok(serde_json::json!({"ok":true,"fetched":fetched,"updated":updated,"inserted":inserted,"ratio":ratio,"status":status}))
+}
+async fn admin_server_sync(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    master_sync(&state).await.map(Json)
+}
+fn export_channel_rows(c: &rusqlite::Connection, cipher: &[u8; 32]) -> Vec<serde_json::Value> {
+    let mut out: Vec<serde_json::Value> = Vec::new();
+    if let Ok(mut st) = c.prepare("SELECT id,name,provider,base_url,enc_key,models,enabled,created_at,priority,weight,tag FROM channels ORDER BY id") {
+        if let Ok(rows) = st.query_map([], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,String>(1)?, r.get::<_,String>(2)?, r.get::<_,String>(3)?, r.get::<_,String>(4)?, r.get::<_,String>(5)?, r.get::<_,i64>(6)?, r.get::<_,i64>(7)?, r.get::<_,i64>(8)?, r.get::<_,i64>(9)?, r.get::<_,String>(10)?))) {
+            for row in rows.flatten() {
+                let (id, name, provider, base_url, enc, models, enabled, created_at, priority, weight, tag) = row;
+                let key = decrypt(cipher, &enc).unwrap_or_default();
+                out.push(serde_json::json!({"id":id,"name":name,"provider":provider,"base_url":base_url,"key":key,"models":models,"enabled":enabled==1,"created_at":created_at,"priority":priority,"weight":weight,"tag":tag}));
+            }
+        }
+    }
+    out
+}
+async fn admin_export_channels(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    let cipher = state.cipher.clone();
+    let channels = rdb(&state, move |c| Ok(export_channel_rows(c, &cipher))).await?;
+    Ok(Json(serde_json::json!({"kind":"rust-gateway-channels","version":1,"exported_at":now(),"channels":channels})))
+}
+async fn admin_export_config(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    let cipher = state.cipher.clone();
+    let v = rdb(&state, move |c| {
+        let mut settings = serde_json::Map::new();
+        if let Ok(mut st) = c.prepare("SELECT key,value FROM settings") { if let Ok(rows) = st.query_map([], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?))) { for (k, val) in rows.flatten() { settings.insert(k, serde_json::json!(val)); } } }
+        let mut meta = serde_json::Map::new();
+        for k in ["default_markup_pct","spend_guard_pct","failure_fee_pct","log_limit","retention_days","default_key_concurrency","default_key_rpm","default_ip_rpm","market_budget_cap","platform_points"] {
+            if let Ok(val) = c.query_row("SELECT value FROM meta WHERE key=?1", params![k], |r| r.get::<_,String>(0)) { meta.insert(k.to_string(), serde_json::json!(val)); }
+        }
+        let groups: Vec<serde_json::Value> = c.prepare("SELECT name,ratio,description,enabled FROM groups ORDER BY name").map_err(|_| internal("q"))?.query_map([], |r| Ok(serde_json::json!({"name":r.get::<_,String>(0)?,"ratio":r.get::<_,f64>(1)?,"description":r.get::<_,String>(2)?,"enabled":r.get::<_,i64>(3)?==1}))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
+        let models: Vec<serde_json::Value> = c.prepare("SELECT id,name,description,provider,input_price,output_price,enabled,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,cache_write_12h_price,enable_groups,tiers,billing_mode,per_call_price,category FROM models ORDER BY id").map_err(|_| internal("q"))?.query_map([], |r| Ok(serde_json::json!({
+            "id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"description":r.get::<_,String>(2)?,"provider":r.get::<_,String>(3)?,
+            "input_price":r.get::<_,i64>(4)?,"output_price":r.get::<_,i64>(5)?,"enabled":r.get::<_,i64>(6)?==1,"cache_read_price":r.get::<_,i64>(7)?,"cache_write_price":r.get::<_,i64>(8)?,
+            "offpeak_input_price":r.get::<_,i64>(9)?,"offpeak_output_price":r.get::<_,i64>(10)?,"offpeak_start":r.get::<_,i64>(11)?,"offpeak_end":r.get::<_,i64>(12)?,"cache_write_12h_price":r.get::<_,i64>(13)?,
+            "enable_groups":serde_json::from_str::<serde_json::Value>(&r.get::<_,String>(14)?).unwrap_or_else(|_| serde_json::json!([])),
+            "tiers":serde_json::from_str::<serde_json::Value>(&r.get::<_,String>(15)?).unwrap_or_else(|_| serde_json::json!([])),
+            "billing_mode":r.get::<_,String>(16)?,"per_call_price":r.get::<_,i64>(17)?,"category":r.get::<_,String>(18)?
+        }))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
+        let announcements: Vec<serde_json::Value> = c.prepare("SELECT title,content,level,pinned,enabled,created_at FROM announcements ORDER BY id").map_err(|_| internal("q"))?.query_map([], |r| Ok(serde_json::json!({"title":r.get::<_,String>(0)?,"content":r.get::<_,String>(1)?,"level":r.get::<_,String>(2)?,"pinned":r.get::<_,i64>(3)?==1,"enabled":r.get::<_,i64>(4)?==1,"created_at":r.get::<_,i64>(5)?}))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
+        let plans: Vec<serde_json::Value> = c.prepare("SELECT channel_id,model,ratio,interval_minutes,enabled FROM price_sync_plans ORDER BY id").map_err(|_| internal("q"))?.query_map([], |r| Ok(serde_json::json!({"channel_id":r.get::<_,i64>(0)?,"model":r.get::<_,String>(1)?,"ratio":r.get::<_,f64>(2)?,"interval_minutes":r.get::<_,i64>(3)?,"enabled":r.get::<_,i64>(4)?==1}))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
+        let channels = export_channel_rows(c, &cipher);
+        let mut peers: Vec<serde_json::Value> = Vec::new();
+        if let Ok(mut st) = c.prepare("SELECT name,base_url,enc_secret,enabled,created_at FROM peers ORDER BY name") {
+            if let Ok(rows) = st.query_map([], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?, r.get::<_,String>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?))) {
+                for (name, base_url, enc_secret, enabled, created_at) in rows.flatten() { peers.push(serde_json::json!({"name":name,"base_url":base_url,"secret":decrypt(&cipher, &enc_secret).unwrap_or_default(),"enabled":enabled==1,"created_at":created_at})); }
+            }
+        }
+        Ok(serde_json::json!({"kind":"rust-gateway-config","version":1,"exported_at":now(),"settings":settings,"meta":meta,"groups":groups,"models":models,"channels":channels,"announcements":announcements,"price_sync_plans":plans,"peers":peers}))
+    }).await?;
+    Ok(Json(v))
+}
+async fn admin_export_backup(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    let data_dir = state.data_dir.clone();
+    let db_b64 = db(&state, move |c| {
+        let tmp = env::temp_dir().join(format!("gw-export-{}.db", hex_lower(&rand_bytes(8))));
+        let tstr = tmp.to_string_lossy().to_string();
+        let _ = std::fs::remove_file(&tmp);
+        c.execute("VACUUM INTO ?1", params![tstr]).map_err(|_| internal("vacuum"))?;
+        let bytes = std::fs::read(&tmp).map_err(|_| internal("read backup"))?;
+        let _ = std::fs::remove_file(&tmp);
+        Ok(B64.encode(&bytes))
+    }).await?;
+    let key_bytes = std::fs::read(data_dir.join("secret.key")).map_err(|_| internal("read secret.key"))?;
+    Ok(Json(serde_json::json!({
+        "kind":"rust-gateway-backup","version":1,"exported_at":now(),
+        "gateway_db_b64":db_b64,"secret_key_b64":B64.encode(&key_bytes),
+        "restore":"停止目标服务；将 gateway_db_b64 解码写入 GATEWAY_DATA_DIR/gateway.db，将 secret_key_b64 解码写入 GATEWAY_DATA_DIR/secret.key；启动服务。"
+    })))
 }
 async fn admin_create_user(State(state): State<AppState>, h: HeaderMap, Json(req): Json<AdminUserReq>) -> R<Json<Msg>> {
     require_admin(&state, &h).await?;
@@ -2942,6 +3475,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         inflight: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
         rpm: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
         ip_rpm: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
+        data_dir: Arc::new(data_dir.clone()),
     };
     // hourly expiry sweep for free-market listings (30-day TTL)
     {
@@ -2987,6 +3521,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     let status = match res { Ok(n) => format!("ok:{}", n), Err(e) => format!("error:{}", e.msg) };
                     let _ = db(&state, move |c| c.execute("UPDATE price_sync_plans SET last_run_at=?1, last_status=?2 WHERE id=?3", params![now(), status, pid]).map_err(|_| internal("plan status"))).await;
                 }
+                retry_pending_cross(&state).await;
+                let (role, auto, murl, mlast, miv, menc) = rdb(&state, |c| Ok((
+                    get_setting(c, "server_role", "backup"),
+                    get_setting(c, "master_auto", "0"),
+                    get_setting(c, "master_url", ""),
+                    get_setting(c, "master_last_sync", "0").parse::<i64>().unwrap_or(0),
+                    get_setting(c, "master_interval_min", "60").parse::<i64>().unwrap_or(60).clamp(1, 43200),
+                    get_setting(c, "master_key_enc", ""),
+                ))).await.unwrap_or_default();
+                if role == "backup" && auto == "1" && !murl.is_empty() && !menc.is_empty() && mlast + miv * 60 <= now() {
+                    if let Err(e) = master_sync(&state).await {
+                        let msg = e.msg.clone();
+                        let _ = db(&state, move |c| { let _ = set_setting(c, "master_last_sync", &now().to_string()); let _ = set_setting(c, "master_last_status", &format!("error:{}", msg)); Ok(()) }).await;
+                    }
+                }
             }
         });
     }
@@ -3014,6 +3563,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/api/user/keys/{id}/status", post(user_key_status))
         .route("/api/user/points", get(user_points))
         .route("/api/user/points/transfer", post(user_transfer))
+        .route("/api/user/transfer/peers", get(user_transfer_peers))
+        .route("/api/user/transfer/cross/preview", post(user_cross_preview))
+        .route("/api/user/transfer/cross/confirm", post(user_cross_confirm))
+        .route("/internal/peer/ping", post(internal_peer_ping))
+        .route("/internal/peer/resolve", post(internal_peer_resolve))
+        .route("/internal/peer/credit", post(internal_peer_credit))
+        .route("/internal/peer/status", post(internal_peer_status))
+        .route("/admin/peers", get(admin_peers).post(admin_peer_save))
+        .route("/admin/peers/{name}", delete(admin_peer_delete))
+        .route("/admin/peers/{name}/ping", post(admin_peer_ping))
+        .route("/admin/server", get(admin_server_get).post(admin_server_save))
+        .route("/admin/server/sync", post(admin_server_sync))
+        .route("/admin/export/config", get(admin_export_config))
+        .route("/admin/export/channels", get(admin_export_channels))
+        .route("/admin/export/backup", get(admin_export_backup))
         .route("/api/user/bills", get(user_bills))
         .route("/api/user/stats", get(user_stats))
         .route("/api/data/self", get(user_quota_dates))
@@ -3021,6 +3585,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/api/market/official", get(market_official_list))
         .route("/api/market/free", get(market_free_list).post(market_free_create))
         .route("/api/market/price-preview", post(market_price_preview))
+        .route("/api/pricing", get(api_pricing))
         .route("/api/market/upstream-models", post(market_upstream_models))
         .route("/api/market/free/{id}/renew", post(market_free_renew))
         .route("/api/market/free/{id}/vote", post(market_vote))
@@ -3057,6 +3622,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/admin/users/{id}", put(admin_edit_user).delete(admin_delete_user))
         .route("/admin/users/{id}/status", post(admin_user_status))
         .route("/admin/users/{id}/ban", post(admin_user_ban))
+        .route("/admin/users/batch", post(admin_users_batch))
         .route("/admin/ip-bans", get(admin_ip_bans).post(admin_ip_ban_save))
         .route("/admin/ip-bans/{ip}", delete(admin_ip_ban_delete))
         .route("/admin/users/{id}/points", post(admin_adjust_points))
@@ -3086,7 +3652,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .with_state(state);
     let listener = TcpListener::bind(addr).await?;
     tracing::info!(address=%addr, "gateway listening (sqlite WAL)");
-    axum::serve(listener, app).with_graceful_shutdown(shutdown()).await?;
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(shutdown()).await?;
     Ok(())
 }
 async fn shutdown() { if let Err(e) = tokio::signal::ctrl_c().await { tracing::error!(error=%e, "shutdown signal"); } }
