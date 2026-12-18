@@ -1365,6 +1365,16 @@ async fn ensure_ip_allowed(state: &AppState, h: &HeaderMap) -> R<()> {
     }
     Ok(())
 }
+async fn ip_ban_mw(State(state): State<AppState>, req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let path = req.uri().path().to_string();
+    if path != "/healthz" && !path.starts_with("/admin/ip-bans") {
+        let ip = client_ip(req.headers());
+        if let Some(until) = ip_banned_until(&state, &ip).await {
+            return (StatusCode::FORBIDDEN, Json(serde_json::json!({"error":{"code":"ip_banned","message":format!("IP 已被封禁至 {}", until)}}))).into_response();
+        }
+    }
+    next.run(req).await
+}
 async fn acquire_limits(state: &AppState, key_id: i64, kc: i64, kr: i64, ip: &str) -> R<Option<InflightGuard>> {
     let (dc, dr, di) = rdb(state, |c| Ok((meta_get(c, "default_key_concurrency"), meta_get(c, "default_key_rpm"), meta_get(c, "default_ip_rpm")))).await.unwrap_or((0, 0, 0));
     let conc = if kc > 0 { kc } else { dc };
@@ -3068,8 +3078,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(60)));
     // relay proxy: long-lived SSE must NOT be bound by the 60s API timeout
     let proxy = Router::new().route("/v1/chat/completions", post(proxy_chat));
+    let mw_state = state.clone();
     let app = api.merge(proxy)
         .layer(RequestBodyLimitLayer::new(2 * 1024 * 1024))
+        .layer(axum::middleware::from_fn_with_state(mw_state, ip_ban_mw))
         .fallback(get(spa_fallback))
         .with_state(state);
     let listener = TcpListener::bind(addr).await?;
