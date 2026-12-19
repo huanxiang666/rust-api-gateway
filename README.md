@@ -41,6 +41,47 @@ GATEWAY_BIND=127.0.0.1:3000 GATEWAY_DATA_DIR="$PWD/data" ./target/release/rust-a
 
 预编译二进制（Linux x86_64/ARM64、Windows x86_64、macOS x86_64/ARM64）见 GitHub Actions 的 **Build release artifacts** 产物。
 
+## 公网 HTTPS 部署（内置 ACME 自动签发/续期）
+
+单二进制可直接终结 TLS，不需要外置 certbot。前提：域名 A/AAAA 已指向服务器，80/443 端口可从公网访问（HTTP-01 验证需要 80）。
+
+```sh
+# 首次启动会自动向 Let's Encrypt 申请证书，此后后台每 12 小时检查一次，证书超过 60 天自动续期并热重载
+GATEWAY_DATA_DIR=/var/lib/rust-gateway \
+GATEWAY_TLS=acme \
+GATEWAY_TLS_BIND=0.0.0.0:443 \
+GATEWAY_ACME_DOMAINS=api.example.com \
+GATEWAY_ACME_EMAIL=ops@example.com \
+GATEWAY_ACME_HTTP_BIND=0.0.0.0:80 \
+./rust-api-gateway
+```
+
+- 证书与 ACME 账户保存在 `GATEWAY_DATA_DIR/tls/`（`cert.pem`、`key.pem`、`acme-account.json`，私钥权限 0600）；更换域名或需要立即重签时删除 `cert.pem` 后重启
+- 调试用 `GATEWAY_ACME_STAGING=1`；自定义 ACME 目录用 `GATEWAY_ACME_DIRECTORY`
+- 已有证书（例如公司 CA 或反向代理签发）用文件模式：`GATEWAY_TLS=files GATEWAY_TLS_CERT=/path/cert.pem GATEWAY_TLS_KEY=/path/key.pem`，不会自动续期
+- 若使用 Nginx/Caddy 终止 TLS，则保持 `GATEWAY_TLS=off` 并只监听 `127.0.0.1`；反向代理必须设置 `X-Forwarded-For`/`X-Real-IP`，并设置 `GATEWAY_TRUST_PROXY=loopback`（默认）或代理的实际 IP
+- 公网部署建议：只开放 80/443；数据库目录仅本机可读；设置强密码并立即修改 `admin` 默认密码；`server_key` 只交给可信互通服务器
+- 注意：ACME 真实签发需要公网域名与 80/443 可达；本机仅验证了文件证书模式的 HTTPS，未在本地完成 Let's Encrypt 实签
+
+## 用户名、邀请推广与并发
+
+### 用户名规范
+- 长度 **2–24 个字符**（按 Unicode 字符数，UTF-8 最长 72 字节）
+- 可用：中文（CJK 统一表意文字）、英文字母、数字、`_ - . @`
+- 不可用：空格、控制字符/零宽字符、纯数字（避免与用户 ID 混淆）、系统保留名（`admin*`、`root`、`system*`、`official*`、`support*`、`管理员`、`官方`、`客服`、`系统` 等）
+- 重名返回 HTTP 409 `user_exists`；数据库 `UNIQUE` 约束兜底并发注册，不会产生重复账号。中文用户名在 SQLite/JSON/登录/转账中均按 UTF-8 正常处理，无需转码；建议使用固定且不易混淆的名称，避免近似字形冒充
+
+### 邀请推广
+- 注册时可填写 **邀请人的用户 ID**（邀请码就是用户 ID，也支持 `#123` 写法）；不填则无推广关系
+- 管理员在「用户」列表看到每个用户的推广者与邀请人数；用户自己的「我的推广」页显示邀请码、邀请链接、邀请人数、累计奖励和推广人
+- 被邀请人每次由管理员充值（正数加款）时，邀请人按 `referral_reward_pct` 比例获得奖励（默认 5%，运营设置可改，0 关闭）；奖励写入 `referral_reward` 账本，充值用户与推广人不能是同一人
+- 推广关系只在注册时绑定，注册后不可修改；删除被邀请人不会回滚已发奖励
+
+### 并发与限速
+- 已有三层限速：**令牌并发**、**令牌每分钟请求数（RPM）**、**每 IP 每分钟请求数**；令牌级别可在创建/编辑令牌时设置，全局默认在「运营设置」中设置
+- 默认全部为 **0 = 不限制**，大客户可以按实际用量放开；需要隔离超大户时给对应令牌或全局设置较高上限即可，不需要硬编码封顶
+- 超限返回 HTTP 429（`concurrency_limit` / `rate_limited` / `ip_rate_limited`）
+
 ## 技术栈
 
 Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(rustls)。前端为内嵌多页面 SPA（History API 路由，无独立构建步骤，单文件内联 CSS/JS/SVG）。
@@ -57,6 +98,14 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 上游**价格**同步（New API ratio 兼容）；当前已支持模型名一键同步
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
+
+## v0.21 新增（用户名规范、邀请推广、HTTPS/ACME、并发说明）
+
+- **用户名**：2–24 字符，支持中文/英文/数字/`_ - . @`；禁止纯数字、空格/控制字符与保留名；重名返回 409 `user_exists`，数据库 UNIQUE 兜底并发注册
+- **邀请推广**：注册可填邀请人用户 ID；管理员用户列表显示推广者/邀请人数/累计奖励；用户「我的推广」显示邀请码、链接、统计；被邀请人充值按 `referral_reward_pct`（默认 5%）奖励邀请人，写入 `referral_reward` 账本
+- **并发限速**：确认现有三层机制（令牌并发、令牌 RPM、IP RPM），默认 0=不限，适合大客户；可在令牌或运营设置中调整
+- **HTTPS/ACME**：内置可选 TLS（`GATEWAY_TLS=acme|files`），HTTP-01 自动申请 Let's Encrypt 证书，后台自动续期并热加载；支持手工证书文件模式；详见上文「公网 HTTPS 部署」
+- **安全**：推广奖励在同一事务内入账并防自推；用户名保留名/纯数字校验；注册重名映射为明确 409；未新增外部明文凭据
 
 ## v0.20 新增（导入、服务器密钥与开关、圣诞冬季场景、安全加固）
 

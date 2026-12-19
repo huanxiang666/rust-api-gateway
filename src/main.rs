@@ -1,4 +1,6 @@
 use axum::{extract::{Path, Query, State}, http::{HeaderMap, StatusCode}, response::{Html, IntoResponse, Response}, routing::{delete, get, post, put}, Json, Router};
+use axum_server::tls_rustls::RustlsConfig;
+use instant_acme::{Account, AccountCredentials, AuthorizationStatus, ChallengeType, Identifier, LetsEncrypt, NewAccount, NewOrder, OrderStatus, RetryPolicy};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use chacha20poly1305::{aead::{Aead, KeyInit}, ChaCha20Poly1305, Nonce};
 use futures_util::StreamExt;
@@ -114,10 +116,25 @@ fn password_ok(pw: &str, username: &str) -> Result<(), AppError> {
     if pw.eq_ignore_ascii_case("admin") || pw.eq_ignore_ascii_case(username) { return Err(bad("weak_password", "密码不能为 admin 或与用户名相同")); }
     Ok(())
 }
+fn is_cjk(c: char) -> bool {
+    matches!(c as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF)
+}
 fn username_ok(u: &str) -> Result<(), AppError> {
     let u = u.trim();
-    if u.len() < 3 || u.len() > 32 { return Err(bad("invalid_username", "用户名需为 3–32 位")); }
-    if !u.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '@' || c == '.') { return Err(bad("invalid_username", "用户名仅支持字母数字 _ - @ .")); }
+    let chars: Vec<char> = u.chars().collect();
+    if chars.len() < 2 || chars.len() > 24 { return Err(bad("invalid_username", "用户名需为 2–24 个字符")); }
+    if u.as_bytes().len() > 72 { return Err(bad("invalid_username", "用户名过长")); }
+    if chars.iter().any(|c| c.is_control() || c.is_whitespace()) { return Err(bad("invalid_username", "用户名不能包含空格或控制字符")); }
+    if !chars.iter().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '@') || is_cjk(*c)) {
+        return Err(bad("invalid_username", "用户名仅支持中文、英文字母、数字与 _ - . @"));
+    }
+    if !chars.iter().any(|c| c.is_ascii_alphanumeric() || is_cjk(*c)) { return Err(bad("invalid_username", "用户名需包含字母、数字或中文")); }
+    if chars.iter().all(|c| c.is_ascii_digit()) { return Err(bad("invalid_username", "用户名不能为纯数字，避免与用户 ID 混淆")); }
+    let low = u.to_ascii_lowercase();
+    const RESERVED: &[&str] = &["admin", "administrator", "root", "system", "support", "official", "api", "gateway", "moderator", "staff", "help"];
+    if RESERVED.contains(&low.as_str()) || low.starts_with("admin") || low.starts_with("official") || low.starts_with("support") || low.starts_with("system") || ["管理员", "官方", "客服", "系统"].contains(&u) {
+        return Err(bad("reserved_username", "该用户名为系统保留名"));
+    }
     Ok(())
 }
 
@@ -276,11 +293,13 @@ fn init_db(conn: &Connection) -> rusqlite::Result<()> {
         ("bills", "duration_ms", "INTEGER DEFAULT 0"),
         ("bills", "billing_mode", "TEXT DEFAULT 'token'"),
         ("users", "last_ip", "TEXT DEFAULT ''"),
+        ("users", "referred_by", "INTEGER DEFAULT 0"),
     ];
     for (table, col, def) in migrations {
         let has: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM pragma_table_info('{}') WHERE name='{}'", table, col), [], |r| r.get(0)).unwrap_or(0);
         if has == 0 { conn.execute_batch(&format!("ALTER TABLE {} ADD COLUMN {} {}", table, col, def))?; }
     }
+    let _ = conn.execute("CREATE INDEX IF NOT EXISTS idx_users_referred ON users(referred_by)", []);
     // one-time migration: points -> micro-USD (1 point = 1 USD)
     let usd_flag: i64 = conn.query_row("SELECT COUNT(*) FROM meta WHERE key='usd_v1'", [], |r| r.get(0)).unwrap_or(0);
     if usd_flag == 0 {
@@ -365,6 +384,9 @@ fn meta_get(conn: &Connection, key: &str) -> i64 {
 fn meta_set(conn: &Connection, key: &str, val: i64) -> rusqlite::Result<()> {
     conn.execute("INSERT INTO meta(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2", params![key, val.to_string()])?; Ok(())
 }
+fn referral_pct(conn: &Connection) -> i64 {
+    conn.query_row("SELECT value FROM meta WHERE key='referral_reward_pct'", [], |r| r.get::<_, String>(0)).ok().and_then(|s| s.parse::<i64>().ok()).unwrap_or(5).clamp(0, 100)
+}
 fn get_setting(conn: &Connection, key: &str, default: &str) -> String {
     conn.query_row("SELECT value FROM settings WHERE key=?1", params![key], |r| r.get::<_, String>(0)).unwrap_or_else(|_| default.to_string())
 }
@@ -447,7 +469,7 @@ async fn new_session(state: &AppState, uid: i64) -> String {
 
 // ---------- DTOs ----------
 #[derive(Deserialize)] struct LoginReq { username: String, password: String, #[serde(default)] captcha_id: String, #[serde(default)] captcha_code: String }
-#[derive(Deserialize)] struct RegisterReq { username: String, password: String, email: String, captcha_id: String, captcha_code: String, #[serde(default)] agree_terms: bool }
+#[derive(Deserialize)] struct RegisterReq { username: String, password: String, email: String, captcha_id: String, captcha_code: String, #[serde(default)] agree_terms: bool, #[serde(default)] invite_code: String }
 #[derive(Deserialize)] struct ChangePwReq { old_password: String, new_password: String }
 #[derive(Deserialize)] struct KeyReq { name: String, #[serde(default)] expired_at: i64, #[serde(default)] quota_limit: i64, #[serde(default)] model_limits: String, #[serde(default)] group_name: String, #[serde(default)] listing_id: i64, #[serde(default)] max_concurrency: i64, #[serde(default)] rpm_limit: i64 }
 #[derive(Deserialize)] struct KeyEditReq { name: String, #[serde(default)] expired_at: i64, #[serde(default)] quota_limit: i64, #[serde(default)] model_limits: String, #[serde(default)] group_name: String, #[serde(default)] listing_id: i64, #[serde(default)] max_concurrency: i64, #[serde(default)] rpm_limit: i64 }
@@ -555,13 +577,28 @@ async fn register(State(state): State<AppState>, h: HeaderMap, Json(req): Json<R
     username_ok(&req.username)?;
     password_ok(&req.password, &req.username)?;
     if req.email.len() > 254 { return Err(bad("invalid_email", "邮箱过长")); }
+    let invite_raw = req.invite_code.trim().trim_start_matches('#').to_string();
+    let invite_id: i64 = if invite_raw.is_empty() { 0 } else {
+        invite_raw.parse::<i64>().ok().filter(|v| *v > 0).ok_or_else(|| bad("invalid_invite_code", "邀请码无效：请填写邀请人的用户 ID"))?
+    };
     let username = req.username.trim().to_string();
+    let uname = username.clone();
+    let email = req.email.trim().to_string();
     let (uid, bonus) = db(&state, move |c| {
-        let exists: i64 = c.query_row("SELECT COUNT(*) FROM users WHERE username=?1 COLLATE NOCASE", params![username], |r| r.get(0)).unwrap_or(0);
-        if exists > 0 { return Err(conflict("用户名已存在")); }
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        if invite_id > 0 {
+            let inviter = tx.query_row("SELECT active, COALESCE(banned_until,0) FROM users WHERE id=?1", params![invite_id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))).ok();
+            match inviter {
+                Some((1, b)) if b <= now() => {}
+                _ => return Err(bad("invalid_invite_code", "邀请码无效或邀请人不可用")),
+            }
+        }
+        let exists: i64 = tx.query_row("SELECT COUNT(*) FROM users WHERE username=?1 COLLATE NOCASE", params![uname], |r| r.get(0)).unwrap_or(0);
+        if exists > 0 { return Err(err(StatusCode::CONFLICT, "user_exists", "用户名已被占用，请更换")); }
         let t = now();
-        tx.execute("INSERT INTO users(username,email,password_hash,role,points,must_change,active,created_at,last_active) VALUES(?1,?2,?3,0,0,0,1,?4,?4)", params![username, req.email, hash_password(&req.password), t]).map_err(|_| internal("create user"))?;
+        tx.execute("INSERT INTO users(username,email,password_hash,role,points,must_change,active,created_at,last_active,referred_by) VALUES(?1,?2,?3,0,0,0,1,?4,?4,?5)", params![uname, email, hash_password(&req.password), t, invite_id]).map_err(|e| {
+            if e.to_string().contains("UNIQUE") { err(StatusCode::CONFLICT, "user_exists", "用户名已被占用，请更换") } else { internal("create user") }
+        })?;
         let uid = tx.last_insert_rowid();
         let bonus = meta_get(&tx, "register_bonus");
         if bonus > 0 { add_ledger(&tx, uid, bonus, "register_bonus", "注册奖励", 0)?; }
@@ -570,7 +607,7 @@ async fn register(State(state): State<AppState>, h: HeaderMap, Json(req): Json<R
     }).await?;
     let _ = bonus;
     let token = new_session(&state, uid).await;
-    Ok(Json(SessionResp { token, id: uid, username: req.username.trim().into(), role: ROLE_USER, must_change: false }))
+    Ok(Json(SessionResp { token, id: uid, username, role: ROLE_USER, must_change: false }))
 }
 async fn logout(State(state): State<AppState>, h: HeaderMap) -> Json<Msg> {
     if let Some(t) = bearer(&h) { let _ = db(&state, move |c| { c.execute("DELETE FROM sessions WHERE token=?1", params![t]).map_err(|_| internal("session"))?; Ok(()) }).await; }
@@ -740,6 +777,16 @@ async fn user_points(State(state): State<AppState>, h: HeaderMap) -> R<Json<serd
         Ok(Json(serde_json::json!({"points":points,"ledger":ledger})))
     }).await
 }
+async fn user_referral(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    let uid = require_user(&state, &h).await?;
+    rdb(&state, move |c| {
+        let (referrer_id, referrer_name): (i64, String) = c.query_row("SELECT COALESCE(referred_by,0), COALESCE((SELECT username FROM users r WHERE r.id=users.referred_by),'') FROM users WHERE id=?1", params![uid], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| notfound("用户不存在"))?;
+        let invited: i64 = c.query_row("SELECT COUNT(*) FROM users WHERE referred_by=?1", params![uid], |r| r.get(0)).unwrap_or(0);
+        let earned: i64 = c.query_row("SELECT COALESCE(SUM(delta),0) FROM ledger WHERE user_id=?1 AND kind='referral_reward'", params![uid], |r| r.get(0)).unwrap_or(0);
+        let pct = referral_pct(c);
+        Ok(Json(serde_json::json!({"code":uid,"reward_pct":pct,"invited_count":invited,"reward_total":earned,"referrer_id":referrer_id,"referrer_name":referrer_name})))
+    }).await
+}
 async fn user_transfer(State(state): State<AppState>, h: HeaderMap, Json(req): Json<TransferReq>) -> R<Json<Msg>> {
     let uid = require_user(&state, &h).await?;
     if req.amount <= 0 { return Err(bad("invalid_amount", "转账积分需为正整数")); }
@@ -758,16 +805,32 @@ async fn user_transfer(State(state): State<AppState>, h: HeaderMap, Json(req): J
 async fn admin_adjust_points(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>, Json(req): Json<PointsReq>) -> R<Json<Msg>> {
     require_admin(&state, &h).await?;
     if req.delta == 0 { return Err(bad("invalid_amount", "调整量不能为 0")); }
+    let delta = req.delta; let note = req.note.clone();
     db(&state, move |c| {
-        let exists: i64 = c.query_row("SELECT COUNT(*) FROM users WHERE id=?1", params![id], |r| r.get(0)).unwrap_or(0);
-        if exists == 0 { return Err(notfound("用户不存在")); }
-        let kind = if req.delta > 0 { "admin_grant" } else { "admin_deduct" };
-        add_ledger(c, id, req.delta, kind, &req.note, 0)?;
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        let (username, referred_by): (String, i64) = tx.query_row("SELECT username, COALESCE(referred_by,0) FROM users WHERE id=?1", params![id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| notfound("用户不存在"))?;
+        let kind = if delta > 0 { "admin_grant" } else { "admin_deduct" };
+        add_ledger(&tx, id, delta, kind, &note, 0)?;
+        if delta > 0 && referred_by > 0 && referred_by != id {
+            let pct = referral_pct(&tx);
+            if pct > 0 {
+                let reward = delta.saturating_mul(pct) / 100;
+                if reward > 0 {
+                    let inviter: Option<(String, i64, i64)> = tx.query_row("SELECT username,active,COALESCE(banned_until,0) FROM users WHERE id=?1", params![referred_by], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).ok();
+                    if let Some((_inv_name, active, banned)) = inviter {
+                        if active == 1 && banned <= now() {
+                            let memo = format!("推广奖励：{} 充值 ${:.2} 的 {}%", username, delta as f64 / 1_000_000.0, pct);
+                            add_ledger(&tx, referred_by, reward, "referral_reward", &memo, id)?;
+                        }
+                    }
+                }
+            }
+        }
+        tx.commit().map_err(|_| internal("commit"))?;
         Ok(())
     }).await?;
     Ok(ok_msg("积分已调整"))
 }
-
 // ---------- marketplace: official (buyout) + free (relay channels) ----------
 #[derive(Deserialize)] struct FreeListingReq { title: String, base_url: String, key: String, model: String, #[serde(default)] input_price: i64, #[serde(default)] output_price: i64, #[serde(default)] cache_read_price: i64, #[serde(default)] billing_mode: String, #[serde(default)] per_call_price: i64, #[serde(default)] offpeak_input_price: i64, #[serde(default)] offpeak_output_price: i64, #[serde(default)] offpeak_start: i64, #[serde(default)] offpeak_end: i64 }
 #[derive(Deserialize)] struct PricePreviewReq { base_url: String, key: String, model: String }
@@ -1409,6 +1472,7 @@ fn add_sec_headers(h: &mut HeaderMap) {
     ins(h, "x-content-type-options", "nosniff");
     ins(h, "x-frame-options", "DENY");
     ins(h, "referrer-policy", "no-referrer");
+    ins(h, "strict-transport-security", "max-age=31536000");
     ins(h, "permissions-policy", "camera=(), microphone=(), geolocation=()");
     ins(h, "content-security-policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
 }
@@ -2625,7 +2689,8 @@ async fn site_public(State(state): State<AppState>) -> R<Json<serde_json::Value>
             "download_links_en": get_setting(c,"download_links_en",""),
             "has_logo": !logo.is_empty(),
             "logo_version": get_setting(c,"logo_updated","0").parse::<i64>().unwrap_or(0),
-            "api_base_urls": parse_api_urls(&get_setting(c,"api_base_urls",""))
+            "api_base_urls": parse_api_urls(&get_setting(c,"api_base_urls","")),
+            "referral_reward_pct": referral_pct(c)
         })))
     }).await
 }
@@ -2859,12 +2924,12 @@ async fn admin_ops(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_
         let ledger: i64 = c.query_row("SELECT COUNT(*) FROM ledger", [], |r| r.get(0)).unwrap_or(0);
         Ok(Json(serde_json::json!({
             "spend_guard_pct":get("spend_guard_pct",50),"failure_fee_pct":get("failure_fee_pct",20),"default_markup_pct":get("default_markup_pct",20),"log_limit":get("log_limit",200000),
-            "default_key_concurrency":get("default_key_concurrency",0),"default_key_rpm":get("default_key_rpm",0),"default_ip_rpm":get("default_ip_rpm",0),"market_budget_cap":get("market_budget_cap",5000000),"retention_days":get("retention_days",60),
+            "default_key_concurrency":get("default_key_concurrency",0),"default_key_rpm":get("default_key_rpm",0),"default_ip_rpm":get("default_ip_rpm",0),"market_budget_cap":get("market_budget_cap",5000000),"retention_days":get("retention_days",60),"referral_reward_pct":get("referral_reward_pct",5),
             "counts":{"bills":bills,"events":events,"ledger":ledger}
         })))
     }).await
 }
-#[derive(Deserialize)] struct OpsReq { #[serde(default)] spend_guard_pct: i64, #[serde(default)] failure_fee_pct: i64, #[serde(default)] default_markup_pct: i64, #[serde(default)] log_limit: i64, #[serde(default)] default_key_concurrency: i64, #[serde(default)] default_key_rpm: i64, #[serde(default)] default_ip_rpm: i64, #[serde(default)] market_budget_cap: i64, #[serde(default)] retention_days: i64 }
+#[derive(Deserialize)] struct OpsReq { #[serde(default)] spend_guard_pct: i64, #[serde(default)] failure_fee_pct: i64, #[serde(default)] default_markup_pct: i64, #[serde(default)] log_limit: i64, #[serde(default)] default_key_concurrency: i64, #[serde(default)] default_key_rpm: i64, #[serde(default)] default_ip_rpm: i64, #[serde(default)] market_budget_cap: i64, #[serde(default)] retention_days: i64, #[serde(default)] referral_reward_pct: i64 }
 async fn admin_ops_save(State(state): State<AppState>, h: HeaderMap, Json(req): Json<OpsReq>) -> R<Json<Msg>> {
     require_admin(&state, &h).await?;
     if !(0..=500).contains(&req.spend_guard_pct) { return Err(bad("invalid_guard", "安全边界需在 0–500%")); }
@@ -2876,6 +2941,7 @@ async fn admin_ops_save(State(state): State<AppState>, h: HeaderMap, Json(req): 
     if !(0..=1_000_000).contains(&req.default_ip_rpm) { return Err(bad("invalid_ip_rpm", "IP RPM 需在 0–1,000,000（0=不限）")); }
     if !(0..=100_000_000).contains(&req.market_budget_cap) { return Err(bad("invalid_budget_cap", "玩家市场预算上限需在 0–100 美元（0=不限）")); }
     if !(0..=3650).contains(&req.retention_days) { return Err(bad("invalid_retention", "保留天数需在 0–3650（0=永久）")); }
+    if !(0..=100).contains(&req.referral_reward_pct) { return Err(bad("invalid_referral", "推广奖励比例需在 0–100%")); }
     db(&state, move |c| {
         meta_set(c, "spend_guard_pct", req.spend_guard_pct).map_err(|_| internal("meta"))?;
         meta_set(c, "failure_fee_pct", req.failure_fee_pct).map_err(|_| internal("meta"))?;
@@ -2886,6 +2952,7 @@ async fn admin_ops_save(State(state): State<AppState>, h: HeaderMap, Json(req): 
         meta_set(c, "default_ip_rpm", req.default_ip_rpm).map_err(|_| internal("meta"))?;
         meta_set(c, "market_budget_cap", req.market_budget_cap).map_err(|_| internal("meta"))?;
         meta_set(c, "retention_days", req.retention_days).map_err(|_| internal("meta"))?;
+        meta_set(c, "referral_reward_pct", req.referral_reward_pct).map_err(|_| internal("meta"))?;
         Ok(())
     }).await?;
     Ok(ok_msg("运营参数已保存"))
@@ -2921,10 +2988,10 @@ async fn admin_users(State(state): State<AppState>, h: HeaderMap, Query(q): Quer
     let offset = (page - 1) * size;
     let total: i64 = rdb(&state, { let s2 = search.clone(); move |c| Ok(c.query_row("SELECT COUNT(*) FROM users WHERE (?1='' OR instr(lower(username),lower(?1))>0 OR instr(lower(email),lower(?1))>0 OR CAST(id AS TEXT)=?1)", params![s2], |r| r.get(0)).unwrap_or(0)) }).await?;
     let data: Vec<serde_json::Value> = rdb(&state, move |c| {
-        let mut stmt = c.prepare("SELECT id,username,email,role,points,must_change,active,created_at,last_active,COALESCE(group_name,'default'),COALESCE(shop_enabled,1),COALESCE(deposit,0),COALESCE(banned_until,0),COALESCE(last_ip,'') FROM users WHERE (?1='' OR instr(lower(username),lower(?1))>0 OR instr(lower(email),lower(?1))>0 OR CAST(id AS TEXT)=?1) ORDER BY id DESC LIMIT ?2 OFFSET ?3").map_err(|_| internal("q"))?;
+        let mut stmt = c.prepare("SELECT id,username,email,role,points,must_change,active,created_at,last_active,COALESCE(group_name,'default'),COALESCE(shop_enabled,1),COALESCE(deposit,0),COALESCE(banned_until,0),COALESCE(last_ip,''),COALESCE(referred_by,0),COALESCE((SELECT username FROM users r WHERE r.id=users.referred_by),''),(SELECT COUNT(*) FROM users i WHERE i.referred_by=users.id),(SELECT COALESCE(SUM(delta),0) FROM ledger l WHERE l.user_id=users.id AND l.kind='referral_reward') FROM users WHERE (?1='' OR instr(lower(username),lower(?1))>0 OR instr(lower(email),lower(?1))>0 OR CAST(id AS TEXT)=?1) ORDER BY id DESC LIMIT ?2 OFFSET ?3").map_err(|_| internal("q"))?;
         let rows = stmt.query_map(params![search, size, offset], |r| {
             let banned_until: i64 = r.get(12)?;
-            Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"username":r.get::<_,String>(1)?,"email":r.get::<_,String>(2)?,"role":r.get::<_,i64>(3)?,"points":r.get::<_,i64>(4)?,"must_change":r.get::<_,i64>(5)?==1,"active":r.get::<_,i64>(6)?==1,"created_at":r.get::<_,i64>(7)?,"last_active":r.get::<_,i64>(8)?,"group_name":r.get::<_,String>(9)?,"shop_enabled":r.get::<_,i64>(10)?==1,"deposit":r.get::<_,i64>(11)?,"banned_until":banned_until,"banned":banned_until>now(),"last_ip":r.get::<_,String>(13)?}))
+            Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"username":r.get::<_,String>(1)?,"email":r.get::<_,String>(2)?,"role":r.get::<_,i64>(3)?,"points":r.get::<_,i64>(4)?,"must_change":r.get::<_,i64>(5)?==1,"active":r.get::<_,i64>(6)?==1,"created_at":r.get::<_,i64>(7)?,"last_active":r.get::<_,i64>(8)?,"group_name":r.get::<_,String>(9)?,"shop_enabled":r.get::<_,i64>(10)?==1,"deposit":r.get::<_,i64>(11)?,"banned_until":banned_until,"banned":banned_until>now(),"last_ip":r.get::<_,String>(13)?,"referred_by":r.get::<_,i64>(14)?,"referrer_name":r.get::<_,String>(15)?,"invited_count":r.get::<_,i64>(16)?,"referral_earned":r.get::<_,i64>(17)?}))
         }).map_err(|_| internal("q"))?;
         Ok(rows.filter_map(|x| x.ok()).collect())
     }).await?;
@@ -3268,7 +3335,7 @@ async fn admin_export_config(State(state): State<AppState>, h: HeaderMap) -> R<J
         let mut settings = serde_json::Map::new();
         if let Ok(mut st) = c.prepare("SELECT key,value FROM settings") { if let Ok(rows) = st.query_map([], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?))) { for (k, val) in rows.flatten() { if k == "server_key_enc" || k == "peer_name" || k.starts_with("allow_") || k.starts_with("master_") || k == "server_role" { continue; } settings.insert(k, serde_json::json!(val)); } } }
         let mut meta = serde_json::Map::new();
-        for k in ["default_markup_pct","spend_guard_pct","failure_fee_pct","log_limit","retention_days","default_key_concurrency","default_key_rpm","default_ip_rpm","market_budget_cap","platform_points"] {
+        for k in ["default_markup_pct","spend_guard_pct","failure_fee_pct","log_limit","retention_days","default_key_concurrency","default_key_rpm","default_ip_rpm","market_budget_cap","platform_points","referral_reward_pct"] {
             if let Ok(val) = c.query_row("SELECT value FROM meta WHERE key=?1", params![k], |r| r.get::<_,String>(0)) { meta.insert(k.to_string(), serde_json::json!(val)); }
         }
         let groups: Vec<serde_json::Value> = c.prepare("SELECT name,ratio,description,enabled FROM groups ORDER BY name").map_err(|_| internal("q"))?.query_map([], |r| Ok(serde_json::json!({"name":r.get::<_,String>(0)?,"ratio":r.get::<_,f64>(1)?,"description":r.get::<_,String>(2)?,"enabled":r.get::<_,i64>(3)?==1}))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
@@ -3394,7 +3461,7 @@ async fn admin_import_config(State(state): State<AppState>, h: HeaderMap, Json(b
         if logo_imported { let _ = set_setting(&tx, "logo_updated", &now().to_string()); }
         // numeric operational meta
         if let Some(obj) = body.get("meta").and_then(|x| x.as_object()) {
-            for k in ["default_markup_pct","spend_guard_pct","failure_fee_pct","log_limit","retention_days","default_key_concurrency","default_key_rpm","default_ip_rpm","market_budget_cap","platform_points","register_bonus"] {
+            for k in ["default_markup_pct","spend_guard_pct","failure_fee_pct","log_limit","retention_days","default_key_concurrency","default_key_rpm","default_ip_rpm","market_budget_cap","platform_points","register_bonus","referral_reward_pct"] {
                 let val = obj.get(k).and_then(|v| v.as_str().and_then(|s| s.parse::<i64>().ok()).or_else(|| v.as_i64()));
                 if let Some(x) = val { meta_set(&tx, k, x.clamp(-1_000_000_000, 1_000_000_000)).map_err(|_| internal("import meta"))?; n_meta += 1; }
             }
@@ -3523,11 +3590,13 @@ async fn admin_create_user(State(state): State<AppState>, h: HeaderMap, Json(req
     let gname = if req.group_name.trim().is_empty() { "default".to_string() } else { req.group_name.trim().to_string() };
     db(&state, move |c| {
         let exists: i64 = c.query_row("SELECT COUNT(*) FROM users WHERE username=?1 COLLATE NOCASE", params![username], |r| r.get(0)).unwrap_or(0);
-        if exists > 0 { return Err(conflict("用户名已存在")); }
+        if exists > 0 { return Err(err(StatusCode::CONFLICT, "user_exists", "用户名已被占用，请更换")); }
         let gn: i64 = c.query_row("SELECT COUNT(*) FROM groups WHERE name=?1", params![gname], |r| r.get(0)).unwrap_or(0);
         if gn == 0 { return Err(bad("unknown_group", "分组不存在")); }
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
-        tx.execute("INSERT INTO users(username,email,password_hash,role,points,must_change,active,created_at,last_active,group_name) VALUES(?1,?2,?3,0,0,0,1,?4,?4,?5)", params![username, email, hash_password(&pw), now(), gname]).map_err(|_| internal("create"))?;
+        tx.execute("INSERT INTO users(username,email,password_hash,role,points,must_change,active,created_at,last_active,group_name) VALUES(?1,?2,?3,0,0,0,1,?4,?4,?5)", params![username, email, hash_password(&pw), now(), gname]).map_err(|e| {
+            if e.to_string().contains("UNIQUE") { err(StatusCode::CONFLICT, "user_exists", "用户名已被占用，请更换") } else { internal("create") }
+        })?;
         let uid = tx.last_insert_rowid();
         if points > 0 { add_ledger(&tx, uid, points, "admin_grant", "初始积分", 0)?; }
         tx.commit().map_err(|_| internal("commit"))?;
@@ -3672,6 +3741,108 @@ async fn setup_status(State(state): State<AppState>) -> Json<serde_json::Value> 
     Json(serde_json::json!({"default_admin":true,"must_change":must==1}))
 }
 
+// ---------- HTTPS / ACME ----------
+#[derive(Clone)]
+struct AcmeHttpState { challenges: Arc<tokio::sync::Mutex<HashMap<String, String>>>, redirect_host: String }
+async fn acme_challenge(Path(token): Path<String>, State(st): State<AcmeHttpState>) -> Response {
+    let map = st.challenges.lock().await;
+    match map.get(&token) {
+        Some(v) => ([(axum::http::header::CONTENT_TYPE, "text/plain")], v.clone()).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+async fn acme_redirect(State(st): State<AcmeHttpState>, req: axum::extract::Request) -> Response {
+    let pq = req.uri().path_and_query().map(|x| x.as_str()).unwrap_or("/");
+    let loc = format!("https://{}{}", st.redirect_host, pq);
+    (StatusCode::MOVED_PERMANENTLY, [(axum::http::header::LOCATION, loc)]).into_response()
+}
+fn acme_http_router(state: AcmeHttpState) -> Router {
+    Router::new()
+        .route("/.well-known/acme-challenge/{token}", get(acme_challenge))
+        .fallback(acme_redirect)
+        .with_state(state)
+}
+fn cert_needs_renew(cert: &std::path::Path) -> bool {
+    match std::fs::metadata(cert).and_then(|m| m.modified()) {
+        Ok(t) => t.elapsed().map(|d| d.as_secs() > 60 * 24 * 3600).unwrap_or(true),
+        Err(_) => true,
+    }
+}
+fn write_private(path: &std::path::Path, data: &[u8], private: bool) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() { std::fs::create_dir_all(dir)?; }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, data)?;
+    #[cfg(unix)] {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(if private { 0o600 } else { 0o644 }))?;
+    }
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+async fn acme_issue(
+    domains: &[String], email: &str, staging: bool, directory: Option<String>,
+    cert_path: &std::path::Path, key_path: &std::path::Path, account_path: &std::path::Path,
+    challenges: Arc<tokio::sync::Mutex<HashMap<String, String>>>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let dir_url = directory.unwrap_or_else(|| {
+        if staging { LetsEncrypt::Staging.url().to_string() } else { LetsEncrypt::Production.url().to_string() }
+    });
+    let account = if account_path.exists() {
+        let creds: AccountCredentials = serde_json::from_slice(&std::fs::read(account_path)?)?;
+        Account::builder()?.from_credentials(creds).await?
+    } else {
+        let contact = if email.trim().is_empty() { Vec::new() } else { vec![format!("mailto:{}", email.trim())] };
+        let contacts: Vec<&str> = contact.iter().map(|s| s.as_str()).collect();
+        let (acct, creds) = Account::builder()?.create(
+            &NewAccount { contact: &contacts, terms_of_service_agreed: true, only_return_existing: false },
+            dir_url.clone(), None,
+        ).await?;
+        write_private(account_path, &serde_json::to_vec_pretty(&creds)?, true)?;
+        acct
+    };
+    let ids: Vec<Identifier> = domains.iter().map(|d| Identifier::Dns(d.clone())).collect();
+    let mut order = account.new_order(&NewOrder::new(ids.as_slice())).await?;
+    {
+        let mut auths = order.authorizations();
+        while let Some(res) = auths.next().await {
+            let mut authz = res?;
+            match authz.status {
+                AuthorizationStatus::Valid => continue,
+                AuthorizationStatus::Pending => {}
+                ref other => return Err(format!("ACME authorization status {:?}", other).into()),
+            }
+            let mut challenge = authz.challenge(ChallengeType::Http01).ok_or("no HTTP-01 challenge offered")?;
+            let token = challenge.token.clone();
+            let key_auth = challenge.key_authorization().as_str().to_string();
+            challenges.lock().await.insert(token, key_auth);
+            challenge.set_ready().await?;
+        }
+    }
+    let status = order.poll_ready(&RetryPolicy::default()).await?;
+    if status != OrderStatus::Ready { return Err(format!("ACME order not ready: {:?}", status).into()); }
+    let key_pem = order.finalize().await?;
+    let cert_pem = order.poll_certificate(&RetryPolicy::default()).await?;
+    write_private(cert_path, cert_pem.as_bytes(), false)?;
+    write_private(key_path, key_pem.as_bytes(), true)?;
+    challenges.lock().await.clear();
+    Ok(())
+}
+async fn tls_renew_loop(domains: Vec<String>, email: String, staging: bool, directory: Option<String>, cert_path: PathBuf, key_path: PathBuf, account_path: PathBuf, challenges: Arc<tokio::sync::Mutex<HashMap<String, String>>>, config: RustlsConfig) {
+    let mut tick = tokio::time::interval(Duration::from_secs(12 * 3600));
+    tick.tick().await;
+    loop {
+        tick.tick().await;
+        if !cert_needs_renew(&cert_path) { continue; }
+        match acme_issue(&domains, &email, staging, directory.clone(), &cert_path, &key_path, &account_path, challenges.clone()).await {
+            Ok(()) => {
+                tracing::info!("ACME certificate renewed");
+                if let Err(e) = config.reload_from_pem_file(&cert_path, &key_path).await { tracing::warn!(error=%e, "TLS reload failed after renewal"); }
+            }
+            Err(e) => tracing::warn!(error=%e, "ACME renewal failed; existing certificate kept"),
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     tracing_subscriber::fmt().with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"))).with_target(false).compact().init();
@@ -3799,6 +3970,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/api/user/keys/{id}/status", post(user_key_status))
         .route("/api/user/points", get(user_points))
         .route("/api/user/points/transfer", post(user_transfer))
+        .route("/api/user/referral", get(user_referral))
         .route("/api/user/transfer/peers", get(user_transfer_peers))
         .route("/api/user/transfer/cross/preview", post(user_cross_preview))
         .route("/api/user/transfer/cross/confirm", post(user_cross_confirm))
@@ -3888,9 +4060,55 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .layer(axum::middleware::from_fn_with_state(mw_state, ip_ban_mw))
         .fallback(get(spa_fallback))
         .with_state(state);
-    let listener = TcpListener::bind(addr).await?;
-    tracing::info!(address=%addr, "gateway listening (sqlite WAL)");
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(shutdown()).await?;
+    let tls_mode = env::var("GATEWAY_TLS").unwrap_or_default().to_ascii_lowercase();
+    if tls_mode == "acme" || tls_mode == "files" {
+        let tls_addr: SocketAddr = env::var("GATEWAY_TLS_BIND").unwrap_or_else(|_| "0.0.0.0:443".into()).parse()?;
+        let tls_dir = data_dir.join("tls");
+        std::fs::create_dir_all(&tls_dir)?;
+        let cert_path = env::var_os("GATEWAY_TLS_CERT").map(PathBuf::from).unwrap_or_else(|| tls_dir.join("cert.pem"));
+        let key_path = env::var_os("GATEWAY_TLS_KEY").map(PathBuf::from).unwrap_or_else(|| tls_dir.join("key.pem"));
+        let account_path = tls_dir.join("acme-account.json");
+        let challenges: Arc<tokio::sync::Mutex<HashMap<String, String>>> = Arc::new(tokio::sync::Mutex::new(HashMap::new()));
+        let mut domains: Vec<String> = Vec::new();
+        let mut email = String::new();
+        let mut staging = false;
+        let mut directory: Option<String> = None;
+        if tls_mode == "acme" {
+            domains = env::var("GATEWAY_ACME_DOMAINS").unwrap_or_default().split(',').map(|x| x.trim().trim_end_matches('.').to_string()).filter(|x| !x.is_empty()).collect();
+            if domains.is_empty() { return Err("GATEWAY_ACME_DOMAINS is required (comma-separated public domains)".into()); }
+            if domains.iter().any(|d| d.parse::<std::net::IpAddr>().is_ok() || d.contains('/') || d.contains(' ')) { return Err("GATEWAY_ACME_DOMAINS must be public DNS names".into()); }
+            email = env::var("GATEWAY_ACME_EMAIL").unwrap_or_default();
+            staging = env::var("GATEWAY_ACME_STAGING").map(|v| v == "1" || v.eq_ignore_ascii_case("true")).unwrap_or(false);
+            directory = env::var("GATEWAY_ACME_DIRECTORY").ok().filter(|v| !v.trim().is_empty());
+            let http_addr: SocketAddr = env::var("GATEWAY_ACME_HTTP_BIND").unwrap_or_else(|_| "0.0.0.0:80".into()).parse()?;
+            let http_state = AcmeHttpState { challenges: challenges.clone(), redirect_host: domains[0].clone() };
+            let http_listener = TcpListener::bind(http_addr).await?;
+            tokio::spawn(async move { if let Err(e) = axum::serve(http_listener, acme_http_router(http_state)).await { tracing::warn!(error=%e, "ACME HTTP listener stopped"); } });
+            if cert_needs_renew(&cert_path) {
+                tracing::info!(domains=?domains, staging=%staging, "requesting ACME certificate");
+                acme_issue(&domains, &email, staging, directory.clone(), &cert_path, &key_path, &account_path, challenges.clone()).await.map_err(|e| format!("ACME issuance failed: {e}"))?;
+            }
+        }
+        let config = RustlsConfig::from_pem_file(&cert_path, &key_path).await.map_err(|e| format!("load TLS cert/key failed: {e}"))?;
+        if tls_mode == "acme" {
+            let domains2 = domains.clone();
+            let email2 = email.clone();
+            let directory2 = directory.clone();
+            let config2 = config.clone();
+            let challenges2 = challenges.clone();
+            let cert2 = cert_path.clone(); let key2 = key_path.clone(); let account2 = account_path.clone();
+            tokio::spawn(async move { tls_renew_loop(domains2, email2, staging, directory2, cert2, key2, account2, challenges2, config2).await; });
+        }
+        tracing::info!(address=%tls_addr, mode=%tls_mode, "gateway listening (https)");
+        let handle = axum_server::Handle::new();
+        let h2 = handle.clone();
+        tokio::spawn(async move { shutdown().await; h2.graceful_shutdown(Some(Duration::from_secs(5))); });
+        axum_server::bind_rustls(tls_addr, config).handle(handle).serve(app.into_make_service_with_connect_info::<SocketAddr>()).await?;
+    } else {
+        let listener = TcpListener::bind(addr).await?;
+        tracing::info!(address=%addr, "gateway listening (sqlite WAL)");
+        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(shutdown()).await?;
+    }
     Ok(())
 }
 async fn shutdown() { if let Err(e) = tokio::signal::ctrl_c().await { tracing::error!(error=%e, "shutdown signal"); } }
@@ -3899,6 +4117,26 @@ async fn shutdown() { if let Err(e) = tokio::signal::ctrl_c().await { tracing::e
 mod tests {
     use super::*;
     #[test] fn password_roundtrip() { let h = hash_password("Abc12345"); assert!(verify_password("Abc12345", &h)); assert!(!verify_password("wrong", &h)); }
+    #[test] fn username_rules() {
+        assert!(username_ok("测试用户").is_ok());
+        assert!(username_ok("ab").is_ok());
+        assert!(username_ok("用户_01").is_ok());
+        assert!(username_ok("中文 名").is_err());
+        assert!(username_ok("123456").is_err());
+        assert!(username_ok("admin").is_err());
+        assert!(username_ok("admin123").is_err());
+        assert!(username_ok("a").is_err());
+        assert!(username_ok(&"很".repeat(25)).is_err());
+    }
+    #[test] fn referral_pct_default() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);").unwrap();
+        assert_eq!(referral_pct(&c), 5);
+        c.execute("INSERT INTO meta(key,value) VALUES('referral_reward_pct','0')", []).unwrap();
+        assert_eq!(referral_pct(&c), 0);
+        c.execute("UPDATE meta SET value='150' WHERE key='referral_reward_pct'", []).unwrap();
+        assert_eq!(referral_pct(&c), 100);
+    }
     #[test] fn password_rules() { assert!(password_ok("Abc12345", "bob").is_ok()); assert!(password_ok("short", "bob").is_err()); assert!(password_ok("admin", "bob").is_err()); assert!(password_ok("abcdefghij", "bob").is_err()); assert!(password_ok("abcdefghijkl", "bob").is_ok()); }
     #[test] fn encrypt_roundtrip() { let k = [7u8; 32]; let e = encrypt(&k, "sk-secret"); assert_eq!(decrypt(&k, &e).unwrap(), "sk-secret"); }
     #[test] fn fee_math() { let price = 100i64; let fee = price * FEE_PERCENT / 100; assert_eq!(fee, 20); assert_eq!(price - fee, 80); }
