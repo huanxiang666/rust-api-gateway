@@ -101,7 +101,7 @@ h2{font-size:clamp(24px,3vw,32px);font-weight:700}
 .hero{padding:76px 0 60px;position:relative;overflow:hidden}
 .hero::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(820px 400px at 82% -10%,var(--brand-soft),transparent 70%)}
 .hero-grid{display:grid;grid-template-columns:1.12fr .88fr;gap:44px;align-items:center;position:relative}
-.hero h1{font-family:var(--display);font-size:clamp(36px,5vw,60px);font-weight:600;line-height:1.05;letter-spacing:-.025em}
+.hero h1{font-family:var(--display);font-size:clamp(36px,5vw,60px);font-weight:600;line-height:1.05;letter-spacing:-.025em;word-break:keep-all}
 .hero .lead{font-family:var(--sans);font-size:16px;line-height:1.7;color:var(--text2);max-width:48ch;margin:22px 0 0}
 .cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:30px}
 .hero-art{width:100%;height:auto;min-width:0}
@@ -409,9 +409,33 @@ textarea.input{height:auto;padding:10px 12px;resize:vertical}
   .cmain{margin-left:0;width:100%;max-width:100%}
   .hero{padding:44px 0 36px}
 }
+
+/* ---------- Christmas & winter scene (default) ---------- */
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;display:block}
+#app{position:relative;z-index:1;min-height:100vh}
+body.season-xmas{background-image:radial-gradient(1200px 500px at 80% -10%,rgba(201,162,39,.10),transparent 60%),radial-gradient(900px 520px at 8% 8%,rgba(46,125,84,.08),transparent 65%),radial-gradient(1100px 600px at 50% 110%,rgba(185,56,42,.07),transparent 70%)}
+body.season-xmas .topbar::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,#b9382a,#d9a441 35%,#2e7d54 70%,#b9382a);opacity:.9;pointer-events:none}
+body.season-xmas .topbar{border-bottom-color:rgba(201,162,39,.30)}
+body.season-xmas .hero::before{background:radial-gradient(680px 340px at 84% -12%,rgba(185,56,42,.12),transparent 70%),radial-gradient(520px 320px at 6% 8%,rgba(46,125,84,.13),transparent 68%),radial-gradient(820px 420px at 60% 115%,rgba(217,164,65,.10),transparent 72%)}
+body.season-xmas .hero::after{content:"";position:absolute;left:0;right:0;bottom:-40px;height:120px;pointer-events:none;background:radial-gradient(60% 100% at 50% 100%,rgba(255,255,255,.55),transparent 70%);opacity:.45}
+[data-theme="dark"] body.season-xmas .hero::after{background:radial-gradient(60% 100% at 50% 100%,rgba(160,200,255,.10),transparent 70%)}
+.xmas-pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:linear-gradient(135deg,rgba(185,56,42,.10),rgba(217,164,65,.14));border:1px solid rgba(201,162,39,.35);color:var(--brand2);font-family:var(--sans);font-size:12px;font-weight:600;letter-spacing:.02em;margin-bottom:16px;backdrop-filter:blur(4px)}
+.xmas-pill svg{color:#b9382a}
+[data-theme="dark"] .xmas-pill{color:#f0c96a;border-color:rgba(240,201,106,.32);background:linear-gradient(135deg,rgba(185,56,42,.25),rgba(217,164,65,.18))}
+.xmas-garland{position:absolute;top:0;left:0;width:100%;height:64px;pointer-events:none;opacity:.9;z-index:0}
+.hero .wrap{position:relative;z-index:1}
+.xmas-flake{position:absolute;color:rgba(160,190,220,.55);pointer-events:none;animation:xsFloat 9s ease-in-out infinite;z-index:0}
+[data-theme="dark"] .xmas-flake{color:rgba(220,235,255,.45)}
+.xmas-flake.f1{top:14%;left:6%;width:26px;height:26px;animation-delay:-2s}
+.xmas-flake.f2{top:60%;right:4%;width:34px;height:34px;animation-delay:-5s}
+.xmas-flake.f3{top:22%;right:32%;width:16px;height:16px;animation-delay:-1s}
+@keyframes xsFloat{0%,100%{transform:translateY(0) rotate(0deg)}50%{transform:translateY(12px) rotate(18deg)}}
+@media (prefers-reduced-motion:reduce){#snow{display:none}.xmas-flake{animation:none}}
+@media (max-width:860px){.xmas-garland{height:44px}.xmas-flake.f2{display:none}}
 </style>
 </head>
-<body>
+<body class="season-xmas">
+<canvas id="snow" aria-hidden="true"></canvas>
 <header class="topbar">
   <div class="tb-in">
     <a class="brand" href="/" data-link><span class="brand-mark">R</span><span class="brand-name">Rust Gateway</span></a>
@@ -530,7 +554,7 @@ site_name_en:'站点名称（英文）',site_hero_title_en:'首页主标题（�
 site_download_links:'下载链接（中文，每行：名称|URL|说明）',site_download_links_hint:'每行一条，用竖线分隔名称、地址与说明；英文界面使用下面的英文链接。',site_download_links_en:'Download links (English, one per line: name|URL|note)',
 edit:'编辑',delete:'删除',enable:'启用',
 listings_empty:'你还没有玩家市场上架。发布后用户可在玩家市场搜索并绑定令牌调用。',go_publish:'去发布上架',am_restore:'批量恢复',
-col_ttft:'首字延迟',bill_token:'按量',col_tps:'生成速度',col_cache_rate:'缓存率',col_billing:'计费',u_search_ph:'搜索用户名 / 邮箱 / ID',u_page_info:'第 {p} / {n} 页 · 共 {total} 人',u_prev:'上一页',u_next:'下一页',u_ban:'封禁',u_unban:'解封',u_ban_t:'封禁用户',u_ban_hours:'封禁时长',u_ban_1h:'1 小时',u_ban_1d:'1 天',u_ban_7d:'7 天',u_ban_30d:'30 天',u_ban_perm:'永久',u_banned:'已封禁',u_banned_until:'封禁至 {t}',ip_bans_t:'IP 封禁',ip_bans_s:'封禁该 IP 的登录与 API 调用，到期自动解封。',ip_addr:'IP 地址',ip_hours:'时长（小时）',ip_reason:'原因',ip_ban_add:'封禁 IP',ip_ban_none:'暂无 IP 封禁',ip_until:'解封时间',col_groups:'访问分组',all_groups:'全部分组',channel_sources:'来源渠道',usage_30d:'近 30 天用量',usage_30d_unit:'tokens',err_account_banned:'账号已被封禁',err_ip_banned:'IP 已被封禁',p_federation:'互通与迁移',federation_s:'导出配置与数据、主备服务器价格同步、互通服务器与跨服转账协议。',export_t:'导出',export_s:'导出文件包含渠道 Key、互通密钥等敏感信息，请妥善保管。',export_cfg:'导出配置',export_ch:'导出渠道',export_backup:'导出完整数据备份',export_done:'导出已开始下载',sync_t:'主备价格同步',srv_role:'服务器角色',srv_master:'主服务器',srv_backup:'备用服务器',peer_name:'服务器名称',master_url:'主服务器地址',master_key:'主服务器 API Key',leave_empty_keep:'留空表示保持原值',sync_interval:'自动同步间隔（分钟）',sync_ratio:'同步价格倍率',sync_auto:'同步方式',sync_manual:'仅手动',sync_auto_opt:'自动 + 手动',sync_now:'立即同步',sync_running:'同步中…',sync_result:'同步完成：拉取 {f}，更新 {u}，新增 {i}',sync_saved:'设置已保存',last_sync_at:'最近同步',self_name:'本服务器名称',peers_t:'互通服务器',peers_s:'互通服务器共享至少 32 位的长密钥，为内部协议请求签名。',peer_url:'对方地址',peer_secret:'共享密钥',peer_secret_ph:'至少 32 位',peer_add:'保存服务器',peers_empty:'暂无互通服务器',peer_ping:'测试连接',peer_saved:'互通服务器已保存',key_group_lb:'官方分组（可选）',cross_transfer:'跨服转账',cross_t:'跨服转账',cross_s:'选择目标服务器并填写对方用户 ID，先核对打码用户名再确认打款。',cross_peer:'目标服务器',cross_uid:'对方用户 ID',cross_amt:'金额（美元）',cross_note:'备注（可选）',cross_next:'下一步：核对用户',cross_confirm_t:'确认跨服转账',cross_confirm_s:'请再次核对目标服务器、打码用户与金额；确认后立即扣款。',cross_confirm_btn:'确认转账',cross_peer_empty:'暂无可用互通服务器',cross_done:'转账成功',cross_pending:'已扣款，对方服务器暂未确认，系统会自动重试',cross_refunded:'对方服务器拒绝，款项已退回',back:'返回',err_invalid_key:'API Key 无效或已撤销',
+col_ttft:'首字延迟',bill_token:'按量',col_tps:'生成速度',col_cache_rate:'缓存率',col_billing:'计费',u_search_ph:'搜索用户名 / 邮箱 / ID',u_page_info:'第 {p} / {n} 页 · 共 {total} 人',u_prev:'上一页',u_next:'下一页',u_ban:'封禁',u_unban:'解封',u_ban_t:'封禁用户',u_ban_hours:'封禁时长',u_ban_1h:'1 小时',u_ban_1d:'1 天',u_ban_7d:'7 天',u_ban_30d:'30 天',u_ban_perm:'永久',u_banned:'已封禁',u_banned_until:'封禁至 {t}',ip_bans_t:'IP 封禁',ip_bans_s:'封禁该 IP 的登录与 API 调用，到期自动解封。',ip_addr:'IP 地址',ip_hours:'时长（小时）',ip_reason:'原因',ip_ban_add:'封禁 IP',ip_ban_none:'暂无 IP 封禁',ip_until:'解封时间',col_groups:'访问分组',all_groups:'全部分组',channel_sources:'来源渠道',usage_30d:'近 30 天用量',usage_30d_unit:'tokens',err_account_banned:'账号已被封禁',err_ip_banned:'IP 已被封禁',p_federation:'互通与迁移',federation_s:'导出与导入配置和数据、设置本服务器密钥与互通服务器、开启跨服转账。',export_t:'导出',export_s:'导出文件包含渠道 Key、互通密钥等敏感信息，请妥善保管。',export_cfg:'导出配置',export_ch:'导出渠道',export_backup:'导出完整数据备份',export_done:'导出已开始下载',sync_t:'主备价格同步',srv_role:'服务器角色',srv_master:'主服务器',srv_backup:'备用服务器',peer_name:'服务器名称',master_url:'主服务器地址',master_key:'主服务器 API Key',leave_empty_keep:'留空表示保持原值',sync_interval:'自动同步间隔（分钟）',sync_ratio:'同步价格倍率',sync_auto:'同步方式',sync_manual:'仅手动',sync_auto_opt:'自动 + 手动',sync_now:'立即同步',sync_running:'同步中…',sync_result:'同步完成：拉取 {f}，更新 {u}，新增 {i}',sync_saved:'设置已保存',last_sync_at:'最近同步',self_name:'本服务器名称',peers_t:'互通服务器',peers_s:'每台服务器有自己的密钥。添加对方时填写对方地址与对方服务器密钥，对方需开启“允许其他服务器接入”。',peer_url:'对方地址',peer_secret:'对方服务器密钥',peer_secret_ph:'对方服务器密钥（至少 32 位）',peer_add:'保存服务器',peers_empty:'暂无互通服务器',peer_ping:'测试连接',peer_saved:'互通服务器已保存',key_group_lb:'官方分组（可选）',cross_transfer:'跨服转账',cross_t:'跨服转账',cross_s:'选择目标服务器并填写对方用户 ID，先核对打码用户名再确认打款。',cross_peer:'目标服务器',cross_uid:'对方用户 ID',cross_amt:'金额（美元）',cross_note:'备注（可选）',cross_next:'下一步：核对用户',cross_confirm_t:'确认跨服转账',cross_confirm_s:'请再次核对目标服务器、打码用户与金额；确认后立即扣款。',cross_confirm_btn:'确认转账',cross_disabled:'本服务器未开启跨服转账',cross_peer_empty:'暂无可用互通服务器',cross_done:'转账成功',cross_pending:'已扣款，对方服务器暂未确认，系统会自动重试',cross_refunded:'对方服务器拒绝，款项已退回',back:'返回',srv_t:'本服务器',srv_key:'服务器密钥',srv_key_hint:'其他服务器用这个密钥签名接入；请只分享给可信服务器。',srv_gen:'生成随机密钥',srv_gen_warn:'生成新密钥后，已配置的互通服务器需同步更新本服务器密钥，否则将无法互通。',srv_allow_in:'允许其他服务器接入',srv_allow_transfer:'允许跨服转账',srv_copy:'复制',import_cfg:'导入配置',import_ch:'导入渠道',import_bad:'文件不是有效 JSON',import_confirm:'导入将覆盖同名配置项，确认继续？',import_done:'导入完成',import_result:'已导入：配置 {s}，分组 {g}，模型 {m}，渠道 {c}，公告 {a}，计划 {p}，互通 {x}',restore_hint:'完整数据备份恢复：停止服务后，将 gateway_db_b64 解码写入数据目录 gateway.db，将 secret_key_b64 解码写入 secret.key，再启动。',xmas_greet:'圣诞快乐 · Merry Christmas',err_invalid_key:'API Key 无效或已撤销',
 },
 en:{
 nav_home:'Home',nav_pricing:'Models',nav_rankings:'Rankings',nav_official:'Official',nav_free:'Community',nav_console:'Console',
@@ -627,7 +651,7 @@ site_name_en:'Site name (English)',site_hero_title_en:'Hero title (English)',sit
 site_download_links_en:'Download links (English, one per line: name|URL|note)',site_download_links:'Download links (Chinese, one per line: name|URL|note)',site_download_links_hint:'One per line, separated by pipes: name, URL and note; the English UI uses the English list below.',
 edit:'Edit',delete:'Delete',enable:'Enable',
 listings_empty:'You have no community listings yet. Publish one and users can search and bind a key to it.',go_publish:'Publish a listing',am_restore:'Restore selected',
-col_ttft:'TTFT',bill_token:'Metered',col_tps:'TPS',col_cache_rate:'Cache hit',col_billing:'Billing',u_search_ph:'Search username / email / ID',u_page_info:'Page {p} / {n} · {total} users',u_prev:'Prev',u_next:'Next',u_ban:'Ban',u_unban:'Unban',u_ban_t:'Ban user',u_ban_hours:'Ban duration',u_ban_1h:'1 hour',u_ban_1d:'1 day',u_ban_7d:'7 days',u_ban_30d:'30 days',u_ban_perm:'Permanent',u_banned:'Banned',u_banned_until:'Banned until {t}',ip_bans_t:'IP bans',ip_bans_s:'Blocked IPs cannot sign in or call the API; the ban expires automatically.',ip_addr:'IP address',ip_hours:'Duration (hours)',ip_reason:'Reason',ip_ban_add:'Ban IP',ip_ban_none:'No IP bans',ip_until:'Expires',col_groups:'Access groups',all_groups:'All groups',channel_sources:'Channels',usage_30d:'30-day usage',usage_30d_unit:'tokens',err_account_banned:'Account banned',err_ip_banned:'IP banned',p_federation:'Federation & export',federation_s:'Export config and data, configure master/backup price sync, peer servers and cross-server transfers.',export_t:'Export',export_s:'Exports contain secrets such as channel keys and peer secrets — store them securely.',export_cfg:'Export config',export_ch:'Export channels',export_backup:'Export full data backup',export_done:'Download started',sync_t:'Master / backup price sync',srv_role:'Server role',srv_master:'Master',srv_backup:'Backup',peer_name:'Server name',master_url:'Master URL',master_key:'Master API key',leave_empty_keep:'Leave empty to keep current',sync_interval:'Auto sync interval (minutes)',sync_ratio:'Price multiplier',sync_auto:'Sync mode',sync_manual:'Manual only',sync_auto_opt:'Automatic + manual',sync_now:'Sync now',sync_running:'Syncing…',sync_result:'Synced: fetched {f}, updated {u}, inserted {i}',sync_saved:'Settings saved',last_sync_at:'Last sync',self_name:'This server name',peers_t:'Peer servers',peers_s:'Peer servers share a long secret of 32+ characters to sign internal protocol calls.',peer_url:'Peer base URL',peer_secret:'Shared secret',peer_secret_ph:'At least 32 characters',peer_add:'Save server',peers_empty:'No peer servers',peer_ping:'Ping',peer_saved:'Peer saved',key_group_lb:'Official group (optional)',cross_transfer:'Cross-server transfer',cross_t:'Cross-server transfer',cross_s:'Pick a target server and enter the remote user ID; verify the masked name before confirming.',cross_peer:'Target server',cross_uid:'Remote user ID',cross_amt:'Amount (USD)',cross_note:'Note (optional)',cross_next:'Next: verify user',cross_confirm_t:'Confirm cross-server transfer',cross_confirm_s:'Check target server, masked user and amount again; balance is debited immediately after confirming.',cross_confirm_btn:'Confirm transfer',cross_peer_empty:'No peer servers available',cross_done:'Transfer complete',cross_pending:'Debited; peer has not confirmed yet, retrying automatically',cross_refunded:'Peer rejected; funds refunded',back:'Back',err_invalid_key:'Invalid or revoked API key',
+col_ttft:'TTFT',bill_token:'Metered',col_tps:'TPS',col_cache_rate:'Cache hit',col_billing:'Billing',u_search_ph:'Search username / email / ID',u_page_info:'Page {p} / {n} · {total} users',u_prev:'Prev',u_next:'Next',u_ban:'Ban',u_unban:'Unban',u_ban_t:'Ban user',u_ban_hours:'Ban duration',u_ban_1h:'1 hour',u_ban_1d:'1 day',u_ban_7d:'7 days',u_ban_30d:'30 days',u_ban_perm:'Permanent',u_banned:'Banned',u_banned_until:'Banned until {t}',ip_bans_t:'IP bans',ip_bans_s:'Blocked IPs cannot sign in or call the API; the ban expires automatically.',ip_addr:'IP address',ip_hours:'Duration (hours)',ip_reason:'Reason',ip_ban_add:'Ban IP',ip_ban_none:'No IP bans',ip_until:'Expires',col_groups:'Access groups',all_groups:'All groups',channel_sources:'Channels',usage_30d:'30-day usage',usage_30d_unit:'tokens',err_account_banned:'Account banned',err_ip_banned:'IP banned',p_federation:'Federation & export',federation_s:'Export and import config and data, set this server key and peers, and enable cross-server transfers.',export_t:'Export',export_s:'Exports contain secrets such as channel keys and peer secrets — store them securely.',export_cfg:'Export config',export_ch:'Export channels',export_backup:'Export full data backup',export_done:'Download started',sync_t:'Master / backup price sync',srv_role:'Server role',srv_master:'Master',srv_backup:'Backup',peer_name:'Server name',master_url:'Master URL',master_key:'Master API key',leave_empty_keep:'Leave empty to keep current',sync_interval:'Auto sync interval (minutes)',sync_ratio:'Price multiplier',sync_auto:'Sync mode',sync_manual:'Manual only',sync_auto_opt:'Automatic + manual',sync_now:'Sync now',sync_running:'Syncing…',sync_result:'Synced: fetched {f}, updated {u}, inserted {i}',sync_saved:'Settings saved',last_sync_at:'Last sync',self_name:'This server name',peers_t:'Peer servers',peers_s:'Each server has its own key. Add a peer with its URL and server key; the peer must enable inbound connections.',peer_url:'Peer base URL',peer_secret:'Peer server key',peer_secret_ph:'Peer server key (32+ characters)',peer_add:'Save server',peers_empty:'No peer servers',peer_ping:'Ping',peer_saved:'Peer saved',key_group_lb:'Official group (optional)',cross_transfer:'Cross-server transfer',cross_t:'Cross-server transfer',cross_s:'Pick a target server and enter the remote user ID; verify the masked name before confirming.',cross_peer:'Target server',cross_uid:'Remote user ID',cross_amt:'Amount (USD)',cross_note:'Note (optional)',cross_next:'Next: verify user',cross_confirm_t:'Confirm cross-server transfer',cross_confirm_s:'Check target server, masked user and amount again; balance is debited immediately after confirming.',cross_confirm_btn:'Confirm transfer',cross_disabled:'Cross-server transfers are disabled on this server',cross_peer_empty:'No peer servers available',cross_done:'Transfer complete',cross_pending:'Debited; peer has not confirmed yet, retrying automatically',cross_refunded:'Peer rejected; funds refunded',back:'Back',srv_t:'This server',srv_key:'Server key',srv_key_hint:'Other servers sign inbound requests with this key. Share it only with trusted servers.',srv_gen:'Generate random key',srv_gen_warn:'Rotating the key requires updating this server key on every peer, otherwise federation stops working.',srv_allow_in:'Allow other servers to connect',srv_allow_transfer:'Allow cross-server transfers',srv_copy:'Copy',import_cfg:'Import config',import_ch:'Import channels',import_bad:'File is not valid JSON',import_confirm:'Import overwrites matching config entries. Continue?',import_done:'Import complete',import_result:'Imported: settings {s}, groups {g}, models {m}, channels {c}, announcements {a}, plans {p}, peers {x}',restore_hint:'Full backup restore: stop the service, decode gateway_db_b64 to gateway.db in the data directory and secret_key_b64 to secret.key, then start.',xmas_greet:'Merry Christmas',err_invalid_key:'Invalid or revoked API key',
 }};
 const T=k=>{const v=(D[lang]&&D[lang][k])!==undefined?D[lang][k]:D.zh[k];return v===undefined?k:v};
 const t=(k,vars)=>{let s=T(k);if(typeof s!=='string')return s;if(vars)for(const[a,b]of Object.entries(vars))s=s.replaceAll('{'+a+'}',b);return s};
@@ -767,9 +791,15 @@ async function renderHome(){
   const fic=[['bolt','a'],['eye','b'],['clock','c'],['store','d']];
   const wicons=['shield','store','key','bolt','globe'];
   app.innerHTML=`<div class="page">
-  <section class="hero"><div class="wrap">
+  <section class="hero">
+    <svg class="xmas-garland" viewBox="0 0 1200 64" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6 Q150 48 300 22 T600 24 T900 22 T1200 6" fill="none" stroke="rgba(46,125,84,.55)" stroke-width="2"/><g>${[80,190,320,450,580,710,840,960,1080].map((x,i)=>`<circle cx="${x}" cy="${i%2?30:24}" r="5" fill="${['#b9382a','#d9a441','#2e7d54','#d9a441'][i%4]}" opacity=".85"/>`).join('')}</g></svg>
+    <svg class="xmas-flake f1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M12 5l-2-2M12 5l2-2M12 19l-2 2M12 19l2 2M5 8l-2-.6M5.9 13.5l-2 .6M19 8l2-.6M18.1 13.5l2 .6M5 16l-2 .6M19 16l2 .6"/></svg>
+    <svg class="xmas-flake f2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M12 5l-2-2M12 5l2-2M12 19l-2 2M12 19l2 2M5 8l-2-.6M5.9 13.5l-2 .6M19 8l2-.6M18.1 13.5l2 .6M5 16l-2 .6M19 16l2 .6"/></svg>
+    <svg class="xmas-flake f3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/></svg>
+    <div class="wrap">
     <div class="hero-grid">
       <div>
+        <div class="xmas-pill"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/></svg><span>${T('xmas_greet')}</span></div>
         <h1>${esc(siteHeroTitle())}</h1>
         <p class="lead">${esc(siteHeroSub())}</p>
         <div class="cta">${session?`<a class="btn btn-primary btn-lg" href="/console" data-link>${T('enter_console')}</a>`:`<a class="btn btn-primary btn-lg" href="/register" data-link>${T('cta_register')}</a>`}<a class="btn btn-ghost btn-lg" href="/pricing" data-link>${T('cta_models')}</a></div>
@@ -938,7 +968,7 @@ async function renderDownloadsPage(){
   }).catch(()=>{$('#annList').innerHTML=`<div class="empty">${T('ann_empty')}</div>`});
   const rawLinks=(lang==='en'?(SITE.download_links_en||SITE.download_links):SITE.download_links)||'';
   const links=rawLinks.split('\n').map(x=>x.split('|')).filter(x=>x.length>=2&&x[0].trim()&&x[1].trim());
-  $('#dlLinks').innerHTML=links.length?`<div class="dlgrid">${links.map(x=>`<div class="dlcard"><div class="dlname">${esc(x[0].trim())}</div><div class="cell-sub">${esc((x[2]||'').trim())}</div><a class="btn btn-ghost btn-sm" href="${esc(x[1].trim())}" target="_blank" rel="noopener">${T('dl_get')}</a></div>`).join('')}</div>`:`<div class="empty">${T('dl_links_empty')}</div>`;
+  $('#dlLinks').innerHTML=links.length?`<div class="dlgrid">${links.map(x=>{const raw=(x[1]||'').trim();const href=/^https?:\/\//i.test(raw)?esc(raw):'#';return `<div class="dlcard"><div class="dlname">${esc(x[0].trim())}</div><div class="cell-sub">${esc((x[2]||'').trim())}</div><a class="btn btn-ghost btn-sm" href="${href}" target="_blank" rel="noopener">${T('dl_get')}</a></div>`;}).join('')}</div>`:`<div class="empty">${T('dl_links_empty')}</div>`;
 
 }
 
@@ -1280,7 +1310,8 @@ PAGES.points=async m=>{
     $('#tfOk').onclick=async()=>{const to=$('#tfTo').value.trim(),amt=usdToMicro($('#tfAmt').value),note=$('#tfNote').value.trim();if(!to||!amt||amt<=0||isNaN(amt))return showToast(T('tf_amt'));try{await api('/api/user/points/transfer',{method:'POST',body:JSON.stringify({to_username:to,amount:amt,note})});closeModal();showToast(T('kind_transfer_out')+' ✓');PAGES.points(m)}catch(e){handleErr(e)}};
   };
   $('#ptCross').onclick=async()=>{
-    let peers=[];try{peers=(await api('/api/user/transfer/peers')).data||[]}catch(e){handleErr(e);return}
+    let peers=[],crossOn=true;try{const pr=await api('/api/user/transfer/peers');peers=pr.data||[];crossOn=pr.enabled!==false}catch(e){handleErr(e);return}
+    if(!crossOn)return showToast(T('cross_disabled'));
     if(!peers.length)return showToast(T('cross_peer_empty'));
     openModal(`<h3>${T('cross_t')}</h3><p class="sub">${T('cross_s')}</p>
       <label class="field"><span>${T('cross_peer')}</span><select class="select" id="ctPeer">${peers.map(p=>`<option value="${esc(p.name)}">${esc(p.name)}</option>`).join('')}</select></label>
@@ -1743,22 +1774,26 @@ PAGES.siteadmin=async m=>{
 
 PAGES.federation=async m=>{
   setMain(m,head(T('p_federation'),T('federation_s'))+`
-    <div class="panel"><div class="ph"><h2>${T('export_t')}</h2><span class="hint">${T('export_s')}</span></div><div class="pb"><div class="tools">
-      <button class="btn btn-ghost btn-sm" id="exCfg">${T('export_cfg')}</button>
-      <button class="btn btn-ghost btn-sm" id="exCh">${T('export_ch')}</button>
-      <button class="btn btn-danger btn-sm" id="exBak">${T('export_backup')}</button>
-    </div></div></div>
-    <div class="panel" style="margin-top:14px"><div class="ph"><h2>${T('sync_t')}</h2><span class="hint" id="srvStatus"></span></div><div class="pb">
-      <div class="form-grid">
-        <label class="field"><span>${T('srv_role')}</span><select class="select" id="srvRole"><option value="master">${T('srv_master')}</option><option value="backup">${T('srv_backup')}</option></select></label>
-        <label class="field"><span>${T('peer_name')}</span><input class="input" id="srvName" maxlength="64"></label>
-        <label class="field"><span>${T('master_url')}</span><input class="input" id="srvUrl" placeholder="https://master.example.com"></label>
-        <label class="field"><span>${T('master_key')}</span><input class="input" id="srvKey" type="password" autocomplete="new-password"></label>
-        <label class="field"><span>${T('sync_interval')}</span><input class="input" id="srvIvl" type="number" min="1" value="60"></label>
-        <label class="field"><span>${T('sync_ratio')}</span><input class="input" id="srvRatio" type="number" min="0.01" step="0.01" value="1"></label>
-        <label class="field"><span>${T('sync_auto')}</span><select class="select" id="srvAuto"><option value="0">${T('sync_manual')}</option><option value="1">${T('sync_auto_opt')}</option></select></label>
+    <div class="panel"><div class="ph"><h2>${T('export_t')}</h2><span class="hint">${T('export_s')}</span></div><div class="pb">
+      <div class="tools">
+        <button class="btn btn-ghost btn-sm" id="exCfg">${T('export_cfg')}</button>
+        <button class="btn btn-ghost btn-sm" id="exCh">${T('export_ch')}</button>
+        <button class="btn btn-ghost btn-sm" id="imCfg">${T('import_cfg')}</button>
+        <button class="btn btn-ghost btn-sm" id="imCh">${T('import_ch')}</button>
+        <button class="btn btn-danger btn-sm" id="exBak">${T('export_backup')}</button>
+        <input type="file" id="imCfgFile" accept=".json,application/json" style="display:none">
+        <input type="file" id="imChFile" accept=".json,application/json" style="display:none">
       </div>
-      <div class="tools"><button class="btn btn-primary btn-sm" id="srvSave">${T('save')}</button><button class="btn btn-ghost btn-sm" id="srvSync">${T('sync_now')}</button></div>
+      <p class="hint" style="margin-top:10px">${T('restore_hint')}</p>
+    </div></div>
+    <div class="panel" style="margin-top:14px"><div class="ph"><h2>${T('srv_t')}</h2><span class="hint">${T('srv_key_hint')}</span></div><div class="pb">
+      <div class="form-grid">
+        <label class="field"><span>${T('peer_name')}</span><input class="input" id="srvName" maxlength="64" placeholder="server-a"></label>
+        <label class="field"><span>${T('srv_key')}</span><div style="display:flex;gap:8px;align-items:center"><input class="input mono" id="srvKey" type="password" autocomplete="new-password" style="flex:1"><button class="btn btn-ghost btn-sm" id="srvCopy" type="button">${T('srv_copy')}</button><button class="btn btn-ghost btn-sm" id="srvGen" type="button">${T('srv_gen')}</button></div></label>
+        <label class="field"><span>${T('srv_allow_in')}</span><select class="select" id="srvAllowIn"><option value="0">${T('disabled_lb')}</option><option value="1">${T('enabled_lb')}</option></select></label>
+        <label class="field"><span>${T('srv_allow_transfer')}</span><select class="select" id="srvAllowTransfer"><option value="0">${T('disabled_lb')}</option><option value="1">${T('enabled_lb')}</option></select></label>
+      </div>
+      <div class="tools"><button class="btn btn-primary btn-sm" id="srvSave">${T('save')}</button></div>
     </div></div>
     <div class="panel" style="margin-top:14px"><div class="ph"><h2>${T('peers_t')}</h2><span class="hint">${T('peers_s')}</span></div><div class="pb">
       <p class="hint">${T('self_name')}: <b id="selfName">—</b></p>
@@ -1775,15 +1810,19 @@ PAGES.federation=async m=>{
   $('#exCfg').onclick=()=>dl('/admin/export/config','rust-gateway-config-'+day()+'.json');
   $('#exCh').onclick=()=>dl('/admin/export/channels','rust-gateway-channels-'+day()+'.json');
   $('#exBak').onclick=()=>confirmModal(T('export_backup'),T('export_s'),()=>dl('/admin/export/backup','rust-gateway-backup-'+day()+'.json'));
-  const loadSrv=async()=>{try{const r=await api('/admin/server');$('#srvRole').value=r.role||'backup';$('#srvName').value=r.peer_name||'';$('#srvUrl').value=r.master_url||'';$('#srvKey').value='';$('#srvIvl').value=r.interval_min||60;$('#srvRatio').value=r.ratio||1;$('#srvAuto').value=r.auto?'1':'0';$('#srvStatus').textContent=(r.last_sync?T('last_sync_at')+' '+fmtDate(r.last_sync)+' · ':'')+(r.last_status||'');$('#srvKey').placeholder=r.has_master_key?T('leave_empty_keep'):'sk-...'}catch(e){handleErr(e)}};
-  $('#srvSave').onclick=async()=>{const body={role:$('#srvRole').value,peer_name:$('#srvName').value.trim(),master_url:$('#srvUrl').value.trim(),master_key:$('#srvKey').value.trim(),auto:$('#srvAuto').value==='1',interval_min:parseInt($('#srvIvl').value,10)||60,ratio:parseFloat($('#srvRatio').value)||1};try{await api('/admin/server',{method:'POST',body:JSON.stringify(body)});showToast(T('sync_saved'));loadSrv();loadPeers()}catch(e){handleErr(e)}};
-  $('#srvSync').onclick=async()=>{const btn=$('#srvSync');btn.disabled=true;btn.textContent=T('sync_running');try{const r=await api('/admin/server/sync',{method:'POST'});showToast(t('sync_result',{f:r.fetched,u:r.updated,i:r.inserted}));loadSrv()}catch(e){handleErr(e)}finally{btn.disabled=false;btn.textContent=T('sync_now')}};
+  const doImport=async(data,path)=>{try{const r=await api(path,{method:'POST',body:JSON.stringify(data)});showToast(path==='/admin/import/config'?t('import_result',{s:r.settings,g:r.groups,m:r.models,c:r.channels,a:r.announcements,p:r.plans,x:r.peers}):r.message||T('import_done'));PAGES.federation(m)}catch(e){handleErr(e)}};
+  const bindImport=(btn,file,path)=>{$(btn).onclick=()=>$(file).click();$(file).onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let data;try{data=JSON.parse(await f.text())}catch(err){return showToast(T('import_bad'))}confirmModal(T(path==='/admin/import/config'?'import_cfg':'import_ch'),T('import_confirm'),()=>doImport(data,path))}};
+  bindImport('#imCfg','#imCfgFile','/admin/import/config');bindImport('#imCh','#imChFile','/admin/import/channels');
+  const loadSrv=async()=>{try{const r=await api('/admin/server');$('#srvName').value=r.peer_name||'';$('#srvKey').value=r.server_key||'';$('#srvAllowIn').value=r.allow_inbound?'1':'0';$('#srvAllowTransfer').value=r.allow_transfer?'1':'0'}catch(e){handleErr(e)}};
+  $('#srvSave').onclick=async()=>{const body={peer_name:$('#srvName').value.trim(),server_key:$('#srvKey').value.trim(),allow_inbound:$('#srvAllowIn').value==='1',allow_transfer:$('#srvAllowTransfer').value==='1'};try{await api('/admin/server',{method:'POST',body:JSON.stringify(body)});showToast(T('sync_saved'));loadSrv();loadPeers()}catch(e){handleErr(e)}};
+  $('#srvCopy').onclick=()=>copyText($('#srvKey').value);
+  $('#srvGen').onclick=()=>confirmModal(T('srv_gen'),T('srv_gen_warn'),async()=>{try{const r=await api('/admin/server/keygen',{method:'POST'});$('#srvKey').value=r.server_key||'';showToast(r.message||T('saved'))}catch(e){handleErr(e)}});
   const loadPeers=async()=>{try{const r=await api('/admin/peers');$('#selfName').textContent=r.self_name||T('no_data');const tb=$('#peerRows');const rows=r.data||[];if(!rows.length){tb.innerHTML=emptyRow(4,'server',T('peers_empty'));return}
     tb.innerHTML=rows.map(p=>`<tr><td class="cell-main mono">${esc(p.name)}</td><td class="mono">${esc(p.base_url||'—')}</td><td>${p.enabled?badge(T('enabled_lb'),'green'):badge(T('disabled_lb'),'gray')}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-ghost btn-sm" data-pp="${esc(p.name)}">${T('peer_ping')}</button> <button type="button" class="btn btn-danger btn-sm" data-pd="${esc(p.name)}">${T('delete')}</button></td></tr>`).join('');
     tb.querySelectorAll('[data-pp]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{const x=await api('/admin/peers/'+encodeURIComponent(b.dataset.pp)+'/ping',{method:'POST'});showToast('Ping ✓ '+x.latency_ms+' ms')}catch(e){handleErr(e)}finally{b.disabled=false}});
     tb.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>confirmModal(T('delete'),b.dataset.pd,async()=>{try{await api('/admin/peers/'+encodeURIComponent(b.dataset.pd),{method:'DELETE'});showToast(T('saved'));loadPeers()}catch(e){handleErr(e)}}));
   }catch(e){handleErr(e)}};
-  $('#peerAdd').onclick=async()=>{const body={name:$('#peerName').value.trim(),base_url:$('#peerUrl').value.trim(),secret:$('#peerSecret').value.trim(),enabled:true};if(!body.name)return showToast(T('peer_name'));try{await api('/admin/peers',{method:'POST',body:JSON.stringify(body)});$('#peerName').value='';$('#peerUrl').value='';$('#peerSecret').value='';showToast(T('peer_saved'));loadPeers()}catch(e){handleErr(e)}};
+  $('#peerAdd').onclick=async()=>{const body={name:$('#peerName').value.trim(),base_url:$('#peerUrl').value.trim(),secret:$('#peerSecret').value.trim(),enabled:true};if(!body.name||!body.base_url)return showToast(T('peer_url'));try{await api('/admin/peers',{method:'POST',body:JSON.stringify(body)});$('#peerName').value='';$('#peerUrl').value='';$('#peerSecret').value='';showToast(T('peer_saved'));loadPeers()}catch(e){handleErr(e)}};
   loadSrv();loadPeers();
 };
 PAGES.settings=async m=>{
@@ -1844,6 +1883,35 @@ async function render(){
   return renderHome();
 }
 $('#navToggle').onclick=()=>$('#tnav').classList.toggle('open');
+
+/* ---------- winter snow (default seasonal scene) ---------- */
+(function(){
+  const cv=document.getElementById('snow'); if(!cv)return;
+  const ctx=cv.getContext('2d'); if(!ctx)return;
+  if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches){cv.style.display='none';return;}
+  let w=0,h=0,dpr=1,flakes=[],last=0,raf=0;
+  const make=()=>{const n=Math.max(32,Math.min(120,Math.round(window.innerWidth*window.innerHeight/18000)));flakes=Array.from({length:n},()=>({x:Math.random()*w,y:Math.random()*h,r:Math.random()*2.9+0.8,vy:Math.random()*0.55+0.32,vx:(Math.random()-0.5)*0.22,ph:Math.random()*Math.PI*2,dr:Math.random()*0.012+0.006,a:Math.random()*0.5+0.24,k:Math.random()<0.12?1:0}));};
+  const resize=()=>{dpr=Math.min(2,window.devicePixelRatio||1);w=window.innerWidth;h=window.innerHeight;cv.width=Math.floor(w*dpr);cv.height=Math.floor(h*dpr);cv.style.width=w+'px';cv.style.height=h+'px';ctx.setTransform(dpr,0,0,dpr,0,0);make();};
+  resize();window.addEventListener('resize',resize,{passive:true});
+  const draw=t=>{
+    raf=requestAnimationFrame(draw);
+    if(document.hidden)return;
+    if(t-last<28)return; last=t;
+    const dark=document.documentElement.dataset.theme==='dark';
+    ctx.clearRect(0,0,w,h);
+    for(const f of flakes){
+      f.y+=f.vy; f.x+=f.vx+Math.sin(f.ph+f.y*0.012)*0.35; f.ph+=0.01;
+      if(f.y>h+10){f.y=-10;f.x=Math.random()*w;}
+      if(f.x<-12)f.x=w+10; else if(f.x>w+12)f.x=-10;
+      if(f.k){const tw=0.55+0.45*Math.sin(f.ph*2);ctx.fillStyle=dark?'rgba(255,224,150,'+(f.a*tw)+')':'rgba(201,162,39,'+(f.a*tw*0.85)+')';}
+      else {ctx.fillStyle=dark?'rgba(235,245,255,'+f.a+')':'rgba(130,168,205,'+(f.a*0.8)+')';}
+      ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,Math.PI*2);ctx.fill();
+    }
+  };
+  raf=requestAnimationFrame(draw);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelAnimationFrame(raf);raf=0;}else if(!raf){last=0;raf=requestAnimationFrame(draw);}});
+  window.addEventListener('pagehide',()=>{if(raf)cancelAnimationFrame(raf);},{once:true});
+})();
 
 (async()=>{
   try{SITE=await api('/api/site')}catch{}
