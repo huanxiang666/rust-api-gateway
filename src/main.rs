@@ -2028,7 +2028,7 @@ async fn proxy_generic(State(state): State<AppState>, req: axum::extract::Reques
     let (uactive, ubanned): (i64, i64) = rdb(&state, move |c| Ok(c.query_row("SELECT active, COALESCE(banned_until,0) FROM users WHERE id=?1", params![uid], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?))).unwrap_or((0, 0)))).await?;
     if uactive != 1 { return Err(err(StatusCode::FORBIDDEN, "account_disabled", "账户已停用")); }
     if ubanned > now() { return Err(err(StatusCode::FORBIDDEN, "account_banned", "账号已被封禁")); }
-    let body = axum::body::to_bytes(body, state.max_body).await.map_err(|_| err(StatusCode::PAYLOAD_TOO_LARGE, "request_too_large", "请求体超过网关大小限制（GATEWAY_MAX_BODY_MB，默认 128MB）；这是 HTTP 请求体限制，不是上下文 token 限制"))?;
+    let body = axum::body::to_bytes(body, state.max_body).await.map_err(|_| err(StatusCode::PAYLOAD_TOO_LARGE, "request_body_too_large", "请求体超过网关大小限制（GATEWAY_MAX_BODY_MB，默认 128MB）；这是 HTTP 请求体限制，不是上下文 token 限制"))?;
     let ct = h.get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     let ct_lower = ct.to_ascii_lowercase();
     let mut model = String::new();
@@ -4328,7 +4328,7 @@ async fn too_large_mw(req: axum::extract::Request, next: axum::middleware::Next)
     let resp = next.run(req).await;
     if resp.status() == StatusCode::PAYLOAD_TOO_LARGE {
         tracing::warn!(path=%path, content_length=?content_length, "request body too large");
-        return (StatusCode::PAYLOAD_TOO_LARGE, Json(serde_json::json!({"error":{"code":"request_too_large","message":"请求体超过网关大小限制（GATEWAY_MAX_BODY_MB，默认 128MB）；这是 HTTP 请求体限制，不是上下文 token 限制"}}))).into_response();
+        return (StatusCode::PAYLOAD_TOO_LARGE, Json(serde_json::json!({"error":{"code":"request_body_too_large","message":"请求体超过网关大小限制（GATEWAY_MAX_BODY_MB，默认 128MB）；这是 HTTP 请求体限制，不是上下文 token 限制"}}))).into_response();
     }
     resp
 }
@@ -4564,6 +4564,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/mj/{*path}", any(proxy_generic));
     let mw_state = state.clone();
     let app = api.merge(proxy)
+        // Bytes/Json extractors otherwise keep Axum's 2 MiB default and reject
+        // large chat payloads before GATEWAY_MAX_BODY_MB is consulted.
+        .layer(axum::extract::DefaultBodyLimit::max(max_body))
         .layer(RequestBodyLimitLayer::new(max_body))
         .layer(axum::middleware::from_fn_with_state(mw_state, ip_ban_mw))
         .layer(axum::middleware::from_fn(too_large_mw))

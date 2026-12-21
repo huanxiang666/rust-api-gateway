@@ -99,6 +99,11 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
 
+## 修复（请求体上限与 DSH 误压缩）
+
+- `proxy_chat` 的 `Bytes` 提取器此前仍受 Axum 默认 2 MiB 限制，`GATEWAY_MAX_BODY_MB`（线上 128）没有真正作用到 `/v1/chat/completions`；现已用 `DefaultBodyLimit::max(max_body)` 对齐
+- 网关 413 错误码由 `request_too_large` 改为 `request_body_too_large`；DSH 的 pi-ai 溢出识别会把 `request_too_large` 当成上下文超限并触发会话压缩，改名后只按普通请求错误处理
+
 ## v0.27 新增（HTML 示意图与「下载 / 帮助」合并）
 
 - 三张新手示意图改为纯 HTML/CSS DOM 渲染，不再请求外部 SVG 图片；移除 `/guides/*.svg` 路由与 `web/guides/` 文件，降低全球访问带宽
