@@ -99,11 +99,16 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
 
+## v0.25.2 新增（请求体默认上限对齐 New API）
+
+- `GATEWAY_MAX_BODY_MB` 默认值由 64MB 调整为 **128MB**，与 New API 当前文档默认值一致；范围仍为 1–512
+- 线上服务器 `/etc/rust-gateway.env` 已设置为 `GATEWAY_MAX_BODY_MB=128`；超限 413 JSON 文案同步更新
+
 ## v0.25 新增（冻结余额展示、413 明确化、请求体上限可配）
 
 - **冻结余额**：`/api/me` 与 `/api/user/points` 新增 `frozen`（进行中请求的预留金额）与 `total`（可用+冻结）；「我的余额」新增「冻结中」卡片并说明「结算后按实际用量扣费，多退少补」；总览余额备注也会显示冻结金额
 - **413 说明**：网关不设置 token 上下文硬限制（模型档位 `max_context` 仅用于选择计价档位，实际上下文由上游模型决定）；413 `length limit exceeded` 来自 HTTP 请求体大小限制，不是上下文 token 限制。现在超限统一返回 413 JSON `request_too_large`（含通用协议路径），并记录 `request body too large` 告警日志（path、Content-Length）便于定位，不写请求体、不产生账单
-- **请求体上限可配**：新增 `GATEWAY_MAX_BODY_MB`（默认 64，范围 1–512），替代硬编码 32MB；`proxy_generic` 与 `RequestBodyLimitLayer` 使用同一上限
+- **请求体上限可配**：新增 `GATEWAY_MAX_BODY_MB`（当前默认 128，范围 1–512），替代硬编码 32MB；`proxy_generic` 与 `RequestBodyLimitLayer` 使用同一上限
 - **测试**：`cargo test` 23 项通过；本地验证请求进行中 `frozen=2056`、结算后 `frozen=0`；1MB 上限下超限请求返回 JSON 413
 
 ## v0.24 新增（后台 HTTPS 证书管理、多协议代理）

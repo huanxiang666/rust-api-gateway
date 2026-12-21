@@ -2028,7 +2028,7 @@ async fn proxy_generic(State(state): State<AppState>, req: axum::extract::Reques
     let (uactive, ubanned): (i64, i64) = rdb(&state, move |c| Ok(c.query_row("SELECT active, COALESCE(banned_until,0) FROM users WHERE id=?1", params![uid], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?))).unwrap_or((0, 0)))).await?;
     if uactive != 1 { return Err(err(StatusCode::FORBIDDEN, "account_disabled", "账户已停用")); }
     if ubanned > now() { return Err(err(StatusCode::FORBIDDEN, "account_banned", "账号已被封禁")); }
-    let body = axum::body::to_bytes(body, state.max_body).await.map_err(|_| err(StatusCode::PAYLOAD_TOO_LARGE, "request_too_large", "请求体超过网关大小限制（GATEWAY_MAX_BODY_MB，默认 64MB）；这是 HTTP 请求体限制，不是上下文 token 限制"))?;
+    let body = axum::body::to_bytes(body, state.max_body).await.map_err(|_| err(StatusCode::PAYLOAD_TOO_LARGE, "request_too_large", "请求体超过网关大小限制（GATEWAY_MAX_BODY_MB，默认 128MB）；这是 HTTP 请求体限制，不是上下文 token 限制"))?;
     let ct = h.get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     let ct_lower = ct.to_ascii_lowercase();
     let mut model = String::new();
@@ -4328,7 +4328,7 @@ async fn too_large_mw(req: axum::extract::Request, next: axum::middleware::Next)
     let resp = next.run(req).await;
     if resp.status() == StatusCode::PAYLOAD_TOO_LARGE {
         tracing::warn!(path=%path, content_length=?content_length, "request body too large");
-        return (StatusCode::PAYLOAD_TOO_LARGE, Json(serde_json::json!({"error":{"code":"request_too_large","message":"请求体超过网关大小限制（GATEWAY_MAX_BODY_MB，默认 64MB）；这是 HTTP 请求体限制，不是上下文 token 限制"}}))).into_response();
+        return (StatusCode::PAYLOAD_TOO_LARGE, Json(serde_json::json!({"error":{"code":"request_too_large","message":"请求体超过网关大小限制（GATEWAY_MAX_BODY_MB，默认 128MB）；这是 HTTP 请求体限制，不是上下文 token 限制"}}))).into_response();
     }
     resp
 }
@@ -4338,7 +4338,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let _ = rustls::crypto::ring::default_provider().install_default();
     tracing_subscriber::fmt().with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"))).with_target(false).compact().init();
     let addr: SocketAddr = env::var("GATEWAY_BIND").unwrap_or_else(|_| "127.0.0.1:3000".into()).parse()?;
-    let max_body_mb = env::var("GATEWAY_MAX_BODY_MB").ok().and_then(|s| s.parse::<usize>().ok()).unwrap_or(64).clamp(1, 512);
+    let max_body_mb = env::var("GATEWAY_MAX_BODY_MB").ok().and_then(|s| s.parse::<usize>().ok()).unwrap_or(128).clamp(1, 512);
     let max_body = max_body_mb * 1024 * 1024;
     let data_dir = env::var_os("GATEWAY_DATA_DIR").map(PathBuf::from).unwrap_or(env::current_dir()?.join("data"));
     std::fs::create_dir_all(&data_dir)?;
