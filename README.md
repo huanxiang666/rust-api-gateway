@@ -99,6 +99,13 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
 
+## v0.25 新增（冻结余额展示、413 明确化、请求体上限可配）
+
+- **冻结余额**：`/api/me` 与 `/api/user/points` 新增 `frozen`（进行中请求的预留金额）与 `total`（可用+冻结）；「我的余额」新增「冻结中」卡片并说明「结算后按实际用量扣费，多退少补」；总览余额备注也会显示冻结金额
+- **413 说明**：网关不设置 token 上下文硬限制（模型档位 `max_context` 仅用于选择计价档位，实际上下文由上游模型决定）；413 `length limit exceeded` 来自 HTTP 请求体大小限制，不是上下文 token 限制。现在超限返回 JSON `request_too_large`，明确说明是请求体限制
+- **请求体上限可配**：新增 `GATEWAY_MAX_BODY_MB`（默认 64，范围 1–512），替代硬编码 32MB；`proxy_generic` 与 `RequestBodyLimitLayer` 使用同一上限
+- **测试**：`cargo test` 23 项通过；本地验证请求进行中 `frozen=2056`、结算后 `frozen=0`；1MB 上限下超限请求返回 JSON 413
+
 ## v0.24 新增（后台 HTTPS 证书管理、多协议代理）
 
 - **后台 HTTPS 证书管理**：管理员「站点设置」新增 HTTPS 证书面板，可查看当前模式、域名、证书主体/签发者/到期时间/剩余天数；可开启或关闭 ACME 自动续期；可粘贴 PEM 证书链与私钥在线更换证书，使用 `RustlsConfig::reload_from_pem` 热加载，无需重启；更换自有证书后自动续期自动关闭。ACME 模式默认开启自动续期，文件证书模式关闭开关。

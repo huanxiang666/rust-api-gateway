@@ -73,6 +73,7 @@ struct AppState {
     data_dir: Arc<PathBuf>,
     tls: Arc<std::sync::OnceLock<Arc<TlsRuntime>>>,
     tls_auto_renew: Arc<AtomicBool>,
+    max_body: usize,
 }
 async fn db<F, T>(state: &AppState, f: F) -> R<T>
 where F: FnOnce(&Connection) -> R<T> + Send + 'static, T: Send + 'static {
@@ -661,12 +662,16 @@ async fn logout(State(state): State<AppState>, h: HeaderMap) -> Json<Msg> {
     if let Some(t) = bearer(&h) { let _ = db(&state, move |c| { c.execute("DELETE FROM sessions WHERE token=?1", params![t]).map_err(|_| internal("session"))?; Ok(()) }).await; }
     ok_msg("已退出登录")
 }
+fn held_amount(c: &Connection, uid: i64) -> i64 {
+    c.query_row("SELECT COALESCE(SUM(amount),0) FROM holds WHERE user_id=?1", params![uid], |r| r.get(0)).unwrap_or(0)
+}
 async fn me(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
     let uid = require_user(&state, &h).await?;
     rdb(&state, move |c| {
         let (username, email, role, points, must, gname): (String, String, i64, i64, i64, String) = c.query_row("SELECT username,email,role,points,must_change,COALESCE(group_name,'default') FROM users WHERE id=?1", params![uid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))).map_err(|_| notfound("用户不存在"))?;
         let gratio: f64 = c.query_row("SELECT ratio FROM groups WHERE name=?1", params![gname], |r| r.get(0)).unwrap_or(1.0);
-        Ok(Json(serde_json::json!({"id":uid,"username":username,"email":email,"role":role,"points":points,"must_change":must==1,"group_name":gname,"group_ratio":gratio})))
+        let frozen = held_amount(c, uid);
+        Ok(Json(serde_json::json!({"id":uid,"username":username,"email":email,"role":role,"points":points,"frozen":frozen,"total":points+frozen,"must_change":must==1,"group_name":gname,"group_ratio":gratio})))
     }).await
 }
 async fn change_password(State(state): State<AppState>, h: HeaderMap, Json(req): Json<ChangePwReq>) -> R<Json<Msg>> {
@@ -822,7 +827,8 @@ async fn user_points(State(state): State<AppState>, h: HeaderMap) -> R<Json<serd
         let mut stmt = c.prepare("SELECT id,delta,balance_after,kind,note,created_at FROM ledger WHERE user_id=?1 ORDER BY id DESC LIMIT 100").map_err(|_| internal("q"))?;
         let rows = stmt.query_map(params![uid], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"delta":r.get::<_,i64>(1)?,"balance_after":r.get::<_,i64>(2)?,"kind":r.get::<_,String>(3)?,"note":r.get::<_,String>(4)?,"created_at":r.get::<_,i64>(5)?}))).map_err(|_| internal("q"))?;
         let ledger: Vec<_> = rows.filter_map(|x| x.ok()).collect();
-        Ok(Json(serde_json::json!({"points":points,"ledger":ledger})))
+        let frozen = held_amount(c, uid);
+        Ok(Json(serde_json::json!({"points":points,"frozen":frozen,"total":points+frozen,"ledger":ledger})))
     }).await
 }
 async fn user_referral(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
@@ -2022,7 +2028,7 @@ async fn proxy_generic(State(state): State<AppState>, req: axum::extract::Reques
     let (uactive, ubanned): (i64, i64) = rdb(&state, move |c| Ok(c.query_row("SELECT active, COALESCE(banned_until,0) FROM users WHERE id=?1", params![uid], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?))).unwrap_or((0, 0)))).await?;
     if uactive != 1 { return Err(err(StatusCode::FORBIDDEN, "account_disabled", "账户已停用")); }
     if ubanned > now() { return Err(err(StatusCode::FORBIDDEN, "account_banned", "账号已被封禁")); }
-    let body = axum::body::to_bytes(body, 32 * 1024 * 1024).await.map_err(|_| bad("body_too_large", "请求体过大"))?;
+    let body = axum::body::to_bytes(body, state.max_body).await.map_err(|_| bad("body_too_large", "请求体过大"))?;
     let ct = h.get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     let ct_lower = ct.to_ascii_lowercase();
     let mut model = String::new();
@@ -4316,11 +4322,21 @@ async fn tls_renew_loop(domains: Vec<String>, email: String, staging: bool, dire
     }
 }
 
+async fn too_large_mw(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let resp = next.run(req).await;
+    if resp.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        return (StatusCode::PAYLOAD_TOO_LARGE, Json(serde_json::json!({"error":{"code":"request_too_large","message":"请求体超过网关大小限制（GATEWAY_MAX_BODY_MB，默认 64MB）；这是 HTTP 请求体限制，不是上下文 token 限制"}}))).into_response();
+    }
+    resp
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let _ = rustls::crypto::ring::default_provider().install_default();
     tracing_subscriber::fmt().with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"))).with_target(false).compact().init();
     let addr: SocketAddr = env::var("GATEWAY_BIND").unwrap_or_else(|_| "127.0.0.1:3000".into()).parse()?;
+    let max_body_mb = env::var("GATEWAY_MAX_BODY_MB").ok().and_then(|s| s.parse::<usize>().ok()).unwrap_or(64).clamp(1, 512);
+    let max_body = max_body_mb * 1024 * 1024;
     let data_dir = env::var_os("GATEWAY_DATA_DIR").map(PathBuf::from).unwrap_or(env::current_dir()?.join("data"));
     std::fs::create_dir_all(&data_dir)?;
     let key_path = data_dir.join("secret.key");
@@ -4375,6 +4391,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         data_dir: Arc::new(data_dir.clone()),
         tls: Arc::new(std::sync::OnceLock::new()),
         tls_auto_renew: tls_auto_renew.clone(),
+        max_body,
     };
     let state_for_tls = state.clone();
     // hourly expiry sweep for free-market listings (30-day TTL)
@@ -4544,8 +4561,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/mj/{*path}", any(proxy_generic));
     let mw_state = state.clone();
     let app = api.merge(proxy)
-        .layer(RequestBodyLimitLayer::new(32 * 1024 * 1024))
+        .layer(RequestBodyLimitLayer::new(max_body))
         .layer(axum::middleware::from_fn_with_state(mw_state, ip_ban_mw))
+        .layer(axum::middleware::from_fn(too_large_mw))
         .fallback(get(spa_fallback))
         .with_state(state);
     let tls_mode = env::var("GATEWAY_TLS").unwrap_or_default().to_ascii_lowercase();
