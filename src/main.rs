@@ -1,4 +1,4 @@
-use axum::{extract::{Path, Query, State}, http::{HeaderMap, StatusCode}, response::{Html, IntoResponse, Response}, routing::{delete, get, post, put}, Json, Router};
+use axum::{extract::{Path, Query, State}, http::{HeaderMap, StatusCode}, response::{Html, IntoResponse, Response}, routing::{any, delete, get, post, put}, Json, Router};
 use axum_server::tls_rustls::RustlsConfig;
 use instant_acme::{Account, AccountCredentials, AuthorizationStatus, ChallengeType, Identifier, LetsEncrypt, NewAccount, NewOrder, OrderStatus, RetryPolicy};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
@@ -48,6 +48,19 @@ type R<T> = Result<T, AppError>;
 // reads round-robin over reader conns so public/hot paths don't block on writes.
 struct DbPool { w: Mutex<Connection>, r: Vec<Mutex<Connection>>, rr: AtomicUsize }
 #[derive(Clone)]
+struct TlsRuntime {
+    config: RustlsConfig,
+    cert_path: PathBuf,
+    key_path: PathBuf,
+    mode: String,
+    domains: Vec<String>,
+    email: String,
+    staging: bool,
+    directory: Option<String>,
+    account_path: PathBuf,
+    challenges: Arc<tokio::sync::Mutex<HashMap<String, String>>>,
+}
+#[derive(Clone)]
 struct AppState {
     db: Arc<DbPool>,
     cipher: Arc<[u8; 32]>,
@@ -58,6 +71,8 @@ struct AppState {
     rpm: Arc<tokio::sync::Mutex<HashMap<i64, (i64, i64)>>>,
     ip_rpm: Arc<tokio::sync::Mutex<HashMap<String, (i64, i64)>>>,
     data_dir: Arc<PathBuf>,
+    tls: Arc<std::sync::OnceLock<Arc<TlsRuntime>>>,
+    tls_auto_renew: Arc<AtomicBool>,
 }
 async fn db<F, T>(state: &AppState, f: F) -> R<T>
 where F: FnOnce(&Connection) -> R<T> + Send + 'static, T: Send + 'static {
@@ -1301,11 +1316,22 @@ async fn rankings(State(state): State<AppState>, Query(q): Query<RankQuery>) -> 
 #[derive(Clone, Copy)]
 struct Usage { prompt: u64, completion: u64, cached: u64, cache_write: u64, cache_write_12h: u64 }
 fn parse_usage(v: &serde_json::Value) -> Usage {
-    let u = v.get("usage");
-    let prompt = u.and_then(|x| x.get("prompt_tokens")).and_then(|x| x.as_u64()).unwrap_or(0);
-    let completion = u.and_then(|x| x.get("completion_tokens")).and_then(|x| x.as_u64()).unwrap_or(0);
+    let u = v.get("usage")
+        .or_else(|| v.get("response").and_then(|r| r.get("usage")))
+        .or_else(|| v.get("message").and_then(|m| m.get("usage")));
+    let prompt = u.and_then(|x| x.get("prompt_tokens")).and_then(|x| x.as_u64())
+        .or_else(|| u.and_then(|x| x.get("input_tokens")).and_then(|x| x.as_u64()))
+        .or_else(|| v.get("usageMetadata").and_then(|x| x.get("promptTokenCount")).and_then(|x| x.as_u64()))
+        .unwrap_or(0);
+    let completion = u.and_then(|x| x.get("completion_tokens")).and_then(|x| x.as_u64())
+        .or_else(|| u.and_then(|x| x.get("output_tokens")).and_then(|x| x.as_u64()))
+        .or_else(|| v.get("usageMetadata").and_then(|x| x.get("candidatesTokenCount")).and_then(|x| x.as_u64()))
+        .unwrap_or(0);
     let cached = u.and_then(|x| x.get("prompt_tokens_details")).and_then(|d| d.get("cached_tokens")).and_then(|x| x.as_u64())
-        .or_else(|| u.and_then(|x| x.get("cache_read_input_tokens")).and_then(|x| x.as_u64())).unwrap_or(0);
+        .or_else(|| u.and_then(|x| x.get("input_tokens_details")).and_then(|d| d.get("cached_tokens")).and_then(|x| x.as_u64()))
+        .or_else(|| u.and_then(|x| x.get("cache_read_input_tokens")).and_then(|x| x.as_u64()))
+        .or_else(|| v.get("usageMetadata").and_then(|x| x.get("cachedContentTokenCount")).and_then(|x| x.as_u64()))
+        .unwrap_or(0);
     let cw12 = u.and_then(|x| x.get("cache_creation_12h_input_tokens")).and_then(|x| x.as_u64())
         .or_else(|| u.and_then(|x| x.get("cache_creation_12h_tokens")).and_then(|x| x.as_u64()))
         .or_else(|| u.and_then(|x| x.get("cache_creation")).and_then(|x| x.get("ephemeral_1h_input_tokens")).and_then(|x| x.as_u64()))
@@ -1891,6 +1917,243 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
     let url = format!("{}/chat/completions", base_url.trim_end_matches('/'));
     return proxy_forward(state, url, up_key, req2.to_string(), stream, model, listing, relay_lid, channel_id, uid, key_id, prompt_est, hold_id, hold, inflight).await;
 
+}
+
+fn api_key_from_request(h: &HeaderMap, uri: &axum::http::Uri) -> Option<String> {
+    if let Some(v) = bearer(h) { return Some(v); }
+    for name in ["x-api-key", "x-goog-api-key"] {
+        if let Some(v) = h.get(name).and_then(|v| v.to_str().ok()) { if !v.trim().is_empty() { return Some(v.trim().to_string()); } }
+    }
+    if let Some(q) = uri.query() {
+        for kv in q.split('&') {
+            if let Some(v) = kv.strip_prefix("key=") { if !v.is_empty() { return Some(v.to_string()); } }
+        }
+    }
+    None
+}
+fn multipart_model(body: &[u8], ct: &str) -> String {
+    let _ = ct;
+    let text = String::from_utf8_lossy(body);
+    let needle = "name=\"model\"";
+    if let Some(pos) = text.find(needle) {
+        let rest = &text[pos + needle.len()..];
+        if let Some(p) = rest.find("\r\n\r\n") {
+            let val = &rest[p + 4..];
+            return val.split("\r\n").next().unwrap_or("").trim().to_string();
+        }
+    }
+    String::new()
+}
+async fn route_model(state: &AppState, model: &str, klisting: i64, kgroup: &str) -> R<(String, String, Option<(i64, i64)>, i64)> {
+    let cipher = state.cipher.clone();
+    if klisting > 0 {
+        let lq = klisting;
+        let lrow = rdb(state, move |c| Ok(c.query_row("SELECT id,seller_id,model,base_url,enc_key,kind,status,expires_at FROM listings WHERE id=?1", params![lq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,String>(3)?, r.get::<_,String>(4)?, r.get::<_,String>(5)?, r.get::<_,String>(6)?, r.get::<_,i64>(7)?))).ok())).await?;
+        let (lid, seller, lmodel, lurl, lek, lkind, lstatus, lexp) = lrow.ok_or_else(|| err(StatusCode::FORBIDDEN, "listing_unavailable", "令牌绑定的玩家上架不可用"))?;
+        if lkind != "free" || lstatus != "active" || lexp <= now() { return Err(err(StatusCode::FORBIDDEN, "listing_unavailable", "令牌绑定的玩家上架已过期或下架")); }
+        if model != lmodel { return Err(err(StatusCode::FORBIDDEN, "model_mismatch", format!("该令牌绑定上架模型为 {}", lmodel))); }
+        let _ = cipher;
+        return Ok((lurl, lek, Some((lid, seller)), 0));
+    }
+    let mq = model.to_string();
+    let mrow = rdb(state, move |c| Ok(c.query_row("SELECT enabled, COALESCE(enable_groups,'[]') FROM models WHERE id=?1", params![mq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,String>(1)?))).ok())).await?;
+    let (menabled, eg_json) = match mrow {
+        Some(v) => v,
+        None => {
+            let mq2 = model.to_string();
+            let listed: i64 = rdb(state, move |c| Ok(c.query_row("SELECT COUNT(*) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1 AND model=?2", params![now(), mq2], |r| r.get(0)).unwrap_or(0))).await?;
+            if listed == 0 { return Err(notfound("模型不可用：模型不在目录中")); }
+            (1, "[]".to_string())
+        }
+    };
+    if menabled != 1 { return Err(notfound("模型已暂停")); }
+    let egs: Vec<String> = serde_json::from_str(&eg_json).unwrap_or_default();
+    if !egs.is_empty() && !egs.iter().any(|g| g == kgroup) { return Err(err(StatusCode::FORBIDDEN, "group_not_allowed", "当前令牌分组不可用该模型")); }
+    let model_for_route = model.to_string();
+    let route = rdb(state, move |c| {
+        let mut ch = c.prepare("SELECT id,base_url,enc_key,models FROM channels WHERE enabled=1 ORDER BY priority DESC, id ASC").map_err(|_| internal("q"))?;
+        let rows: Vec<(i64, String, String, String)> = ch.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
+        for (cid, bu, ek, ms) in rows {
+            let list: Vec<String> = serde_json::from_str(&ms).unwrap_or_default();
+            if list.iter().any(|m| m == &model_for_route) { return Ok(Some((bu, ek, None::<(i64, i64)>, cid))); }
+        }
+        let mut off = c.prepare("SELECT id,base_url,enc_key,models FROM listings WHERE kind='official' AND status='active' ORDER BY usage DESC").map_err(|_| internal("q"))?;
+        let offs: Vec<(i64, String, String, String)> = off.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
+        for (lid, bu, ek, ms) in offs {
+            let list: Vec<String> = serde_json::from_str(&ms).unwrap_or_default();
+            if list.iter().any(|m| m == &model_for_route) { return Ok(Some((bu, ek, Some((lid, 0i64)), 0))); }
+        }
+        let free: Option<(String, String, i64, i64)> = c.query_row("SELECT base_url,enc_key,id,seller_id FROM listings WHERE kind='free' AND status='active' AND expires_at>?1 AND model=?2 ORDER BY usage DESC LIMIT 1", params![now(), model_for_route], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).ok();
+        Ok(free.map(|(bu, ek, lid, seller)| (bu, ek, Some((lid, seller)), 0)))
+    }).await?;
+    route.ok_or_else(|| notfound("模型不可用：无官方渠道或市场上架"))
+}
+async fn proxy_generic(State(state): State<AppState>, req: axum::extract::Request) -> R<Response> {
+    let (parts, body) = req.into_parts();
+    let h = parts.headers;
+    let method = parts.method;
+    let uri = parts.uri;
+    let path = uri.path().to_string();
+    let query = uri.query().unwrap_or("").to_string();
+    if method == axum::http::Method::GET && path == "/v1beta/models" {
+        let data = rdb(&state, |c| {
+            let mut st = c.prepare("SELECT id,name FROM models WHERE enabled=1 ORDER BY id").map_err(|_| internal("q"))?;
+            let rows = st.query_map([], |r| Ok(serde_json::json!({"name":format!("models/{}", r.get::<_,String>(0)?), "displayName":r.get::<_,String>(1)?}))).map_err(|_| internal("q"))?;
+            Ok(rows.filter_map(|x| x.ok()).collect::<Vec<_>>())
+        }).await?;
+        return Ok(Json(serde_json::json!({"models":data})).into_response());
+    }
+    if ["/v1/files", "/v1/fine-tunes", "/v1/images/variations", "/v1/realtime"].iter().any(|p| path == *p || path.starts_with(&format!("{}/", p))) {
+        return Err(err(StatusCode::NOT_IMPLEMENTED, "not_implemented", "该接口暂未实现"));
+    }
+    if h.get("upgrade").and_then(|v| v.to_str().ok()).map(|v| v.eq_ignore_ascii_case("websocket")).unwrap_or(false) {
+        return Err(err(StatusCode::NOT_IMPLEMENTED, "websocket_not_implemented", "WebSocket 升级接口暂未实现"));
+    }
+    ensure_ip_allowed(&state, &h).await?;
+    let secret = api_key_from_request(&h, &uri).ok_or_else(|| unauth("缺少 API Key"))?;
+    let hash = sha256_hex(secret.as_bytes());
+    let kmeta = rdb(&state, move |c| {
+        c.query_row("SELECT id,user_id,active,expired_at,quota_limit,quota_used,model_limits,COALESCE(group_name,'default'),listing_id,COALESCE(max_concurrency,0),COALESCE(rpm_limit,0) FROM api_keys WHERE hash=?1", params![hash], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,String>(6)?, r.get::<_,String>(7)?, r.get::<_,i64>(8)?, r.get::<_,i64>(9)?, r.get::<_,i64>(10)?))).map_err(|_| unauth("API Key 无效"))
+    }).await?;
+    let (key_id, uid, kactive, expired_at, quota_limit, quota_used, model_limits, kgroup, klisting, kmaxc, krpm) = kmeta;
+    if kactive != 1 { return Err(err(StatusCode::FORBIDDEN, "token_disabled", "令牌已暂停")); }
+    if expired_at > 0 && expired_at <= now() { return Err(err(StatusCode::UNAUTHORIZED, "token_expired", "令牌已过期")); }
+    if quota_limit > 0 && quota_used >= quota_limit { return Err(err(StatusCode::FORBIDDEN, "token_exhausted", "令牌额度已用尽")); }
+    let (uactive, ubanned): (i64, i64) = rdb(&state, move |c| Ok(c.query_row("SELECT active, COALESCE(banned_until,0) FROM users WHERE id=?1", params![uid], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?))).unwrap_or((0, 0)))).await?;
+    if uactive != 1 { return Err(err(StatusCode::FORBIDDEN, "account_disabled", "账户已停用")); }
+    if ubanned > now() { return Err(err(StatusCode::FORBIDDEN, "account_banned", "账号已被封禁")); }
+    let body = axum::body::to_bytes(body, 32 * 1024 * 1024).await.map_err(|_| bad("body_too_large", "请求体过大"))?;
+    let ct = h.get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let ct_lower = ct.to_ascii_lowercase();
+    let mut model = String::new();
+    let mut stream = false;
+    if path.starts_with("/v1beta/models/") {
+        let rest = path.trim_start_matches("/v1beta/models/");
+        model = rest.split(':').next().unwrap_or("").to_string();
+        if path.contains(":streamGenerateContent") { stream = true; }
+    }
+    if model.is_empty() && (ct_lower.contains("json") || body.first() == Some(&b'{')) {
+        if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&body) {
+            if let Some(m) = v.get("model").and_then(|x| x.as_str()) { model = m.to_string(); }
+            if let Some(s) = v.get("stream").and_then(|x| x.as_bool()) { stream = s; }
+        }
+    }
+    if model.is_empty() && ct_lower.contains("multipart/form-data") { model = multipart_model(&body, &ct); }
+    if model.is_empty() && klisting > 0 {
+        let lq = klisting;
+        model = rdb(&state, move |c| Ok(c.query_row("SELECT model FROM listings WHERE id=?1", params![lq], |r| r.get::<_,String>(0)).unwrap_or_default())).await?;
+    }
+    if query.split('&').any(|kv| kv == "stream=true" || kv == "stream=1") { stream = true; }
+    if model.is_empty() { return Err(bad("missing_model", "缺少 model 字段或模型路径")); }
+    if !model_limits.is_empty() {
+        let allowed: Vec<&str> = model_limits.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+        if !allowed.iter().any(|m| *m == model) { return Err(err(StatusCode::FORBIDDEN, "model_not_allowed", "该令牌不允许调用此模型")); }
+    }
+    let cipher = state.cipher.clone();
+    let ip = client_ip(&h);
+    let inflight = acquire_limits(&state, key_id, kmaxc, krpm, &ip).await?;
+    let (base_url, enc_key, listing, channel_id) = route_model(&state, &model, klisting, &kgroup).await?;
+    let up_key = decrypt(&cipher, &enc_key)?;
+    let prompt_est = (body.len() / 4) as u64;
+    let hold_amt = estimate_hold(&state, &model, listing, prompt_est, 1024).await;
+    let (hold_id, hold) = take_hold(&state, uid, hold_amt).await?;
+    let relay_lid = listing.map(|l| l.0).unwrap_or(0);
+    let base_trim = base_url.trim_end_matches('/');
+    let root = base_trim.strip_suffix("/v1").unwrap_or(base_trim);
+    let up_path = if let Some(rest) = path.strip_prefix("/v1/") { format!("{}/{}", base_trim, rest) } else { format!("{}{}", root, path) };
+    let url = if query.is_empty() { up_path } else { format!("{}?{}", up_path, query) };
+    let mut rb = state.http.request(method.clone(), &url).timeout(Duration::from_secs(300));
+    if !ct.is_empty() { rb = rb.header("content-type", &ct); }
+    rb = rb.header("authorization", format!("Bearer {}", up_key));
+    if path.contains("/messages") { rb = rb.header("x-api-key", &up_key); }
+    if path.starts_with("/v1beta") { rb = rb.header("x-goog-api-key", &up_key); }
+    for name in ["anthropic-version", "accept", "openai-beta"] {
+        if let Some(v) = h.get(name).and_then(|v| v.to_str().ok()) { rb = rb.header(name, v); }
+    }
+    let t_start = Instant::now();
+    let resp = match rb.body(body).send().await {
+        Ok(r) => r,
+        Err(e) => {
+            let dur = (t_start.elapsed().as_millis() as i64).max(1);
+            record_relay(state.clone(), relay_lid, channel_id, model.clone(), 0, dur, dur, 0);
+            let u = Usage { prompt: prompt_est, completion: 0, cached: 0, cache_write: 0, cache_write_12h: 0 };
+            settle_usage(state.clone(), uid, key_id, model.clone(), listing, u, "failed".into(), hold_id.clone(), hold, true, dur, dur).await;
+            return Err(bad("upstream_unreachable", format!("上游连接失败: {}", e)));
+        }
+    };
+    let up_status = resp.status();
+    let ttfb_ms = (t_start.elapsed().as_millis() as i64).max(1);
+    if !up_status.is_success() {
+        let txt = resp.text().await.unwrap_or_default();
+        record_relay(state.clone(), relay_lid, channel_id, model.clone(), 0, ttfb_ms, ttfb_ms, 0);
+        let u = Usage { prompt: prompt_est, completion: 0, cached: 0, cache_write: 0, cache_write_12h: 0 };
+        settle_usage(state.clone(), uid, key_id, model.clone(), listing, u, "failed".into(), hold_id.clone(), hold, true, ttfb_ms, ttfb_ms).await;
+        return Err(err(StatusCode::BAD_GATEWAY, "upstream_error", format!("上游返回 {}: {}", up_status, txt.chars().take(300).collect::<String>())));
+    }
+    let out_ct = resp.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("application/json").to_string();
+    if !stream {
+        let bytes = resp.bytes().await.map_err(|_| bad("upstream_read", "读取上游响应失败"))?;
+        let mut u = Usage { prompt: 0, completion: 0, cached: 0, cache_write: 0, cache_write_12h: 0 };
+        if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes) { u = parse_usage(&v); }
+        if u.prompt == 0 && u.completion == 0 { u.prompt = prompt_est; }
+        let dur = (t_start.elapsed().as_millis() as i64).max(1);
+        record_relay(state.clone(), relay_lid, channel_id, model.clone(), 1, ttfb_ms, dur, u.completion as i64);
+        settle_usage(state.clone(), uid, key_id, model.clone(), listing, u, "ok".into(), hold_id.clone(), hold, false, ttfb_ms, dur).await;
+        return Ok(Response::builder().status(200).header("content-type", out_ct).body(axum::body::Body::from(bytes)).unwrap());
+    }
+    let usage = Arc::new(Mutex::new(None::<Usage>));
+    let resp_len = Arc::new(AtomicU64::new(0));
+    let done = Arc::new(AtomicBool::new(false));
+    let guard = StreamGuard { state: state.clone(), uid, key_id, model: model.clone(), listing, channel_id, t_start, ttfb_ms, usage: usage.clone(), resp_len: resp_len.clone(), prompt_est, done: done.clone(), hold_id: hold_id.clone(), hold, _inflight: inflight };
+    let st = state.clone(); let srec = state.clone(); let m = model.clone(); let mrec = model.clone(); let l = listing;
+    let inner = resp.bytes_stream().map(move |chunk| {
+        if let Ok(b) = &chunk {
+            resp_len.fetch_add(b.len() as u64, Ordering::Relaxed);
+            let text = String::from_utf8_lossy(b);
+            for line in text.lines() {
+                if let Some(data) = line.strip_prefix("data:") {
+                    let data = data.trim();
+                    if data == "[DONE]" || data.contains("\"message_stop\"") || data.contains("\"response.completed\"") {
+                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(data) {
+                            let nu = parse_usage(&v);
+                            if nu.prompt > 0 || nu.completion > 0 || nu.cached > 0 {
+                                let mut g = usage.lock().unwrap();
+                                let mut cur = g.unwrap_or(Usage { prompt: 0, completion: 0, cached: 0, cache_write: 0, cache_write_12h: 0 });
+                                cur.prompt = cur.prompt.max(nu.prompt); cur.completion = cur.completion.max(nu.completion); cur.cached = cur.cached.max(nu.cached);
+                                cur.cache_write = cur.cache_write.max(nu.cache_write); cur.cache_write_12h = cur.cache_write_12h.max(nu.cache_write_12h);
+                                *g = Some(cur);
+                            }
+                        }
+                        if !done.swap(true, Ordering::SeqCst) {
+                            let u = usage.lock().unwrap().unwrap_or(Usage { prompt: prompt_est, completion: resp_len.load(Ordering::Relaxed) / 4, cached: 0, cache_write: 0, cache_write_12h: 0 });
+                            let dur = (t_start.elapsed().as_millis() as i64).max(1);
+                            record_relay(srec.clone(), relay_lid, channel_id, mrec.clone(), 1, ttfb_ms, dur, u.completion as i64);
+                            let st = st.clone(); let m = m.clone(); let hid = hold_id.clone();
+                            tokio::spawn(async move { settle_usage(st, uid, key_id, m, l, u, "ok".into(), hid, hold, false, ttfb_ms, dur).await; });
+                        }
+                    } else if data.contains("usage") || data.contains("usageMetadata") {
+                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(data) {
+                            let nu = parse_usage(&v);
+                            if nu.prompt > 0 || nu.completion > 0 || nu.cached > 0 {
+                                let mut g = usage.lock().unwrap();
+                                let mut cur = g.unwrap_or(Usage { prompt: 0, completion: 0, cached: 0, cache_write: 0, cache_write_12h: 0 });
+                                cur.prompt = cur.prompt.max(nu.prompt); cur.completion = cur.completion.max(nu.completion); cur.cached = cur.cached.max(nu.cached);
+                                cur.cache_write = cur.cache_write.max(nu.cache_write); cur.cache_write_12h = cur.cache_write_12h.max(nu.cache_write_12h);
+                                *g = Some(cur);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        chunk
+    });
+    let out = async_stream::stream! {
+        let mut pin = std::pin::pin!(inner);
+        while let Some(c) = pin.next().await { yield c; }
+        drop(guard);
+    };
+    Ok(Response::builder().status(200).header("Content-Type", "text/event-stream").header("Cache-Control", "no-cache").body(axum::body::Body::from_stream(out)).unwrap())
 }
 
 // ---------- models / channels ----------
@@ -3898,6 +4161,58 @@ async fn setup_status(State(state): State<AppState>) -> Json<serde_json::Value> 
     Json(serde_json::json!({"default_admin":true,"must_change":must==1}))
 }
 
+#[derive(Deserialize)] struct TlsSettingsReq { #[serde(default)] auto_renew: Option<bool> }
+#[derive(Deserialize)] struct TlsCertReq { cert: String, key: String }
+fn tls_cert_meta(pem: &str) -> Option<serde_json::Value> {
+    let (_, p) = x509_parser::pem::parse_x509_pem(pem.as_bytes()).ok()?;
+    let cert = p.parse_x509().ok()?;
+    let nb = cert.validity().not_before.timestamp();
+    let na = cert.validity().not_after.timestamp();
+    Some(serde_json::json!({
+        "subject": cert.subject().to_string(),
+        "issuer": cert.issuer().to_string(),
+        "not_before": nb,
+        "not_after": na,
+        "days_left": (na - now()) / 86400
+    }))
+}
+async fn admin_tls_get(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    let mode = state.tls.get().map(|r| r.mode.clone()).unwrap_or_else(|| "off".into());
+    let auto = state.tls_auto_renew.load(Ordering::Relaxed) && mode == "acme";
+    let mut out = serde_json::json!({"mode":mode,"auto_renew":auto});
+    if let Some(rt) = state.tls.get() {
+        let pem = std::fs::read_to_string(&rt.cert_path).unwrap_or_default();
+        out["cert"] = tls_cert_meta(&pem).unwrap_or(serde_json::Value::Null);
+        out["domains"] = serde_json::json!(rt.domains);
+        out["staging"] = serde_json::json!(rt.staging);
+        out["cert_path"] = serde_json::json!(rt.cert_path.display().to_string());
+    }
+    Ok(Json(out))
+}
+async fn admin_tls_settings(State(state): State<AppState>, h: HeaderMap, Json(req): Json<TlsSettingsReq>) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    if let Some(v) = req.auto_renew {
+        state.tls_auto_renew.store(v, Ordering::Relaxed);
+        db(&state, move |c| { c.execute("INSERT INTO meta(key,value) VALUES('tls_auto_renew',?1) ON CONFLICT(key) DO UPDATE SET value=?1", params![if v { "1" } else { "0" }]).map_err(|_| internal("tls setting"))?; Ok(()) }).await?;
+    }
+    Ok(ok_msg("HTTPS 设置已保存"))
+}
+async fn admin_tls_cert(State(state): State<AppState>, h: HeaderMap, Json(req): Json<TlsCertReq>) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    let rt = state.tls.get().ok_or_else(|| bad("tls_disabled", "当前未启用内置 HTTPS"))?;
+    let cert = req.cert.trim().to_string();
+    let key = req.key.trim().to_string();
+    if cert.is_empty() || key.is_empty() || cert.len() > 262_144 || key.len() > 262_144 { return Err(bad("invalid_tls", "证书与私钥不能为空且需小于 256KB")); }
+    if !cert.contains("BEGIN CERTIFICATE") || !key.contains("PRIVATE KEY") { return Err(bad("invalid_tls", "需粘贴 PEM 格式证书链与私钥")); }
+    rt.config.reload_from_pem(cert.as_bytes().to_vec(), key.as_bytes().to_vec()).await.map_err(|e| bad("invalid_tls", format!("证书或私钥无效: {}", e)))?;
+    write_private(&rt.cert_path, cert.as_bytes(), false).map_err(|_| internal("write cert"))?;
+    write_private(&rt.key_path, key.as_bytes(), true).map_err(|_| internal("write key"))?;
+    state.tls_auto_renew.store(false, Ordering::Relaxed);
+    let _ = db(&state, |c| { c.execute("INSERT INTO meta(key,value) VALUES('tls_auto_renew','0') ON CONFLICT(key) DO UPDATE SET value='0'", []).map_err(|_| internal("tls setting"))?; Ok(()) }).await;
+    Ok(Json(serde_json::json!({"ok":true,"message":"证书已更换，自动续期已关闭","cert":tls_cert_meta(&cert)})))
+}
+
 // ---------- HTTPS / ACME ----------
 #[derive(Clone)]
 struct AcmeHttpState { challenges: Arc<tokio::sync::Mutex<HashMap<String, String>>>, redirect_host: String }
@@ -3984,11 +4299,12 @@ async fn acme_issue(
     challenges.lock().await.clear();
     Ok(())
 }
-async fn tls_renew_loop(domains: Vec<String>, email: String, staging: bool, directory: Option<String>, cert_path: PathBuf, key_path: PathBuf, account_path: PathBuf, challenges: Arc<tokio::sync::Mutex<HashMap<String, String>>>, config: RustlsConfig) {
+async fn tls_renew_loop(domains: Vec<String>, email: String, staging: bool, directory: Option<String>, cert_path: PathBuf, key_path: PathBuf, account_path: PathBuf, challenges: Arc<tokio::sync::Mutex<HashMap<String, String>>>, auto_renew: Arc<AtomicBool>, config: RustlsConfig) {
     let mut tick = tokio::time::interval(Duration::from_secs(12 * 3600));
     tick.tick().await;
     loop {
         tick.tick().await;
+        if !auto_renew.load(Ordering::Relaxed) { continue; }
         if !cert_needs_renew(&cert_path) { continue; }
         match acme_issue(&domains, &email, staging, directory.clone(), &cert_path, &key_path, &account_path, challenges.clone()).await {
             Ok(()) => {
@@ -4038,6 +4354,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let readers_n = std::env::var("GATEWAY_DB_READERS").ok().and_then(|s| s.parse::<usize>().ok()).unwrap_or(8).clamp(2, 64);
     let mut readers = Vec::new();
     for _ in 0..readers_n { readers.push(Mutex::new(open_conn(&db_path)?)); }
+    let _ = writer.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('tls_auto_renew','1')", []);
+    let tls_auto_renew = Arc::new(AtomicBool::new(meta_get(&writer, "tls_auto_renew") != 0));
     let pool = Arc::new(DbPool { w: Mutex::new(writer), r: readers, rr: AtomicUsize::new(0) });
     let state = AppState {
         db: pool.clone(),
@@ -4055,7 +4373,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         rpm: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
         ip_rpm: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
         data_dir: Arc::new(data_dir.clone()),
+        tls: Arc::new(std::sync::OnceLock::new()),
+        tls_auto_renew: tls_auto_renew.clone(),
     };
+    let state_for_tls = state.clone();
     // hourly expiry sweep for free-market listings (30-day TTL)
     {
         let pool = pool.clone();
@@ -4208,16 +4529,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/admin/announcements/{id}", put(announcements_edit).delete(announcements_delete))
         .route("/admin/announcements/{id}/status", post(announcements_status))
         .route("/admin/site", get(admin_site_get).put(admin_site_update))
+        .route("/admin/tls", get(admin_tls_get).post(admin_tls_settings))
+        .route("/admin/tls/cert", post(admin_tls_cert))
         .route("/admin/groups", get(admin_groups).post(admin_group_save))
         .route("/admin/groups/{name}", delete(admin_group_delete))
         .route("/admin/site/logo", put(admin_site_logo).delete(admin_site_logo_delete))
         .route("/admin/privacy/cleanup", post(privacy_cleanup))
         .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(60)));
     // relay proxy: long-lived SSE must NOT be bound by the 60s API timeout
-    let proxy = Router::new().route("/v1/chat/completions", post(proxy_chat));
+    let proxy = Router::new()
+        .route("/v1/chat/completions", post(proxy_chat))
+        .route("/v1/{*path}", any(proxy_generic))
+        .route("/v1beta/{*path}", any(proxy_generic))
+        .route("/mj/{*path}", any(proxy_generic));
     let mw_state = state.clone();
     let app = api.merge(proxy)
-        .layer(RequestBodyLimitLayer::new(2 * 1024 * 1024))
+        .layer(RequestBodyLimitLayer::new(32 * 1024 * 1024))
         .layer(axum::middleware::from_fn_with_state(mw_state, ip_ban_mw))
         .fallback(get(spa_fallback))
         .with_state(state);
@@ -4251,6 +4578,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             }
         }
         let config = RustlsConfig::from_pem_file(&cert_path, &key_path).await.map_err(|e| format!("load TLS cert/key failed: {e}"))?;
+        let rt = TlsRuntime { config: config.clone(), cert_path: cert_path.clone(), key_path: key_path.clone(), mode: tls_mode.clone(), domains: domains.clone(), email: email.clone(), staging, directory: directory.clone(), account_path: account_path.clone(), challenges: challenges.clone() };
+        let _ = state_for_tls.tls.set(Arc::new(rt));
         if tls_mode == "acme" {
             let domains2 = domains.clone();
             let email2 = email.clone();
@@ -4258,7 +4587,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             let config2 = config.clone();
             let challenges2 = challenges.clone();
             let cert2 = cert_path.clone(); let key2 = key_path.clone(); let account2 = account_path.clone();
-            tokio::spawn(async move { tls_renew_loop(domains2, email2, staging, directory2, cert2, key2, account2, challenges2, config2).await; });
+            let auto2 = state_for_tls.tls_auto_renew.clone();
+            tokio::spawn(async move { tls_renew_loop(domains2, email2, staging, directory2, cert2, key2, account2, challenges2, auto2, config2).await; });
         }
         tracing::info!(address=%tls_addr, mode=%tls_mode, "gateway listening (https)");
         let handle = axum_server::Handle::new();

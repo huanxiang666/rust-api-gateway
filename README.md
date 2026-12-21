@@ -99,6 +99,21 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
 
+## v0.24 新增（后台 HTTPS 证书管理、多协议代理）
+
+- **后台 HTTPS 证书管理**：管理员「站点设置」新增 HTTPS 证书面板，可查看当前模式、域名、证书主体/签发者/到期时间/剩余天数；可开启或关闭 ACME 自动续期；可粘贴 PEM 证书链与私钥在线更换证书，使用 `RustlsConfig::reload_from_pem` 热加载，无需重启；更换自有证书后自动续期自动关闭。ACME 模式默认开启自动续期，文件证书模式关闭开关。
+- **多协议代理**：新增通用协议透传层，除 `/v1/chat/completions` 外支持：
+  - `/v1/completions`、`/v1/responses`（HTTP）、`/v1/responses/compact`
+  - Anthropic 原生 `/v1/messages`（支持 `x-api-key` 认证）
+  - Gemini 原生 `/v1beta/models/{model}:generateContent`、`:streamGenerateContent`、`/v1beta/models`
+  - `/v1/images/generations`、`/v1/images/edits`、`/v1/audio/speech`、`/v1/audio/transcriptions`、`/v1/audio/translations`
+  - `/v1/embeddings`、`/v1/rerank`、`/v1/moderations`
+  - `/v1/tasks/{pluginKey}`、`/mj/*` 等通用路径按上游原样透传（请求需带 `model` 或令牌绑定上架模型）
+  - 请求体上限提升至 32MB，支持图片/音频上传
+- **计费**：统一解析 OpenAI Chat/Completions/Responses、Anthropic Messages、Gemini `usageMetadata` 的输入/输出/缓存 token；流式 SSE 逐事件解析 usage；图片/音频/按次模型按模型 `per_call_price` 计费；无 usage 的接口按请求体估算输入 token 兜底
+- **未实现**：WebSocket 升级（`/v1/realtime`、`/v1/responses` WS）返回 501；`/v1/files`、`/v1/fine-tunes`、`/v1/images/variations` 明确返回 501（与 New API 的明确未实现项一致）；异步任务/插件路径只做通用透传，不包含 Midjourney/Sora/可灵等专用任务编排
+- **测试**：`cargo test` 23 项通过；本地验证 embeddings/messages/responses/completions/Gemini/images/audio/rerank/moderations 计费与 SSE 流式，及 TLS 文件证书在线更换
+
 ## v0.23 新增（CDK 充值、减免语义、批量减免、账单色彩、数据清理修复）
 
 - **删除用户数据清理**：注销/自动清理用户时删除其 ledger、sessions、holds、listing_votes、purchases、cross_quotes，并置空 bills 的 user_id；启动时清理孤儿流水，避免用户 ID 复用后看到旧余额流水
