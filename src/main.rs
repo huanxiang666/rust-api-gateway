@@ -294,6 +294,8 @@ fn init_db(conn: &Connection) -> rusqlite::Result<()> {
         ("bills", "billing_mode", "TEXT DEFAULT 'token'"),
         ("users", "last_ip", "TEXT DEFAULT ''"),
         ("users", "referred_by", "INTEGER DEFAULT 0"),
+        ("models", "discount", "INTEGER DEFAULT 100"),
+        ("listings", "discount", "INTEGER DEFAULT 100"),
     ];
     for (table, col, def) in migrations {
         let has: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM pragma_table_info('{}') WHERE name='{}'", table, col), [], |r| r.get(0)).unwrap_or(0);
@@ -425,6 +427,7 @@ const SITE_DEFAULTS: &[(&str, &str)] = &[
     ("download_links_en", "DSH Official|https://github.com/deepseek-ai|Official releases\nDSH Community|https://github.com/huanxiang666|Community builds and discussion\nCC Switch|https://github.com/farion1231/cc-switch/releases|Claude Code profile switcher\nGitHub|https://github.com/huanxiang666/rust-api-gateway|Source, issues and releases"),
     ("terms", "使用本站即表示你同意以下条款。\n\n一、账号\n你需要妥善保管账号与 API Key，因泄露造成的损失由账号持有人承担。\n\n二、计费\n所有调用按模型单价以美元计费，费用从账户余额扣除。价格以模型广场展示为准。\n\n三、市场\n玩家市场由上架者提供渠道，平台按约定比例分成并收取服务费；发布内容须合法合规。\n\n四、隐私\n本站不记录请求正文，账单与日志保留 60 天后自动删除。\n\n五、变更\n本站可随时调整条款与价格，重大变更将在公告中通知。"),
     ("api_base_urls", ""),
+    ("season_theme", "auto"),
 ];
 fn add_ledger(conn: &Connection, user: i64, delta: i64, kind: &str, note: &str, refid: i64) -> R<()> {
     let bal: i64 = conn.query_row("SELECT points FROM users WHERE id=?1", params![user], |r| r.get(0)).map_err(|_| notfound("用户不存在"))?;
@@ -488,9 +491,16 @@ fn norm_limits(s: &str) -> String {
 fn token_status(active: i64, expired_at: i64, quota_limit: i64, quota_used: i64, t: i64) -> &'static str {
     if active != 1 { "disabled" } else if expired_at > 0 && expired_at <= t { "expired" } else if quota_limit > 0 && quota_used >= quota_limit { "exhausted" } else { "active" }
 }
-#[derive(Deserialize)] struct ModelReq { id: String, name: String, #[serde(default)] description: String, #[serde(default)] provider: String, input_price: i64, output_price: i64, #[serde(default = "dflt_currency")] currency: String, #[serde(default)] minor_digits: i64, #[serde(default = "dflt_true")] enabled: bool, #[serde(default)] cache_read_price: i64, #[serde(default)] cache_write_price: i64, #[serde(default)] offpeak_input_price: i64, #[serde(default)] offpeak_output_price: i64, #[serde(default)] offpeak_start: i64, #[serde(default)] offpeak_end: i64, #[serde(default)] cache_write_12h_price: i64, #[serde(default)] enable_groups: Vec<String>, #[serde(default)] tiers: Vec<ModelTier>, #[serde(default)] billing_mode: String, #[serde(default)] per_call_price: i64, #[serde(default)] category: String }
+#[derive(Deserialize)] struct ModelReq { id: String, name: String, #[serde(default)] description: String, #[serde(default)] provider: String, input_price: i64, output_price: i64, #[serde(default = "dflt_currency")] currency: String, #[serde(default)] minor_digits: i64, #[serde(default = "dflt_true")] enabled: bool, #[serde(default)] cache_read_price: i64, #[serde(default)] cache_write_price: i64, #[serde(default)] offpeak_input_price: i64, #[serde(default)] offpeak_output_price: i64, #[serde(default)] offpeak_start: i64, #[serde(default)] offpeak_end: i64, #[serde(default)] cache_write_12h_price: i64, #[serde(default)] enable_groups: Vec<String>, #[serde(default)] tiers: Vec<ModelTier>, #[serde(default)] billing_mode: String, #[serde(default)] per_call_price: i64, #[serde(default)] category: String, #[serde(default = "dflt_discount")] discount: i64 }
 fn dflt_currency() -> String { "USD".into() }
 fn dflt_true() -> bool { true }
+fn dflt_discount() -> i64 { 100 }
+fn apply_discount(v: i64, d: i64) -> i64 {
+    if v <= 0 { return 0; }
+    let d = if (1..=100).contains(&d) { d } else { 100 };
+    if d == 100 { v } else { ((v as i128 * d as i128 + 99) / 100) as i64 }
+}
+fn discount_ok(d: i64) -> bool { (1..=100).contains(&d) }
 #[derive(Deserialize)] struct CatalogReq { models: Vec<ModelReq> }
 #[derive(Deserialize)] struct TransferReq { to_username: String, amount: i64, note: String }
 #[derive(Deserialize)] struct PointsReq { delta: i64, note: String }
@@ -832,7 +842,7 @@ async fn admin_adjust_points(State(state): State<AppState>, h: HeaderMap, Path(i
     Ok(ok_msg("积分已调整"))
 }
 // ---------- marketplace: official (buyout) + free (relay channels) ----------
-#[derive(Deserialize)] struct FreeListingReq { title: String, base_url: String, key: String, model: String, #[serde(default)] input_price: i64, #[serde(default)] output_price: i64, #[serde(default)] cache_read_price: i64, #[serde(default)] billing_mode: String, #[serde(default)] per_call_price: i64, #[serde(default)] offpeak_input_price: i64, #[serde(default)] offpeak_output_price: i64, #[serde(default)] offpeak_start: i64, #[serde(default)] offpeak_end: i64 }
+#[derive(Deserialize)] struct FreeListingReq { title: String, base_url: String, key: String, model: String, #[serde(default)] input_price: i64, #[serde(default)] output_price: i64, #[serde(default)] cache_read_price: i64, #[serde(default)] billing_mode: String, #[serde(default)] per_call_price: i64, #[serde(default)] offpeak_input_price: i64, #[serde(default)] offpeak_output_price: i64, #[serde(default)] offpeak_start: i64, #[serde(default)] offpeak_end: i64, #[serde(default = "dflt_discount")] discount: i64 }
 #[derive(Deserialize)] struct PricePreviewReq { base_url: String, key: String, model: String }
 #[derive(Deserialize)] struct MarketUpstreamReq { base_url: String, key: String }
 async fn market_upstream_models(State(state): State<AppState>, h: HeaderMap, Json(req): Json<MarketUpstreamReq>) -> R<Json<serde_json::Value>> {
@@ -858,7 +868,7 @@ async fn market_upstream_models(State(state): State<AppState>, h: HeaderMap, Jso
     Ok(Json(serde_json::json!({"models":models,"count":count})))
 }
 #[derive(Deserialize)] struct ChannelImportReq { models: Vec<String>, #[serde(default)] replace: bool, #[serde(default)] update_prices: bool, #[serde(default)] price_ratio: f64 }
-#[derive(Deserialize)] struct PriceSyncReq { #[serde(default)] ratio: f64, #[serde(default)] dry_run: bool }
+#[derive(Deserialize)] struct PriceSyncReq { #[serde(default)] ratio: f64, #[serde(default)] dry_run: bool, #[serde(default)] discount: Option<i64> }
 #[derive(Deserialize)] struct AnnouncementReq { title: String, content: String, level: String, pinned: bool }
 
 async fn market_official_list(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
@@ -876,19 +886,19 @@ async fn market_official_list(State(state): State<AppState>) -> R<Json<serde_jso
 async fn market_free_list(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
     rdb(&state, |c| {
         let cut = now() - 86400;
-        let mut stmt = c.prepare("SELECT l.id,l.title,l.base_url,l.model,l.usage,l.expires_at,l.created_at,u.username,COALESCE(l.input_price,0),COALESCE(l.output_price,0),COALESCE(h.ok,0),COALESCE(h.n,0),COALESCE(l.cache_read_price,0),COALESCE(l.billing_mode,'token'),COALESCE(l.per_call_price,0),COALESCE(l.offpeak_input_price,0),COALESCE(l.offpeak_output_price,0),COALESCE(l.offpeak_start,0),COALESCE(l.offpeak_end,0),COALESCE(l.likes,0),COALESCE(l.dislikes,0),COALESCE(u.shop_enabled,1),COALESCE(u.deposit,0) FROM listings l JOIN users u ON u.id=l.seller_id LEFT JOIN (SELECT listing_id,SUM(ok) ok,COUNT(*) n FROM relay_events WHERE created_at>=?1 GROUP BY listing_id) h ON h.listing_id=l.id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?2 ORDER BY l.usage DESC, l.id DESC LIMIT ?3").map_err(|_| internal("q"))?;
+        let mut stmt = c.prepare("SELECT l.id,l.title,l.base_url,l.model,l.usage,l.expires_at,l.created_at,u.username,COALESCE(l.input_price,0),COALESCE(l.output_price,0),COALESCE(h.ok,0),COALESCE(h.n,0),COALESCE(l.cache_read_price,0),COALESCE(l.billing_mode,'token'),COALESCE(l.per_call_price,0),COALESCE(l.offpeak_input_price,0),COALESCE(l.offpeak_output_price,0),COALESCE(l.offpeak_start,0),COALESCE(l.offpeak_end,0),COALESCE(l.likes,0),COALESCE(l.dislikes,0),COALESCE(u.shop_enabled,1),COALESCE(u.deposit,0),COALESCE(l.discount,100) FROM listings l JOIN users u ON u.id=l.seller_id LEFT JOIN (SELECT listing_id,SUM(ok) ok,COUNT(*) n FROM relay_events WHERE created_at>=?1 GROUP BY listing_id) h ON h.listing_id=l.id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?2 ORDER BY l.usage DESC, l.id DESC LIMIT ?3").map_err(|_| internal("q"))?;
         let rows = stmt.query_map(params![cut, now(), FREE_LISTING_CAP], |r| {
             let ok: i64 = r.get(10)?; let n: i64 = r.get(11)?;
             let id: i64 = r.get(0)?; let created: i64 = r.get(6)?;
-            let likes: i64 = r.get(19)?; let dislikes: i64 = r.get(20)?;
+            let likes: i64 = r.get(19)?; let dislikes: i64 = r.get(20)?; let disc: i64 = r.get(23)?;
             let good = if likes + dislikes > 0 { Some(likes as f64 / (likes + dislikes) as f64) } else { None };
             Ok(serde_json::json!({
                 "id":id,"code":format!("F{}-{}", created, id),"title":r.get::<_,String>(1)?,"base_url":r.get::<_,String>(2)?,"model":r.get::<_,String>(3)?,
                 "usage":r.get::<_,i64>(4)?,"expires_at":r.get::<_,i64>(5)?,"created_at":created,"seller":r.get::<_,String>(7)?,
-                "input_price":r.get::<_,i64>(8)?,"output_price":r.get::<_,i64>(9)?,"requests_24h":n,"success_rate":if n>0{Some(ok as f64/n as f64)}else{None},
-                "cache_read_price":r.get::<_,i64>(12)?,"billing_mode":r.get::<_,String>(13)?,"per_call_price":r.get::<_,i64>(14)?,
-                "offpeak_input_price":r.get::<_,i64>(15)?,"offpeak_output_price":r.get::<_,i64>(16)?,"offpeak_start":r.get::<_,i64>(17)?,"offpeak_end":r.get::<_,i64>(18)?,
-                "likes":likes,"dislikes":dislikes,"good_rate":good,"shop_enabled":r.get::<_,i64>(21)?==1,"deposit":r.get::<_,i64>(22)?
+                "input_price":apply_discount(r.get::<_,i64>(8)?,disc),"output_price":apply_discount(r.get::<_,i64>(9)?,disc),"requests_24h":n,"success_rate":if n>0{Some(ok as f64/n as f64)}else{None},
+                "cache_read_price":apply_discount(r.get::<_,i64>(12)?,disc),"billing_mode":r.get::<_,String>(13)?,"per_call_price":apply_discount(r.get::<_,i64>(14)?,disc),
+                "offpeak_input_price":apply_discount(r.get::<_,i64>(15)?,disc),"offpeak_output_price":apply_discount(r.get::<_,i64>(16)?,disc),"offpeak_start":r.get::<_,i64>(17)?,"offpeak_end":r.get::<_,i64>(18)?,
+                "likes":likes,"dislikes":dislikes,"good_rate":good,"shop_enabled":r.get::<_,i64>(21)?==1,"deposit":r.get::<_,i64>(22)?,"discount":r.get::<_,i64>(23)?
             }))
         }).map_err(|_| internal("q"))?;
         let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
@@ -917,6 +927,7 @@ async fn market_free_create(State(state): State<AppState>, h: HeaderMap, Json(re
     if bmode == "per_call" && req.per_call_price <= 0 { return Err(bad("price_required", "按次计费需填写单次价格，0 价不能上架")); }
     if bmode == "token" && (req.input_price <= 0 || req.output_price <= 0) { return Err(bad("price_required", "请填写输入与输出价格（美元 / 百万 Token），0 价不能上架")); }
     if !(0..=23).contains(&req.offpeak_start) || !(0..=23).contains(&req.offpeak_end) { return Err(bad("invalid_offpeak", "谷时小时需在 0–23 之间")); }
+    if !discount_ok(req.discount) { return Err(bad("invalid_discount", "折扣需为 1–100（100=原价，80=8折）")); }
     let cipher = state.cipher.clone();
     let enc = encrypt(&cipher, req.key.trim());
     let (title, base_url) = (model.clone(), req.base_url);
@@ -930,7 +941,7 @@ async fn market_free_create(State(state): State<AppState>, h: HeaderMap, Json(re
         let mine: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE seller_id=?1 AND kind='free' AND status='active' AND expires_at>?2", params![uid, now()], |r| r.get(0)).unwrap_or(0);
         if mine >= FREE_USER_CAP { return Err(conflict("每位玩家最多上架 5 个模型")); }
         let exp = now() + FREE_LISTING_DAYS * 86400;
-        c.execute("INSERT INTO listings(seller_id,kind,title,base_url,enc_key,model,usage,status,expires_at,created_at,input_price,output_price,cache_read_price,billing_mode,per_call_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end) VALUES(?1,'free',?2,?3,?4,?5,0,'active',?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)", params![uid, title, base_url, enc, model, exp, now(), ip, op, cr, bmode, pc, oi, oo, os, oe]).map_err(|_| internal("create free"))?;
+        c.execute("INSERT INTO listings(seller_id,kind,title,base_url,enc_key,model,usage,status,expires_at,created_at,input_price,output_price,cache_read_price,billing_mode,per_call_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,discount) VALUES(?1,'free',?2,?3,?4,?5,0,'active',?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)", params![uid, title, base_url, enc, model, exp, now(), ip, op, cr, bmode, pc, oi, oo, os, oe, req.discount]).map_err(|_| internal("create free"))?;
         Ok(c.last_insert_rowid())
     }).await?;
     Ok(Json(serde_json::json!({"id":id,"code":format!("F{}-{}", now(), id),"expires_days":FREE_LISTING_DAYS})))
@@ -1220,8 +1231,8 @@ async fn estimate_hold(state: &AppState, model: &str, listing: Option<(i64, i64)
     let mq = model.to_string();
     let lq = listing.map(|l| l.0);
     let vals = rdb(state, move |c| {
-        let mrow = c.query_row("SELECT input_price,output_price,cache_read_price,cache_write_price,cache_write_12h_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,tiers,billing_mode,per_call_price FROM models WHERE id=?1", params![mq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,i64>(6)?, r.get::<_,i64>(7)?, r.get::<_,i64>(8)?, r.get::<_,String>(9)?, r.get::<_,String>(10)?, r.get::<_,i64>(11)?))).ok();
-        let (mut ip, mut op, mut cpr, mut cpw, mut cp12, off_in, off_out, off_start, off_end, tiers_json, bmode, bper) = match mrow { Some(v) => v, None => (0,0,0,0,0,0,0,0,0,"[]".into(),"token".into(),0) };
+        let mrow = c.query_row("SELECT input_price,output_price,cache_read_price,cache_write_price,cache_write_12h_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,tiers,billing_mode,per_call_price,COALESCE(discount,100) FROM models WHERE id=?1", params![mq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,i64>(6)?, r.get::<_,i64>(7)?, r.get::<_,i64>(8)?, r.get::<_,String>(9)?, r.get::<_,String>(10)?, r.get::<_,i64>(11)?, r.get::<_,i64>(12)?))).ok();
+        let (mut ip, mut op, mut cpr, mut cpw, mut cp12, off_in, off_out, off_start, off_end, tiers_json, bmode, bper, mut discount) = match mrow { Some(v) => v, None => (0,0,0,0,0,0,0,0,0,"[]".into(),"token".into(),0,100) };
         let mut per_call = if bmode == "per_call" && bper > 0 { bper } else { 0 };
         if per_call == 0 {
             let tiers: Vec<ModelTier> = serde_json::from_str(&tiers_json).unwrap_or_default();
@@ -1230,8 +1241,9 @@ async fn estimate_hold(state: &AppState, model: &str, listing: Option<(i64, i64)
             }
         }
         if let Some(lid) = lq {
-            let lrow = c.query_row("SELECT input_price,output_price,cache_read_price,billing_mode,per_call_price FROM listings WHERE id=?1", params![lid], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,String>(3)?, r.get::<_,i64>(4)?))).ok();
-            if let Some((lip, lop, lcr, lm, lp)) = lrow {
+            let lrow = c.query_row("SELECT input_price,output_price,cache_read_price,billing_mode,per_call_price,COALESCE(discount,100) FROM listings WHERE id=?1", params![lid], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,String>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?))).ok();
+            if let Some((lip, lop, lcr, lm, lp, ldisc)) = lrow {
+                discount = ldisc;
                 if lm == "per_call" && lp > 0 { per_call = lp; }
                 else {
                     if lip > 0 { ip = lip; }
@@ -1241,13 +1253,13 @@ async fn estimate_hold(state: &AppState, model: &str, listing: Option<(i64, i64)
                 }
             }
         }
-        Ok((per_call, ip, op, cpr, cpw, cp12, off_in, off_out, off_start, off_end))
-    }).await.unwrap_or((0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
-    let (per_call, ip, op, cpr, cpw, cp12, off_in, off_out, _os, _oe) = vals;
-    if per_call > 0 { return per_call; }
+        Ok((per_call, ip, op, cpr, cpw, cp12, off_in, off_out, off_start, off_end, discount))
+    }).await.unwrap_or((0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100));
+    let (per_call, ip, op, cpr, cpw, cp12, off_in, off_out, _os, _oe, discount) = vals;
+    if per_call > 0 { return apply_discount(per_call, discount).max(1); }
     let ps = PriceSet { input: ip, output: op, cache_read: cpr, cache_write: cpw, cache_write_12h: cp12, off_in, off_out, off_start: 0, off_end: 0 };
     let u = Usage { prompt, completion: max_tokens, cached: 0, cache_write: 0, cache_write_12h: 0 };
-    compute_cost_micro(&ps, 0, &u).max(1)
+    apply_discount(compute_cost_micro(&ps, 0, &u), discount).max(1)
 }
 async fn take_hold(state: &AppState, uid: i64, hold: i64) -> R<(String, i64)> {
     if hold <= 0 { return Ok((String::new(), 0)); }
@@ -1273,8 +1285,8 @@ async fn take_hold(state: &AppState, uid: i64, hold: i64) -> R<(String, i64)> {
 async fn settle_usage(state: AppState, uid: i64, key_id: i64, model: String, listing: Option<(i64, i64)>, usage: Usage, status: String, hold_id: String, hold: i64, failure: bool, ttfb_ms: i64, duration_ms: i64) {
     let _ = db(&state, move |c| {
         let hour = (now() % 86400) / 3600;
-        let mrow = c.query_row("SELECT input_price,output_price,cache_read_price,cache_write_price,cache_write_12h_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,tiers,billing_mode,per_call_price FROM models WHERE id=?1", params![model], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,i64>(6)?, r.get::<_,i64>(7)?, r.get::<_,i64>(8)?, r.get::<_,String>(9)?, r.get::<_,String>(10)?, r.get::<_,i64>(11)?)));
-        let (mut ip, mut op, mut cpr, mut cpw, mut cp12, off_in, off_out, off_start, off_end, tiers_json, bmode, bper) = match mrow { Ok(v) => v, Err(_) => (0,0,0,0,0,0,0,0,0,"[]".to_string(),"token".into(),0) };
+        let mrow = c.query_row("SELECT input_price,output_price,cache_read_price,cache_write_price,cache_write_12h_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,tiers,billing_mode,per_call_price,COALESCE(discount,100) FROM models WHERE id=?1", params![model], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,i64>(6)?, r.get::<_,i64>(7)?, r.get::<_,i64>(8)?, r.get::<_,String>(9)?, r.get::<_,String>(10)?, r.get::<_,i64>(11)?, r.get::<_,i64>(12)?)));
+        let (mut ip, mut op, mut cpr, mut cpw, mut cp12, off_in, off_out, off_start, off_end, tiers_json, bmode, bper, mut discount) = match mrow { Ok(v) => v, Err(_) => (0,0,0,0,0,0,0,0,0,"[]".to_string(),"token".into(),0,100) };
         let mut per_call = if bmode == "per_call" && bper > 0 { bper } else { 0 };
         if per_call == 0 {
             let tiers: Vec<ModelTier> = serde_json::from_str(&tiers_json).unwrap_or_default();
@@ -1283,8 +1295,9 @@ async fn settle_usage(state: AppState, uid: i64, key_id: i64, model: String, lis
             }
         }
         if let Some((lid, _seller)) = listing {
-            let lrow = c.query_row("SELECT input_price,output_price,cache_read_price,billing_mode,per_call_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end FROM listings WHERE id=?1", params![lid], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,String>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,i64>(6)?, r.get::<_,i64>(7)?, r.get::<_,i64>(8)?))).ok();
-            if let Some((lip, lop, lcr, lm, lp, lo_in, lo_out, lo_start, lo_end)) = lrow {
+            let lrow = c.query_row("SELECT input_price,output_price,cache_read_price,billing_mode,per_call_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,COALESCE(discount,100) FROM listings WHERE id=?1", params![lid], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,String>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,i64>(6)?, r.get::<_,i64>(7)?, r.get::<_,i64>(8)?, r.get::<_,i64>(9)?))).ok();
+            if let Some((lip, lop, lcr, lm, lp, lo_in, lo_out, lo_start, lo_end, ldisc)) = lrow {
+                discount = ldisc;
                 if lm == "per_call" && lp > 0 { per_call = lp; }
                 else {
                     if lip > 0 { ip = lip; }
@@ -1301,7 +1314,9 @@ async fn settle_usage(state: AppState, uid: i64, key_id: i64, model: String, lis
         if failure {
             let pct: i64 = c.query_row("SELECT value FROM meta WHERE key='failure_fee_pct'", [], |r| r.get::<_,String>(0)).ok().and_then(|s| s.parse().ok()).unwrap_or(20).clamp(0, 100);
             let base = if per_call > 0 { per_call } else { compute_cost_micro(&ps, hour, &Usage { prompt: usage.prompt, completion: 0, cached: 0, cache_write: 0, cache_write_12h: 0 }) };
-            cost = base.saturating_mul(pct) / 100;
+            cost = apply_discount(base, discount).saturating_mul(pct) / 100;
+        } else {
+            cost = apply_discount(cost, discount);
         }
         let bal: i64 = c.query_row("SELECT points FROM users WHERE id=?1", params![uid], |r| r.get(0)).unwrap_or(0);
         // The hold is only a reservation, never a cap on the real cost: release it and charge
@@ -1779,21 +1794,22 @@ fn official_models_json(c: &rusqlite::Connection, cutoff: i64) -> rusqlite::Resu
             }
         }
     }
-    let mut stmt = c.prepare("SELECT id,name,description,provider,input_price,output_price,currency,minor_digits,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,cache_write_12h_price,enable_groups,tiers,billing_mode,per_call_price,category FROM models WHERE enabled=1 AND (input_price>0 OR output_price>0 OR per_call_price>0) ORDER BY provider, id")?;
+    let mut stmt = c.prepare("SELECT id,name,description,provider,input_price,output_price,currency,minor_digits,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,cache_write_12h_price,enable_groups,tiers,billing_mode,per_call_price,category,COALESCE(discount,100) FROM models WHERE enabled=1 AND (input_price>0 OR output_price>0 OR per_call_price>0) ORDER BY provider, id")?;
     let rows = stmt.query_map([], |r| {
         let id: String = r.get(0)?;
         let eg: String = r.get(15)?; let tj: String = r.get(16)?;
         let enable_groups: Vec<String> = serde_json::from_str(&eg).unwrap_or_default();
-        let tiers: Vec<ModelTier> = serde_json::from_str(&tj).unwrap_or_default();
+        let disc: i64 = r.get::<_,i64>(20)?;
+        let tiers: Vec<ModelTier> = serde_json::from_str::<Vec<ModelTier>>(&tj).unwrap_or_default().into_iter().map(|mut t| { t.input_price=apply_discount(t.input_price,disc); t.output_price=apply_discount(t.output_price,disc); t.cache_read_price=apply_discount(t.cache_read_price,disc); t.cache_write_price=apply_discount(t.cache_write_price,disc); t.cache_write_12h_price=apply_discount(t.cache_write_12h_price,disc); t }).collect();
         let (ut, ur) = umap.get(&id).copied().unwrap_or((0, 0));
         let channels = chmap.get(&id).cloned().unwrap_or_default();
         Ok(serde_json::json!({
             "id":id,"name":r.get::<_,String>(1)?,"description":r.get::<_,String>(2)?,"provider":r.get::<_,String>(3)?,
-            "input_price_per_million":r.get::<_,i64>(4)?,"output_price_per_million":r.get::<_,i64>(5)?,"currency":r.get::<_,String>(6)?,"currency_minor_digits":r.get::<_,i64>(7)?,
-            "cache_read_price":r.get::<_,i64>(8)?,"cache_write_price":r.get::<_,i64>(9)?,
-            "offpeak_input_price":r.get::<_,i64>(10)?,"offpeak_output_price":r.get::<_,i64>(11)?,"offpeak_start":r.get::<_,i64>(12)?,"offpeak_end":r.get::<_,i64>(13)?,
-            "cache_write_12h_price":r.get::<_,i64>(14)?,"enable_groups":enable_groups,"tiers":tiers,
-            "billing_mode":r.get::<_,String>(17)?,"per_call_price":r.get::<_,i64>(18)?,"category":r.get::<_,String>(19)?,
+            "input_price_per_million":apply_discount(r.get::<_,i64>(4)?,disc),"output_price_per_million":apply_discount(r.get::<_,i64>(5)?,disc),"currency":r.get::<_,String>(6)?,"currency_minor_digits":r.get::<_,i64>(7)?,
+            "cache_read_price":apply_discount(r.get::<_,i64>(8)?,disc),"cache_write_price":apply_discount(r.get::<_,i64>(9)?,disc),
+            "offpeak_input_price":apply_discount(r.get::<_,i64>(10)?,disc),"offpeak_output_price":apply_discount(r.get::<_,i64>(11)?,disc),"offpeak_start":r.get::<_,i64>(12)?,"offpeak_end":r.get::<_,i64>(13)?,
+            "cache_write_12h_price":apply_discount(r.get::<_,i64>(14)?,disc),"enable_groups":enable_groups,"tiers":tiers,
+            "billing_mode":r.get::<_,String>(17)?,"per_call_price":apply_discount(r.get::<_,i64>(18)?,disc),"category":r.get::<_,String>(19)?,"discount":disc,
             "source":"official","channels":channels,"usage_30d":ut,"requests_30d":ur
         }))
     })?;
@@ -1824,17 +1840,18 @@ async fn public_plaza(State(state): State<AppState>) -> R<Json<serde_json::Value
     let t = now();
     rdb(&state, move |c| {
         let mut data = official_models_json(c, cutoff).map_err(|_| internal("q"))?;
-        let mut ps = c.prepare("SELECT l.id,l.model,l.title,u.username,COALESCE(l.input_price,0),COALESCE(l.output_price,0),COALESCE(l.cache_read_price,0),COALESCE(l.billing_mode,'token'),COALESCE(l.per_call_price,0),COALESCE(l.offpeak_input_price,0),COALESCE(l.offpeak_output_price,0),COALESCE(l.offpeak_start,0),COALESCE(l.offpeak_end,0),COALESCE(l.usage,0),(SELECT COALESCE(SUM(e.tokens),0) FROM relay_events e WHERE e.listing_id=l.id AND e.created_at>=?2),(SELECT COUNT(*) FROM relay_events e WHERE e.listing_id=l.id AND e.created_at>=?2) FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?1 ORDER BY l.usage DESC, l.id DESC LIMIT 1000").map_err(|_| internal("q"))?;
+        let mut ps = c.prepare("SELECT l.id,l.model,l.title,u.username,COALESCE(l.input_price,0),COALESCE(l.output_price,0),COALESCE(l.cache_read_price,0),COALESCE(l.billing_mode,'token'),COALESCE(l.per_call_price,0),COALESCE(l.offpeak_input_price,0),COALESCE(l.offpeak_output_price,0),COALESCE(l.offpeak_start,0),COALESCE(l.offpeak_end,0),COALESCE(l.usage,0),(SELECT COALESCE(SUM(e.tokens),0) FROM relay_events e WHERE e.listing_id=l.id AND e.created_at>=?2),(SELECT COUNT(*) FROM relay_events e WHERE e.listing_id=l.id AND e.created_at>=?2),COALESCE(l.discount,100) FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?1 ORDER BY l.usage DESC, l.id DESC LIMIT 1000").map_err(|_| internal("q"))?;
         let players = ps.query_map(params![t, cutoff], |r| {
             let model: String = r.get(1)?;
             let seller: String = r.get(3)?;
+            let disc: i64 = r.get(16)?;
             Ok(serde_json::json!({
                 "id":model,"name":model,"description":r.get::<_,String>(2)?,"provider":seller,
-                "input_price_per_million":r.get::<_,i64>(4)?,"output_price_per_million":r.get::<_,i64>(5)?,"currency":"USD","currency_minor_digits":0,
-                "cache_read_price":r.get::<_,i64>(6)?,"cache_write_price":0,
-                "offpeak_input_price":r.get::<_,i64>(9)?,"offpeak_output_price":r.get::<_,i64>(10)?,"offpeak_start":r.get::<_,i64>(11)?,"offpeak_end":r.get::<_,i64>(12)?,
+                "input_price_per_million":apply_discount(r.get::<_,i64>(4)?,disc),"output_price_per_million":apply_discount(r.get::<_,i64>(5)?,disc),"currency":"USD","currency_minor_digits":0,
+                "cache_read_price":apply_discount(r.get::<_,i64>(6)?,disc),"cache_write_price":0,
+                "offpeak_input_price":apply_discount(r.get::<_,i64>(9)?,disc),"offpeak_output_price":apply_discount(r.get::<_,i64>(10)?,disc),"offpeak_start":r.get::<_,i64>(11)?,"offpeak_end":r.get::<_,i64>(12)?,
                 "cache_write_12h_price":0,"enable_groups":[],"tiers":[],
-                "billing_mode":r.get::<_,String>(7)?,"per_call_price":r.get::<_,i64>(8)?,"category":"玩家",
+                "billing_mode":r.get::<_,String>(7)?,"per_call_price":apply_discount(r.get::<_,i64>(8)?,disc),"category":"玩家","discount":disc,
                 "source":"player","seller":seller,"title":r.get::<_,String>(2)?,"listing_id":r.get::<_,i64>(0)?,
                 "usage_30d":r.get::<_,i64>(14)?,"requests_30d":r.get::<_,i64>(15)?,"channels":[seller]
             }))
@@ -1860,7 +1877,7 @@ async fn admin_models(State(state): State<AppState>, h: HeaderMap) -> R<Json<ser
                 }
             }
         }
-        let mut stmt = c.prepare("SELECT id,name,description,provider,input_price,output_price,currency,minor_digits,enabled,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,cache_write_12h_price,enable_groups,tiers,billing_mode,per_call_price,category FROM models ORDER BY provider, id").map_err(|_| internal("q"))?;
+        let mut stmt = c.prepare("SELECT id,name,description,provider,input_price,output_price,currency,minor_digits,enabled,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,cache_write_12h_price,enable_groups,tiers,billing_mode,per_call_price,category,COALESCE(discount,100) FROM models ORDER BY provider, id").map_err(|_| internal("q"))?;
         let rows = stmt.query_map([], |r| {
             let id: String = r.get(0)?;
             let eg: String = r.get(16)?; let tj: String = r.get(17)?;
@@ -1872,7 +1889,7 @@ async fn admin_models(State(state): State<AppState>, h: HeaderMap) -> R<Json<ser
                 "input_price":r.get::<_,i64>(4)?,"output_price":r.get::<_,i64>(5)?,"currency":r.get::<_,String>(6)?,"minor_digits":r.get::<_,i64>(7)?,"enabled":r.get::<_,i64>(8)?==1,
                 "cache_read_price":r.get::<_,i64>(9)?,"cache_write_price":r.get::<_,i64>(10)?,"offpeak_input_price":r.get::<_,i64>(11)?,"offpeak_output_price":r.get::<_,i64>(12)?,"offpeak_start":r.get::<_,i64>(13)?,"offpeak_end":r.get::<_,i64>(14)?,
                 "cache_write_12h_price":r.get::<_,i64>(15)?,"enable_groups":enable_groups,"tiers":tiers,
-                "billing_mode":r.get::<_,String>(18)?,"per_call_price":r.get::<_,i64>(19)?,"category":r.get::<_,String>(20)?,"channels":channels
+                "billing_mode":r.get::<_,String>(18)?,"per_call_price":r.get::<_,i64>(19)?,"category":r.get::<_,String>(20)?,"discount":r.get::<_,i64>(21)?,"channels":channels
             }))
         }).map_err(|_| internal("q"))?;
         let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
@@ -1958,6 +1975,7 @@ async fn admin_save_model(State(state): State<AppState>, h: HeaderMap, Json(req)
         if bmode == "token" && req.input_price <= 0 && req.output_price <= 0 { return Err(bad("price_required", "输入/输出价不能同时为 0，0 价不能上架")); }
     }
     if !(0..=23).contains(&req.offpeak_start) || !(0..=23).contains(&req.offpeak_end) { return Err(bad("invalid_offpeak", "谷时小时需在 0–23 之间")); }
+    if !discount_ok(req.discount) { return Err(bad("invalid_discount", "折扣需为 1–100（100=原价，80=8折）")); }
     let tiers = norm_tiers(req.tiers.clone())?;
     let tiers_json = serde_json::to_string(&tiers).unwrap_or_else(|_| "[]".into());
     let groups_json = serde_json::to_string(&req.enable_groups).unwrap_or_else(|_| "[]".into());
@@ -1970,8 +1988,8 @@ async fn admin_save_model(State(state): State<AppState>, h: HeaderMap, Json(req)
             if n == 0 { return Err(bad("unknown_group", "分组不存在")); }
         }
         let oldp: (i64, i64) = c.query_row("SELECT input_price,output_price FROM models WHERE id=?1", params![req.id.trim()], |r| Ok((r.get(0)?, r.get(1)?))).unwrap_or((0, 0));
-        c.execute("INSERT INTO models(id,name,description,provider,input_price,output_price,currency,minor_digits,enabled,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,cache_write_12h_price,enable_groups ,tiers,billing_mode,per_call_price,category) VALUES(?1,?2,?3,?4,?5,?6,'USD',0,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19) ON CONFLICT(id) DO UPDATE SET name=?2,description=?3,provider=?4,input_price=?5,output_price=?6,currency='USD',minor_digits=0,enabled=?7,cache_read_price=?8,cache_write_price=?9,offpeak_input_price=?10,offpeak_output_price=?11,offpeak_start=?12,offpeak_end=?13,cache_write_12h_price=?14,enable_groups=?15,tiers=?16,billing_mode=?17,per_call_price=?18,category=?19",
-            params![req.id.trim(), req.name, req.description, vendor, req.input_price, req.output_price, req.enabled as i64, req.cache_read_price, req.cache_write_price, req.offpeak_input_price, req.offpeak_output_price, req.offpeak_start, req.offpeak_end, req.cache_write_12h_price, groups_json, tiers_json, bmode, req.per_call_price, cat]).map_err(|_| internal("save model"))?;
+        c.execute("INSERT INTO models(id,name,description,provider,input_price,output_price,currency,minor_digits,enabled,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,cache_write_12h_price,enable_groups ,tiers,billing_mode,per_call_price,category,discount) VALUES(?1,?2,?3,?4,?5,?6,'USD',0,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20) ON CONFLICT(id) DO UPDATE SET name=?2,description=?3,provider=?4,input_price=?5,output_price=?6,currency='USD',minor_digits=0,enabled=?7,cache_read_price=?8,cache_write_price=?9,offpeak_input_price=?10,offpeak_output_price=?11,offpeak_start=?12,offpeak_end=?13,cache_write_12h_price=?14,enable_groups=?15,tiers=?16,billing_mode=?17,per_call_price=?18,category=?19,discount=?20",
+            params![req.id.trim(), req.name, req.description, vendor, req.input_price, req.output_price, req.enabled as i64, req.cache_read_price, req.cache_write_price, req.offpeak_input_price, req.offpeak_output_price, req.offpeak_start, req.offpeak_end, req.cache_write_12h_price, groups_json, tiers_json, bmode, req.per_call_price, cat, req.discount]).map_err(|_| internal("save model"))?;
         audit_price(c, admin, 0, req.id.trim(), "manual", oldp.0, req.input_price, oldp.1, req.output_price, 1.0)?;
         Ok(())
     }).await?;
@@ -2016,6 +2034,7 @@ async fn admin_replace_catalog(State(state): State<AppState>, h: HeaderMap, Json
         let bm = if m.billing_mode.trim().is_empty() { "token" } else { m.billing_mode.trim() };
         if m.enabled && bm != "per_call" && m.input_price <= 0 && m.output_price <= 0 { return Err(bad("price_required", "0 价模型不能上架")); }
         if m.enabled && bm == "per_call" && m.per_call_price <= 0 { return Err(bad("price_required", "按次计费模型需填写单次价格")); }
+        if !discount_ok(m.discount) { return Err(bad("invalid_discount", "折扣需为 1–100")); }
     }
     db(&state, move |c| {
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
@@ -2025,7 +2044,7 @@ async fn admin_replace_catalog(State(state): State<AppState>, h: HeaderMap, Json
             let tiers_json = serde_json::to_string(&tiers).unwrap_or_else(|_| "[]".into());
             let groups_json = serde_json::to_string(&m.enable_groups).unwrap_or_else(|_| "[]".into());
             let bmode = if m.billing_mode.trim().is_empty() { "token".to_string() } else { m.billing_mode.trim().to_string() };
-            tx.execute("INSERT INTO models(id,name,description,provider,input_price,output_price,currency,minor_digits,enabled,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,cache_write_12h_price,enable_groups,tiers,billing_mode,per_call_price) VALUES(?1,?2,?3,?4,?5,?6,'USD',0,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)", params![m.id, m.name, m.description, m.provider, m.input_price, m.output_price, m.enabled as i64, m.cache_read_price, m.cache_write_price, m.offpeak_input_price, m.offpeak_output_price, m.offpeak_start, m.offpeak_end, m.cache_write_12h_price, groups_json, tiers_json, bmode, m.per_call_price]).map_err(|_| internal("insert"))?;
+            tx.execute("INSERT INTO models(id,name,description,provider,input_price,output_price,currency,minor_digits,enabled,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,cache_write_12h_price,enable_groups,tiers,billing_mode,per_call_price,discount) VALUES(?1,?2,?3,?4,?5,?6,'USD',0,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)", params![m.id, m.name, m.description, m.provider, m.input_price, m.output_price, m.enabled as i64, m.cache_read_price, m.cache_write_price, m.offpeak_input_price, m.offpeak_output_price, m.offpeak_start, m.offpeak_end, m.cache_write_12h_price, groups_json, tiers_json, bmode, m.per_call_price, m.discount]).map_err(|_| internal("insert"))?;
         }
         tx.commit().map_err(|_| internal("commit"))?;
         Ok(())
@@ -2338,7 +2357,7 @@ async fn admin_sync_channel_prices(State(state): State<AppState>, h: HeaderMap, 
     let admin = require_admin(&state, &h).await?;
     let markup = rdb(&state, |c| Ok(meta_get(c, "default_markup_pct"))).await.unwrap_or(0);
     let def_ratio = 1.0 + (markup.max(0) as f64) / 100.0;
-    let (mut ratio, dry_run) = match payload { Some(Json(r)) => { let mut x = if r.ratio > 0.0 { r.ratio } else { def_ratio }; if !x.is_finite() { x = def_ratio; } (x.clamp(0.0, 100.0), r.dry_run) }, None => (def_ratio, false) };
+    let (mut ratio, dry_run, disc) = match payload { Some(Json(r)) => { let mut x = if r.ratio > 0.0 { r.ratio } else { def_ratio }; if !x.is_finite() { x = def_ratio; } if let Some(d) = r.discount { if !discount_ok(d) { return Err(bad("invalid_discount", "折扣需为 1–100")); } } (x.clamp(0.0, 100.0), r.dry_run, r.discount) }, None => (def_ratio, false, None) };
     if ratio <= 0.0 { ratio = def_ratio; }
     let cipher = state.cipher.clone();
     let (base_url, enc, _provider) = db(&state, move |c| c.query_row("SELECT base_url,enc_key,provider FROM channels WHERE id=?1", params![id], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?, r.get::<_,String>(2)?))).map_err(|_| notfound("渠道不存在"))).await?;
@@ -2366,20 +2385,24 @@ async fn admin_sync_channel_prices(State(state): State<AppState>, h: HeaderMap, 
             let npc = if p.per_call > 0 { scale(p.per_call) } else { opc };
             let nbm = if p.billing_mode == "per_call" && npc > 0 { "per_call".to_string() } else if nip > 0 || nop > 0 { "token".to_string() } else { obm.clone() };
             if nip == 0 && nop == 0 && npc == 0 { skipped += 1; continue; }
-            if nip == oip && nop == oop && ncr == ocr && ncw == ocw && nc12 == oc12 && npc == opc && nbm == obm { continue; }
+            if nip == oip && nop == oop && ncr == ocr && ncw == ocw && nc12 == oc12 && npc == opc && nbm == obm {
+                if !dry_run { if let Some(d) = disc { tx.execute("UPDATE models SET discount=?1 WHERE id=?2", params![d, p.name]).map_err(|_| internal("sync discount"))?; } }
+                continue;
+            }
             changes.push(serde_json::json!({"model":p.name,"input":[oip,nip],"output":[oop,nop],"cache_read":[ocr,ncr],"cache_write":[ocw,ncw],"cache_write_12h":[oc12,nc12],"per_call":[opc,npc],"billing_mode":[obm,nbm]}));
             if !dry_run {
                 let tiers: Vec<serde_json::Value> = p.tiers.iter().map(|t| serde_json::json!({"name":t.name,"max_context":t.max_context,"input_price":scale(t.input_price),"output_price":scale(t.output_price),"cache_read_price":scale(t.cache_read_price),"cache_write_price":scale(t.cache_write_price),"cache_write_12h_price":scale(t.cache_write_12h_price)})).collect();
                 let tj = serde_json::to_string(&tiers).unwrap_or_else(|_| "[]".into());
                 tx.execute("UPDATE models SET input_price=?1, output_price=?2, cache_read_price=?3, cache_write_price=?4, cache_write_12h_price=?5, per_call_price=?6, billing_mode=?7, tiers=?8, currency='USD', minor_digits=0 WHERE id=?9", params![nip, nop, ncr, ncw, nc12, npc, nbm, tj, p.name]).map_err(|_| internal("update price"))?;
                 audit_price(&tx, admin, id, &p.name, "sync", oip, nip, oop, nop, ratio)?;
+                if let Some(d) = disc { tx.execute("UPDATE models SET discount=?1 WHERE id=?2", params![d, p.name]).map_err(|_| internal("sync discount"))?; }
                 updated += 1;
             }
         }
         if !dry_run { tx.commit().map_err(|_| internal("commit"))?; }
         Ok((updated, skipped, changes))
     }).await?;
-    Ok(Json(serde_json::json!({"ok":true,"dry_run":dry_run,"ratio":ratio,"fetched":fetched,"updated":updated,"skipped":skipped,"groups":gcount,"changes":changes})))
+    Ok(Json(serde_json::json!({"ok":true,"dry_run":dry_run,"ratio":ratio,"discount":disc,"fetched":fetched,"updated":updated,"skipped":skipped,"groups":gcount,"changes":changes})))
 }
 async fn admin_delete_channel(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>) -> R<Json<Msg>> {
     require_admin(&state, &h).await?;
@@ -2588,7 +2611,7 @@ async fn admin_group_delete(State(state): State<AppState>, h: HeaderMap, Path(na
 
 // ---------- site settings / metrics / model batch ----------
 #[derive(Deserialize)] struct ModelBatchReq { ids: Vec<String>, action: String }
-#[derive(Deserialize)] struct SiteReq { #[serde(default)] site_name: String, #[serde(default)] hero_title: String, #[serde(default)] hero_subtitle: String, #[serde(default)] seo_title: String, #[serde(default)] seo_description: String, #[serde(default)] seo_keywords: String, #[serde(default)] terms: String, #[serde(default)] api_base_urls: Vec<String>, #[serde(default)] site_name_en: String, #[serde(default)] hero_title_en: String, #[serde(default)] hero_subtitle_en: String, #[serde(default)] seo_title_en: String, #[serde(default)] seo_description_en: String, #[serde(default)] terms_en: String, #[serde(default)] download_links: String, #[serde(default)] download_links_en: String }
+#[derive(Deserialize)] struct SiteReq { #[serde(default)] site_name: String, #[serde(default)] hero_title: String, #[serde(default)] hero_subtitle: String, #[serde(default)] seo_title: String, #[serde(default)] seo_description: String, #[serde(default)] seo_keywords: String, #[serde(default)] terms: String, #[serde(default)] api_base_urls: Vec<String>, #[serde(default)] site_name_en: String, #[serde(default)] hero_title_en: String, #[serde(default)] hero_subtitle_en: String, #[serde(default)] seo_title_en: String, #[serde(default)] seo_description_en: String, #[serde(default)] terms_en: String, #[serde(default)] download_links: String, #[serde(default)] download_links_en: String, #[serde(default)] season_theme: String }
 #[derive(Deserialize)] struct LogoReq { #[serde(default)] data_url: String }
 
 async fn admin_models_batch(State(state): State<AppState>, h: HeaderMap, Json(req): Json<ModelBatchReq>) -> R<Json<serde_json::Value>> {
@@ -2690,6 +2713,7 @@ async fn site_public(State(state): State<AppState>) -> R<Json<serde_json::Value>
             "has_logo": !logo.is_empty(),
             "logo_version": get_setting(c,"logo_updated","0").parse::<i64>().unwrap_or(0),
             "api_base_urls": parse_api_urls(&get_setting(c,"api_base_urls","")),
+            "season_theme": get_setting(c,"season_theme","auto"),
             "referral_reward_pct": referral_pct(c)
         })))
     }).await
@@ -2716,7 +2740,8 @@ async fn admin_site_get(State(state): State<AppState>, h: HeaderMap) -> R<Json<s
             "download_links_en": get_setting(c,"download_links_en",""),
             "has_logo": !logo.is_empty(),
             "logo_version": get_setting(c,"logo_updated","0").parse::<i64>().unwrap_or(0),
-            "api_base_urls": parse_api_urls(&get_setting(c,"api_base_urls",""))
+            "api_base_urls": parse_api_urls(&get_setting(c,"api_base_urls","")),
+            "season_theme": get_setting(c,"season_theme","auto")
         })))
     }).await
 }
@@ -2731,6 +2756,8 @@ async fn admin_site_update(State(state): State<AppState>, h: HeaderMap, Json(req
         if u.len() > 200 || !(u.starts_with("https://") || u.starts_with("http://")) { return Err(bad("invalid_url", "API 地址需为 http(s) 且不超过 200 字符")); }
     }
     let urls_json = serde_json::to_string(&urls).unwrap_or_else(|_| "[]".into());
+    let season = req.season_theme.trim().to_string();
+    if !["auto","spring","summer","autumn","winter"].contains(&season.as_str()) { return Err(bad("invalid_season", "季节主题无效")); }
     db(&state, move |c| {
         let pairs = [
             ("site_name", req.site_name.trim()), ("hero_title", req.hero_title.trim()), ("hero_subtitle", req.hero_subtitle.trim()),
@@ -2739,6 +2766,7 @@ async fn admin_site_update(State(state): State<AppState>, h: HeaderMap, Json(req
             ("seo_title_en", req.seo_title_en.trim()), ("seo_description_en", req.seo_description_en.trim()), ("terms_en", req.terms_en.trim()),
             ("download_links", req.download_links.trim()),
             ("download_links_en", req.download_links_en.trim()),
+            ("season_theme", season.as_str()),
         ];
         set_setting(c, "api_base_urls", &urls_json).map_err(|_| internal("save settings"))?;
         for (k, v) in pairs { set_setting(c, k, v).map_err(|_| internal("save settings"))?; }
@@ -3285,19 +3313,20 @@ fn tiers_billing_expr(tiers: &[ModelTier]) -> String {
 }
 async fn api_pricing(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
     rdb(&state, |c| {
-        let mut stmt = c.prepare("SELECT id,input_price,output_price,cache_read_price,cache_write_price,cache_write_12h_price,per_call_price,COALESCE(billing_mode,'token'),COALESCE(tiers,'[]'),COALESCE(enable_groups,'[]') FROM models WHERE enabled=1 AND (input_price>0 OR output_price>0 OR per_call_price>0) ORDER BY id").map_err(|_| internal("q"))?;
-        let rows = stmt.query_map([], |r| Ok((r.get::<_,String>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,i64>(6)?, r.get::<_,String>(7)?, r.get::<_,String>(8)?, r.get::<_,String>(9)?))).map_err(|_| internal("q"))?;
+        let mut stmt = c.prepare("SELECT id,input_price,output_price,cache_read_price,cache_write_price,cache_write_12h_price,per_call_price,COALESCE(billing_mode,'token'),COALESCE(tiers,'[]'),COALESCE(enable_groups,'[]'),COALESCE(discount,100) FROM models WHERE enabled=1 AND (input_price>0 OR output_price>0 OR per_call_price>0) ORDER BY id").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_,String>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,i64>(6)?, r.get::<_,String>(7)?, r.get::<_,String>(8)?, r.get::<_,String>(9)?, r.get::<_,i64>(10)?))).map_err(|_| internal("q"))?;
         let mut data: Vec<serde_json::Value> = Vec::new();
         for row in rows.flatten() {
-            let (id, ip, op, cr, cw, cw12, pc, bm, tj, ej) = row;
-            let tiers: Vec<ModelTier> = serde_json::from_str(&tj).unwrap_or_default();
+            let (id, ip0, op0, cr0, cw0, cw120, pc0, bm, tj, ej, disc) = row;
+            let (ip, op, cr, cw, cw12, pc) = (apply_discount(ip0,disc), apply_discount(op0,disc), apply_discount(cr0,disc), apply_discount(cw0,disc), apply_discount(cw120,disc), apply_discount(pc0,disc));
+            let tiers: Vec<ModelTier> = serde_json::from_str::<Vec<ModelTier>>(&tj).unwrap_or_default().into_iter().map(|mut t| { t.input_price=apply_discount(t.input_price,disc); t.output_price=apply_discount(t.output_price,disc); t.cache_read_price=apply_discount(t.cache_read_price,disc); t.cache_write_price=apply_discount(t.cache_write_price,disc); t.cache_write_12h_price=apply_discount(t.cache_write_12h_price,disc); t }).collect();
             let eg: Vec<String> = serde_json::from_str(&ej).unwrap_or_default();
             if bm == "per_call" && pc > 0 {
-                data.push(serde_json::json!({"model_name":id,"quota_type":1,"model_price":micro_usd_num(pc).parse::<f64>().unwrap_or(0.0),"model_ratio":0,"completion_ratio":0,"cache_ratio":0,"billing_mode":"per_call","enable_groups":eg}));
+                data.push(serde_json::json!({"model_name":id,"quota_type":1,"model_price":micro_usd_num(pc).parse::<f64>().unwrap_or(0.0),"model_ratio":0,"completion_ratio":0,"cache_ratio":0,"billing_mode":"per_call","discount":disc,"enable_groups":eg}));
             } else if !tiers.is_empty() {
-                data.push(serde_json::json!({"model_name":id,"quota_type":0,"model_price":0,"model_ratio":0,"completion_ratio":0,"cache_ratio":0,"billing_mode":"tiered_expr","billing_expr":tiers_billing_expr(&tiers),"enable_groups":eg}));
+                data.push(serde_json::json!({"model_name":id,"quota_type":0,"model_price":0,"model_ratio":0,"completion_ratio":0,"cache_ratio":0,"billing_mode":"tiered_expr","billing_expr":tiers_billing_expr(&tiers),"discount":disc,"enable_groups":eg}));
             } else {
-                data.push(serde_json::json!({"model_name":id,"quota_type":0,"model_price":0,"model_ratio":0,"completion_ratio":0,"cache_ratio":0,"billing_mode":"tiered_expr","billing_expr":format!("tier(\"base\", {})", price_terms(ip, op, cr, cw, cw12)),"enable_groups":eg}));
+                data.push(serde_json::json!({"model_name":id,"quota_type":0,"model_price":0,"model_ratio":0,"completion_ratio":0,"cache_ratio":0,"billing_mode":"tiered_expr","billing_expr":format!("tier(\"base\", {})", price_terms(ip, op, cr, cw, cw12)),"discount":disc,"enable_groups":eg}));
             }
         }
         let mut gr = serde_json::Map::new(); let mut ug = serde_json::Map::new();
@@ -3339,13 +3368,13 @@ async fn admin_export_config(State(state): State<AppState>, h: HeaderMap) -> R<J
             if let Ok(val) = c.query_row("SELECT value FROM meta WHERE key=?1", params![k], |r| r.get::<_,String>(0)) { meta.insert(k.to_string(), serde_json::json!(val)); }
         }
         let groups: Vec<serde_json::Value> = c.prepare("SELECT name,ratio,description,enabled FROM groups ORDER BY name").map_err(|_| internal("q"))?.query_map([], |r| Ok(serde_json::json!({"name":r.get::<_,String>(0)?,"ratio":r.get::<_,f64>(1)?,"description":r.get::<_,String>(2)?,"enabled":r.get::<_,i64>(3)?==1}))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
-        let models: Vec<serde_json::Value> = c.prepare("SELECT id,name,description,provider,input_price,output_price,enabled,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,cache_write_12h_price,enable_groups,tiers,billing_mode,per_call_price,category FROM models ORDER BY id").map_err(|_| internal("q"))?.query_map([], |r| Ok(serde_json::json!({
+        let models: Vec<serde_json::Value> = c.prepare("SELECT id,name,description,provider,input_price,output_price,enabled,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,cache_write_12h_price,enable_groups,tiers,billing_mode,per_call_price,category,COALESCE(discount,100) FROM models ORDER BY id").map_err(|_| internal("q"))?.query_map([], |r| Ok(serde_json::json!({
             "id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"description":r.get::<_,String>(2)?,"provider":r.get::<_,String>(3)?,
             "input_price":r.get::<_,i64>(4)?,"output_price":r.get::<_,i64>(5)?,"enabled":r.get::<_,i64>(6)?==1,"cache_read_price":r.get::<_,i64>(7)?,"cache_write_price":r.get::<_,i64>(8)?,
             "offpeak_input_price":r.get::<_,i64>(9)?,"offpeak_output_price":r.get::<_,i64>(10)?,"offpeak_start":r.get::<_,i64>(11)?,"offpeak_end":r.get::<_,i64>(12)?,"cache_write_12h_price":r.get::<_,i64>(13)?,
             "enable_groups":serde_json::from_str::<serde_json::Value>(&r.get::<_,String>(14)?).unwrap_or_else(|_| serde_json::json!([])),
             "tiers":serde_json::from_str::<serde_json::Value>(&r.get::<_,String>(15)?).unwrap_or_else(|_| serde_json::json!([])),
-            "billing_mode":r.get::<_,String>(16)?,"per_call_price":r.get::<_,i64>(17)?,"category":r.get::<_,String>(18)?
+            "billing_mode":r.get::<_,String>(16)?,"per_call_price":r.get::<_,i64>(17)?,"category":r.get::<_,String>(18)?,"discount":r.get::<_,i64>(19)?
         }))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
         let announcements: Vec<serde_json::Value> = c.prepare("SELECT title,content,level,pinned,enabled,created_at FROM announcements ORDER BY id").map_err(|_| internal("q"))?.query_map([], |r| Ok(serde_json::json!({"title":r.get::<_,String>(0)?,"content":r.get::<_,String>(1)?,"level":r.get::<_,String>(2)?,"pinned":r.get::<_,i64>(3)?==1,"enabled":r.get::<_,i64>(4)?==1,"created_at":r.get::<_,i64>(5)?}))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
         let plans: Vec<serde_json::Value> = c.prepare("SELECT p.channel_id,COALESCE(ch.name,''),p.model,p.ratio,p.interval_minutes,p.enabled FROM price_sync_plans p LEFT JOIN channels ch ON ch.id=p.channel_id ORDER BY p.id").map_err(|_| internal("q"))?.query_map([], |r| Ok(serde_json::json!({"channel_id":r.get::<_,i64>(0)?,"channel_name":r.get::<_,String>(1)?,"model":r.get::<_,String>(2)?,"ratio":r.get::<_,f64>(3)?,"interval_minutes":r.get::<_,i64>(4)?,"enabled":r.get::<_,i64>(5)?==1}))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
@@ -3499,6 +3528,7 @@ async fn admin_import_config(State(state): State<AppState>, h: HeaderMap, Json(b
                 let enabled = m.get("enabled").and_then(|x| x.as_bool()).unwrap_or(true) as i64;
                 let bmode = if m.get("billing_mode").and_then(|x| x.as_str()) == Some("per_call") { "per_call" } else { "token" };
                 let category = m.get("category").and_then(|x| x.as_str()).unwrap_or("通用").chars().take(40).collect::<String>();
+                let disc = m.get("discount").and_then(|x| x.as_i64()).unwrap_or(100).clamp(1, 100);
                 let groups_json = match m.get("enable_groups") {
                     Some(serde_json::Value::Array(a)) => serde_json::to_string(&a.iter().filter_map(|x| x.as_str().map(|s| s.chars().take(64).collect::<String>())).collect::<Vec<_>>()).unwrap_or_else(|_| "[]".into()),
                     Some(serde_json::Value::String(s)) => { let v: Vec<String> = serde_json::from_str(s).unwrap_or_default(); serde_json::to_string(&v).unwrap_or_else(|_| "[]".into()) }
@@ -3522,7 +3552,7 @@ async fn admin_import_config(State(state): State<AppState>, h: HeaderMap, Json(b
                     if let Ok(serde_json::Value::Array(a)) = serde_json::from_str::<serde_json::Value>(st) { tiers = a.into_iter().take(32).collect(); }
                 }
                 let tj = serde_json::to_string(&tiers).unwrap_or_else(|_| "[]".into());
-                tx.execute("INSERT INTO models(id,name,description,provider,input_price,output_price,enabled,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,cache_write_12h_price,enable_groups,tiers,billing_mode,per_call_price,category,currency,minor_digits) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,'USD',0) ON CONFLICT(id) DO UPDATE SET name=excluded.name, description=excluded.description, provider=excluded.provider, input_price=excluded.input_price, output_price=excluded.output_price, enabled=excluded.enabled, cache_read_price=excluded.cache_read_price, cache_write_price=excluded.cache_write_price, offpeak_input_price=excluded.offpeak_input_price, offpeak_output_price=excluded.offpeak_output_price, offpeak_start=excluded.offpeak_start, offpeak_end=excluded.offpeak_end, cache_write_12h_price=excluded.cache_write_12h_price, enable_groups=excluded.enable_groups, tiers=excluded.tiers, billing_mode=excluded.billing_mode, per_call_price=excluded.per_call_price, category=excluded.category, currency='USD', minor_digits=0", params![id, name, desc, provider, ip, op, enabled, cr, cw, oip, oop, os, oe, cw12, groups_json, tj, bmode, pc, category]).map_err(|_| internal("import model"))?;
+                tx.execute("INSERT INTO models(id,name,description,provider,input_price,output_price,enabled,cache_read_price,cache_write_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,cache_write_12h_price,enable_groups,tiers,billing_mode,per_call_price,category,currency,minor_digits,discount) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,'USD',0,?20) ON CONFLICT(id) DO UPDATE SET name=excluded.name, description=excluded.description, provider=excluded.provider, input_price=excluded.input_price, output_price=excluded.output_price, enabled=excluded.enabled, cache_read_price=excluded.cache_read_price, cache_write_price=excluded.cache_write_price, offpeak_input_price=excluded.offpeak_input_price, offpeak_output_price=excluded.offpeak_output_price, offpeak_start=excluded.offpeak_start, offpeak_end=excluded.offpeak_end, cache_write_12h_price=excluded.cache_write_12h_price, enable_groups=excluded.enable_groups, tiers=excluded.tiers, billing_mode=excluded.billing_mode, per_call_price=excluded.per_call_price, category=excluded.category, currency='USD', minor_digits=0, discount=excluded.discount", params![id, name, desc, provider, ip, op, enabled, cr, cw, oip, oop, os, oe, cw12, groups_json, tj, bmode, pc, category, disc]).map_err(|_| internal("import model"))?;
                 n_models += 1;
             }
         }
@@ -3845,6 +3875,7 @@ async fn tls_renew_loop(domains: Vec<String>, email: String, staging: bool, dire
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let _ = rustls::crypto::ring::default_provider().install_default();
     tracing_subscriber::fmt().with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"))).with_target(false).compact().init();
     let addr: SocketAddr = env::var("GATEWAY_BIND").unwrap_or_else(|_| "127.0.0.1:3000".into()).parse()?;
     let data_dir = env::var_os("GATEWAY_DATA_DIR").map(PathBuf::from).unwrap_or(env::current_dir()?.join("data"));

@@ -23,6 +23,7 @@ futures-util = "0.3"
 async-stream = "0.3"
 axum-server = { version = "0.9", features = ["tls-rustls"] }
 instant-acme = "0.8"
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
 [profile.release]
 opt-level = 3
