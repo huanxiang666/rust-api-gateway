@@ -3219,15 +3219,6 @@ async fn vendor_icon(Path(name): Path<String>) -> Response {
     };
     Response::builder().status(200).header("Content-Type", "image/svg+xml").header("Cache-Control", "public, max-age=86400").body(axum::body::Body::from(svg)).unwrap()
 }
-async fn guide_svg(Path(name): Path<String>) -> Response {
-    let svg: &'static str = match name.as_str() {
-        "api-key.svg" => include_str!("../web/guides/api-key.svg"),
-        "dsh-settings.svg" => include_str!("../web/guides/dsh-settings.svg"),
-        "cc-switch.svg" => include_str!("../web/guides/cc-switch.svg"),
-        _ => return (StatusCode::NOT_FOUND, "not found").into_response(),
-    };
-    Response::builder().status(200).header("Content-Type", "image/svg+xml").header("Cache-Control", "public, max-age=86400").body(axum::body::Body::from(svg)).unwrap()
-}
 async fn site_logo(State(state): State<AppState>) -> Response {
     let d = rdb(&state, |c| Ok(get_setting(c, "logo", ""))).await.unwrap_or_default();
     if let Some(rest) = d.strip_prefix("data:image/") {
@@ -4462,7 +4453,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/api/groups", get(groups_public))
         .route("/site/logo", get(site_logo))
         .route("/vendor-icons/{name}", get(vendor_icon))
-        .route("/guides/{name}", get(guide_svg))
         .route("/api/metrics", get(public_metrics))
         .route("/api/captcha", get(captcha_new))
         .route("/api/login", post(login))

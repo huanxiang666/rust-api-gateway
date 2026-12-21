@@ -149,9 +149,75 @@ h2{font-size:clamp(24px,3vw,32px);font-weight:700}
 .guidesteps{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 .guidestep{display:grid;grid-template-columns:24px 1fr;gap:9px;align-items:start;color:var(--text2);font-size:13px;line-height:1.65}
 .guidestep .guidenum{width:22px;height:22px;font-size:12px}
-.guideimg{display:block;width:100%;max-width:1000px;height:auto;margin:0 auto;border:1px solid var(--border2);border-radius:12px;background:#fbf8f2}
-.guidescroll{overflow-x:auto;margin:0 -2px;padding:0 2px 4px}
-.guidescroll .guideimg{min-width:720px}
+.mockbox{width:100%;max-width:1000px;margin:0 auto;border:1px solid var(--border2);border-radius:14px;padding:16px;background:var(--bg);display:grid;gap:12px}
+.mockcap{display:grid;gap:2px}
+.mocktag{font:700 10px/1.4 var(--sans);color:var(--brand);letter-spacing:.08em}
+.mockcap h4{margin:0;font:800 21px/1.25 var(--sans);color:var(--text)}
+.mockcap p{margin:0;font:400 12px/1.55 var(--sans);color:var(--text2)}
+.mockwin{border:1px solid var(--border);border-radius:12px;background:var(--surface);overflow:hidden}
+.mockbar{display:flex;align-items:center;gap:7px;padding:8px 11px;background:var(--surface2);border-bottom:1px solid var(--border2);font:600 11px/1.4 var(--sans);color:var(--text2);min-width:0}
+.mockdots{display:inline-flex;gap:4px;flex:0 0 auto}
+.mockdots i{width:7px;height:7px;border-radius:50%;background:var(--brand);display:block}
+.mockdots i:nth-child(2){background:var(--brass)}
+.mockdots i:nth-child(3){background:var(--green)}
+.mockkeygrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(220px,.85fr);gap:14px;align-items:start}
+.mockapp{display:grid;grid-template-columns:126px minmax(0,1fr);min-height:250px}
+.mockside{background:var(--surface2);border-right:1px solid var(--border2);padding:11px 9px;display:grid;gap:4px;align-content:start}
+.mockside>b{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font:700 10px/1.4 var(--sans);color:var(--text3)}
+.mockside>span{display:block;padding:6px 8px;border-radius:7px;font:600 11px/1.4 var(--sans);color:var(--text2)}
+.mockside>span.on{background:var(--brand-soft);color:var(--brand)}
+.mockside>span .mocknum{margin-left:4px;vertical-align:middle}
+.mockmain{padding:12px;display:grid;gap:9px;align-content:start;min-width:0}
+.mockrow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.mockrow>b{font:800 15px/1.3 var(--sans);color:var(--text)}
+.mockbtn{display:inline-flex;align-items:center;justify-content:center;padding:6px 10px;border-radius:8px;background:var(--brand);color:var(--on-brand);font:700 11px/1.2 var(--sans);white-space:nowrap}
+.mockbtn.dark{background:var(--text);color:var(--bg)}
+.mockbtn.ghost{background:transparent;color:var(--text2);border:1px solid var(--border)}
+.mocktable{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;font:600 10px/1.4 var(--sans);color:var(--text3);border-bottom:1px solid var(--border2);padding-bottom:6px}
+.mockmodal{border:1px solid var(--border);border-radius:10px;padding:10px;display:grid;gap:7px;background:var(--surface);box-shadow:var(--shadow);min-width:0}
+.mockmodal>b{font:800 12px/1.35 var(--sans);color:var(--text)}
+.muted,.mockmuted{font:400 10.5px/1.55 var(--sans);color:var(--text3);margin:0}
+.mockinline{display:flex;gap:7px;align-items:center;min-width:0}
+.mockval{flex:1;min-width:0;border:1px solid var(--border);border-radius:8px;background:var(--bg);padding:7px 9px;font:600 12px/1.4 var(--mono);color:var(--text);overflow-wrap:anywhere}
+.mocksteps{display:grid;gap:9px;margin:0;padding:0;list-style:none;align-content:start}
+.mocksteps li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:8px;align-items:start;font:500 11px/1.55 var(--sans);color:var(--text2)}
+.mocksteps b{display:block;color:var(--text);font:800 12px/1.45 var(--sans)}
+.mocknum{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--brand);color:var(--on-brand);font:800 10px/1 var(--sans);flex:0 0 auto}
+.mockdark{border-radius:10px;background:var(--text);color:var(--bg);padding:9px 11px;display:grid;gap:4px;min-width:0}
+.mockdark>span{font:700 10px/1.4 var(--sans);opacity:.72}
+.mockdark code{font:700 13px/1.4 var(--mono);overflow-wrap:anywhere}
+.mockfoot{font:400 11px/1.6 var(--sans);color:var(--text3);margin:0}
+.mockdshgrid{display:grid;grid-template-columns:150px minmax(0,1fr)}
+.mockform{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.mockfield{display:grid;gap:4px;min-width:0}
+.mockfield.full{grid-column:1/-1}
+.mockfield label{font:700 10px/1.35 var(--sans);color:var(--text2);display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.mockfield .val{border:1px solid var(--border);border-radius:8px;background:var(--bg);padding:7px 9px;font:600 12px/1.4 var(--mono);color:var(--text);overflow-wrap:anywhere}
+.mockfield .val.brand{border-color:var(--brand)}
+.mockfield .val.soft{font-family:var(--sans)}
+.mockcaret{float:right;color:var(--text3);font-family:var(--sans)}
+.mockactions{display:flex;justify-content:flex-end;gap:7px;flex-wrap:wrap}
+.mockccgrid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:14px;align-items:start}
+.mocktabs{display:flex;gap:8px;flex-wrap:wrap;background:var(--surface2);border-radius:9px;padding:7px 9px;font:700 11px/1.3 var(--sans);color:var(--text3)}
+.mocktabs .on{color:var(--brand)}
+.mockprovider{border:1px solid var(--brand);border-radius:11px;padding:10px;display:grid;gap:4px;background:var(--bg);min-width:0}
+.mockprovider .top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.mockprovider b{font:800 13px/1.3 var(--sans);color:var(--text)}
+.mockprovider small{font:400 10px/1.5 var(--mono);color:var(--text2);overflow-wrap:anywhere}
+.mockpill{display:inline-block;background:var(--green-soft);color:var(--green);border-radius:999px;padding:2px 8px;font:700 10px/1.5 var(--sans);white-space:nowrap}
+.mockdot{color:var(--green);margin-right:5px}
+.mockadd{border:1px dashed var(--border);border-radius:9px;padding:8px;text-align:center;color:var(--brand);font:700 11px/1.4 var(--sans)}
+.mockchips{display:grid;gap:4px}
+.mockchip{display:block;font:600 10.5px/1.5 var(--mono);overflow-wrap:anywhere;opacity:.9}
+.mockchip b{font-family:var(--sans);font-weight:800;opacity:.85}
+@media(max-width:760px){
+  .mockbox{padding:12px}
+  .mockkeygrid,.mockccgrid{grid-template-columns:1fr}
+  .mockapp,.mockdshgrid{grid-template-columns:1fr}
+  .mockside{display:none}
+  .mockform{grid-template-columns:1fr}
+  .mockfield.full{grid-column:auto}
+}
 .guidechips{display:flex;flex-wrap:wrap;gap:8px}
 .guidechip{border:1px solid var(--border);border-radius:999px;padding:5px 10px;background:var(--bg);color:var(--text2);font-family:var(--mono);font-size:11.5px}
 .guidecode{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px solid var(--border2);border-radius:6px;padding:1px 5px;color:var(--text)}
@@ -599,9 +665,9 @@ api_addr:'API 地址',api_addr_s:'把请求发到下面任一地址；兼容 Ope
 ch_pick:'拉取模型',ch_pick_t:'选择要导入的模型',ch_pick_s:'勾选需要的模型；导入后默认未上架，请核对价格后再启用。',ch_pick_hint:'只导入勾选的模型，不会全量拉取；未定价的模型会单独提示。',ch_pick_ok:'导入所选',ch_pick_done:'导入完成（新增/更新）',ch_pick_unpriced:'上游未给价的模型数',cp_none:'清空',draft:'未上架',not_imported:'未入库',
 platform_catalog:'平台目录',key_scope:'调用范围',key_scope_hint:'选择平台目录，或绑定某个玩家上架；绑定后只能调用该上架的模型',fp_billing_mode:'计费方式',fp_mode_token:'按 token 计费',fp_mode_call:'按次计费',fp_per_call:'单次价格（美元 / 次）',fp_offpeak:'谷时价格（可选）',fp_offpeak_hint:'不设置开始/结束小时即为平价；谷时价留 0 则沿用普通价',fp_fee_note:'平台抽成 20%，预计到手',fp_earn_token:'按量每 1M token 到手',fp_earn_call:'按次每次到手',per_call:'按次',per_call_tag:'按次计费',per_call_unit:'/次',cache_default:'默认（按输入价）',cache_default_12h:'默认（同 30 分钟）',ma_mode:'计费方式',ma_mode_token:'按 token',ma_mode_call:'按次',ma_per_call_price:'单次价格（美元 / 次）',ch_check:'检查价格',ch_check_t:'上游价格检查',ch_check_hint:'只更新已入库模型；上游 0 价不会覆盖现有价格；可设置加价比率。',ch_price_ratio:'加价比率',ch_price_ratio_hint:'1 = 跟随上游；1.2 = 上游价 × 1.2',ch_check_run:'检查',ch_apply:'应用价格',ch_no_changes:'没有价格变化',ch_pending:'待应用',ch_updated:'已更新',ch_applied:'价格已应用',price_immutable:'价格发布后不可修改；改价请重新上架（生成新编号）',
 deposit_badge:'保证金',no_rating:'暂无评分',admin_delist:'下架',admin_delist_s:'下架后令牌与路由立即失效，确认下架？',shop_enabled:'玩家商店',shop_on:'开启',shop_off:'关闭',deposit_lb:'保证金（美元）',ops_t:'运营与日志',ops_guard:'消费安全边界（%）',ops_fail:'失败请求计费（%）',ops_markup:'默认加价（%）',ops_loglimit:'日志条数上限',ops_clear:'清空日志',ops_counts:'当前条数',ops_clear_t:'清空日志',ops_clear_s:'将删除调用事件、账单与账本记录，不可恢复。确认？',ops_cleared:'已清空',plans_t:'定时同步',plans_s:'按渠道定时拉取上游价格；空模型表示该渠道全部已入库模型。',plans_add:'添加计划',plans_model:'模型（空=全部）',plans_all:'全部模型',plans_ratio:'加价比率',plans_interval:'间隔（分钟）',plans_last:'上次',plans_none:'暂无计划',plans_on:'启用',plans_off:'暂停',pause:'暂停',
-key_conc:'最大并发（0=继承）',key_rpm:'每分钟请求（0=继承）',market_cap_hint:'玩家市场建议小额试跑，绑定令牌额度上限',market_capped:'玩家市场令牌额度已按管理员上限收敛',ops_conc:'默认令牌并发（0=不限）',ops_rpm:'默认令牌 RPM（0=不限）',ops_iprpm:'默认 IP RPM（0=不限）',ops_budget:'玩家市场令牌预算上限（美元，0=不限）',ops_retention:'日志保留天数（0=默认 60）',pa_source:'来源',pa_old:'原价（输入/输出）',pa_new:'新价（输入/输出）',pa_time:'时间',nav_ann:'公告',nav_downloads:'下载',official_category:'官方分类',category_note:'{g} · 官方定价',category_help:'分类说明',category_label:'分类',ann_t:'公告',ann_s:'站点公告与维护通知。',ann_empty:'暂无公告',dl_t:'下载',dl_s:'单二进制，多平台；解压即用。',dl_latest:'最新版本',dl_get:'下载',dl_deploy:'部署',dl_deploy_hint:'GATEWAY_DATA_DIR 指向数据目录；首次启动会初始化 SQLite 与密钥。',dl_sha_hint:'校验文件与发布页',dl_open:'打开 Releases',dl_fallback:'暂时无法读取 GitHub Release，请直接前往发布页。',
+key_conc:'最大并发（0=继承）',key_rpm:'每分钟请求（0=继承）',market_cap_hint:'玩家市场建议小额试跑，绑定令牌额度上限',market_capped:'玩家市场令牌额度已按管理员上限收敛',ops_conc:'默认令牌并发（0=不限）',ops_rpm:'默认令牌 RPM（0=不限）',ops_iprpm:'默认 IP RPM（0=不限）',ops_budget:'玩家市场令牌预算上限（美元，0=不限）',ops_retention:'日志保留天数（0=默认 60）',pa_source:'来源',pa_old:'原价（输入/输出）',pa_new:'新价（输入/输出）',pa_time:'时间',nav_ann:'公告',nav_downloads:'下载',official_category:'官方分类',category_note:'{g} · 官方定价',category_help:'分类说明',category_label:'分类',ann_t:'公告',ann_s:'站点公告与维护通知。',ann_empty:'暂无公告',dl_t:'下载 / 帮助',dl_s:'下载、公告与新手攻略；单二进制，多平台，解压即用。',dl_latest:'最新版本',dl_get:'下载',dl_deploy:'部署',dl_deploy_hint:'GATEWAY_DATA_DIR 指向数据目录；首次启动会初始化 SQLite 与密钥。',dl_sha_hint:'校验文件与发布页',dl_open:'打开 Releases',dl_fallback:'暂时无法读取 GitHub Release，请直接前往发布页。',
 market_search_ph:'搜索上架编号 / 模型 / 卖家',player_label:'玩家',category_general:'通用',category_light:'轻量级',category_pro:'高性能',category_deal:'特惠',
-nav_notices:'下载 / 公告',dl_links:'下载入口',dl_links_empty:'暂无下载链接',dl_get:'前往下载',
+nav_notices:'下载 / 帮助',dl_links:'下载入口',dl_links_empty:'暂无下载链接',dl_get:'前往下载',
 site_name_en:'站点名称（英文）',site_hero_title_en:'首页主标题（英文）',site_hero_sub_en:'首页副标题（英文）',site_seo_title_en:'SEO 标题（英文）',site_seo_desc_en:'SEO 描述（英文）',site_terms_en:'用户条款（英文）',
 site_download_links:'下载链接（中文，每行：名称|URL|说明）',site_download_links_hint:'每行一条，用竖线分隔名称、地址与说明；英文界面使用下面的英文链接。',site_download_links_en:'Download links (English, one per line: name|URL|note)',
 edit:'编辑',delete:'删除',enable:'启用',
@@ -696,9 +762,9 @@ api_addr:'API endpoint',api_addr_s:'Send requests to any endpoint below; OpenAI 
 ch_pick:'Pull models',ch_pick_t:'Select models to import',ch_pick_s:'Pick only the models you need; imported models stay unpublished until you review prices and enable them.',ch_pick_hint:'Only selected models are imported, never all upstream models; unpriced models are reported separately.',ch_pick_ok:'Import selected',ch_pick_done:'Imported (new/updated)',ch_pick_unpriced:'Models without upstream price',cp_none:'Clear',draft:'unpublished',not_imported:'not imported',
 platform_catalog:'Platform catalog',key_scope:'Call scope',key_scope_hint:'Use the platform catalog, or bind one player listing; a bound key can only call that listing.',fp_billing_mode:'Billing mode',fp_mode_token:'Per token',fp_mode_call:'Per call',fp_per_call:'Price per call (USD)',fp_offpeak:'Off-peak prices (optional)',fp_offpeak_hint:'Leave start/end at 0 for flat pricing; off-peak price 0 falls back to the normal price.',fp_fee_note:'20% platform fee, estimated payout',fp_earn_token:'Per 1M tokens you get',fp_earn_call:'Per call you get',per_call:'Per call',per_call_tag:'Per call',per_call_unit:'/call',cache_default:'Default (input price)',cache_default_12h:'Default (same as 30 min)',ma_mode:'Billing mode',ma_mode_token:'Per token',ma_mode_call:'Per call',ma_per_call_price:'Price per call (USD)',ch_check:'Check prices',ch_check_t:'Upstream price check',ch_check_hint:'Updates existing models only; upstream zero never overwrites a price; set a markup ratio.',ch_price_ratio:'Markup ratio',ch_price_ratio_hint:'1 = follow upstream; 1.2 = upstream × 1.2',ch_check_run:'Check',ch_apply:'Apply prices',ch_no_changes:'No price changes',ch_pending:'Pending',ch_updated:'Updated',ch_applied:'Prices applied',price_immutable:'Prices are immutable after publishing; changing a price requires a new listing (new code).',
 deposit_badge:'Deposit',no_rating:'No ratings',admin_delist:'Delist',admin_delist_s:'Delisting disables routing and bound keys immediately. Confirm?',shop_enabled:'Player shop',shop_on:'Enabled',shop_off:'Disabled',deposit_lb:'Deposit (USD)',ops_t:'Ops & logs',ops_guard:'Spend safety guard (%)',ops_fail:'Failed request fee (%)',ops_markup:'Default markup (%)',ops_loglimit:'Log row limit',ops_clear:'Clear logs',ops_counts:'Rows now',ops_clear_t:'Clear logs',ops_clear_s:'Deletes call events, bills and ledger rows. This cannot be undone. Confirm?',ops_cleared:'Cleared',plans_t:'Scheduled sync',plans_s:'Pull upstream prices on a schedule per channel; empty model means all imported models.',plans_add:'Add plan',plans_model:'Model (empty = all)',plans_all:'All models',plans_ratio:'Markup ratio',plans_interval:'Interval (minutes)',plans_last:'Last run',plans_none:'No plans yet',plans_on:'On',plans_off:'Paused',pause:'Pause',
-key_conc:'Max concurrency (0 = inherit)',key_rpm:'Requests per minute (0 = inherit)',market_cap_hint:'Player listings should be tested with a small budget; bound key quota is capped at',market_capped:'Player-market key quota was capped by the admin limit',ops_conc:'Default key concurrency (0 = unlimited)',ops_rpm:'Default key RPM (0 = unlimited)',ops_iprpm:'Default IP RPM (0 = unlimited)',ops_budget:'Player market key budget cap (USD, 0 = unlimited)',ops_retention:'Log retention days (0 = default 60)',pa_source:'Source',pa_old:'Old (input/output)',pa_new:'New (input/output)',pa_time:'Time',nav_ann:'Announcements',nav_downloads:'Downloads',official_category:'Official category',category_note:'{g} · official pricing',category_help:'Category guide',category_label:'Category',ann_t:'Announcements',ann_s:'Site announcements and maintenance notices.',ann_empty:'No announcements yet',dl_t:'Downloads',dl_s:'Single binary, multi-platform; unzip and run.',dl_latest:'Latest release',dl_get:'Download',dl_deploy:'Deploy',dl_deploy_hint:'Point GATEWAY_DATA_DIR at your data directory; the first run initializes SQLite and keys.',dl_sha_hint:'Checksums and release page',dl_open:'Open releases',dl_fallback:'Could not read the GitHub release; open the release page directly.',
+key_conc:'Max concurrency (0 = inherit)',key_rpm:'Requests per minute (0 = inherit)',market_cap_hint:'Player listings should be tested with a small budget; bound key quota is capped at',market_capped:'Player-market key quota was capped by the admin limit',ops_conc:'Default key concurrency (0 = unlimited)',ops_rpm:'Default key RPM (0 = unlimited)',ops_iprpm:'Default IP RPM (0 = unlimited)',ops_budget:'Player market key budget cap (USD, 0 = unlimited)',ops_retention:'Log retention days (0 = default 60)',pa_source:'Source',pa_old:'Old (input/output)',pa_new:'New (input/output)',pa_time:'Time',nav_ann:'Announcements',nav_downloads:'Downloads',official_category:'Official category',category_note:'{g} · official pricing',category_help:'Category guide',category_label:'Category',ann_t:'Announcements',ann_s:'Site announcements and maintenance notices.',ann_empty:'No announcements yet',dl_t:'Downloads / Help',dl_s:'Downloads, announcements and quick-start guide; single binary, multi-platform, unzip and run.',dl_latest:'Latest release',dl_get:'Download',dl_deploy:'Deploy',dl_deploy_hint:'Point GATEWAY_DATA_DIR at your data directory; the first run initializes SQLite and keys.',dl_sha_hint:'Checksums and release page',dl_open:'Open releases',dl_fallback:'Could not read the GitHub release; open the release page directly.',
 market_search_ph:'Search listing code / model / seller',player_label:'Player',category_general:'General',category_light:'Lightweight',category_pro:'High-performance',category_deal:'Discount',
-nav_notices:'Downloads',dl_links:'Downloads',dl_links_empty:'No download links yet',dl_get:'Download',
+nav_notices:'Downloads / Help',dl_links:'Downloads',dl_links_empty:'No download links yet',dl_get:'Download',
 site_name_en:'Site name (English)',site_hero_title_en:'Hero title (English)',site_hero_sub_en:'Hero subtitle (English)',site_seo_title_en:'SEO title (English)',site_seo_desc_en:'SEO description (English)',site_terms_en:'Terms of service (English)',
 site_download_links_en:'Download links (English, one per line: name|URL|note)',site_download_links:'Download links (Chinese, one per line: name|URL|note)',site_download_links_hint:'One per line, separated by pipes: name, URL and note; the English UI uses the English list below.',
 edit:'Edit',delete:'Delete',enable:'Enable',
@@ -800,7 +866,7 @@ function renderTop(path){
   const bm=document.querySelector('.brand-mark'),bn=document.querySelector('.brand-name');
   if(bm){if(SITE.has_logo){bm.classList.add('custom');bm.innerHTML=`<img src="/site/logo?v=${SITE.logo_version}" alt="">`;}else{bm.classList.remove('custom');bm.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M13 2L4 14h6l-1 8 11-14h-7l1-8z"/></svg>';}}
   if(bn)bn.textContent=siteName();
-  const links=[['/',T('nav_home')],['/pricing',T('nav_pricing')],['/rankings',T('nav_rankings')],['/market/official',T('nav_official')],['/market/free',T('nav_free')],['/guide',T('nav_guide')],['/downloads',T('nav_notices')]];
+  const links=[['/',T('nav_home')],['/pricing',T('nav_pricing')],['/rankings',T('nav_rankings')],['/market/official',T('nav_official')],['/market/free',T('nav_free')],['/downloads',T('nav_notices')]];
   if(session)links.push(['/console',T('nav_console')]);
   $('#tnav').innerHTML=links.map(([href,label])=>`<a href="${href}" data-link class="${isActive(path,href)?'active':''}">${label}</a>`).join('');
   const langBtn=`<button class="icon-btn lang-btn" id="langBtn" aria-label="Language">${lang==='zh'?'EN':'中文'}</button>`;
@@ -1035,6 +1101,130 @@ function vicon(name,size=30){
   return `<span class="vicon" style="width:${size}px;height:${size}px;font-size:${Math.round(size*0.46)}px;background:${color}22;color:${color}" aria-hidden="true">${esc(info.letter||'?')}</span>`;
 }
 async function renderAnnouncementsPage(){ return renderDownloadsPage(); }
+function mockKey(){
+  const O=location.origin.replace(/\/$/,'');
+  const L=(z,e)=>lang==='en'?e:z;
+  const step=(n,t,d)=>`<li><span class="mocknum">${n}</span><span><b>${esc(t)}</b>${esc(d)}</span></li>`;
+  return `<div class="mockbox" role="group" aria-label="${esc(L('创建 API Key 示意','API key creation mockup'))}">
+    <div class="mockcap">
+      <span class="mocktag">RUST GATEWAY · ${L('新手指南 01','QUICK START 01')}</span>
+      <h4>${L('创建 API Key','Create API key')}</h4>
+      <p>${L('登录 → 控制台 → 我的令牌 → 创建令牌 → 复制 sk- 开头的密钥','Sign in → Console → My keys → New key → copy the sk- key')}</p>
+    </div>
+    <div class="mockkeygrid">
+      <div class="mockwin">
+        <div class="mockbar"><span class="mockdots" aria-hidden="true"><i></i><i></i><i></i></span>Rust Gateway / ${L('控制台','Console')}</div>
+        <div class="mockapp">
+          <aside class="mockside">
+            <b>${L('工作台','WORKSPACE')}</b>
+            <span>${L('数据概览','Overview')}</span>
+            <span class="on">${L('我的令牌','My keys')}</span>
+            <span>${L('我的余额','Balance')}</span>
+            <span>${L('我的账单','Bills')}</span>
+          </aside>
+          <div class="mockmain">
+            <div class="mockrow"><b>${L('我的令牌','My keys')}</b><span class="mockbtn">＋ ${L('创建令牌','New key')}</span></div>
+            <div class="mocktable"><span>${L('名称','Name')}</span><span>${L('状态','Status')}</span><span>${L('操作','Actions')}</span></div>
+            <div class="mockmodal">
+              <b>${L('创建令牌','New key')}</b>
+              <span class="muted">${L('完整密钥只显示一次，之后可再次查看','The full key is shown once and can be revealed later')}</span>
+              <div class="mockinline"><span class="mockval">dsh</span><span class="mockbtn dark">${L('创建','Create')}</span></div>
+              <span class="muted">✓ ${L('建议名称：dsh / ccswitch / workbuddy','Suggested names: dsh / ccswitch / workbuddy')}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <ol class="mocksteps">
+        ${step(1,L('登录并进入控制台','Sign in to Console'),L('使用本站账号登录','Use your site account'))}
+        ${step(2,L('打开「我的令牌」','Open My keys'),L('左侧菜单 → 我的令牌','Left menu → My keys'))}
+        ${step(3,L('点击「创建令牌」','Click New key'),L('填名称，如 dsh，然后创建','Name it dsh, then create'))}
+        ${step(4,L('复制 API Key','Copy the API Key'),L('sk- 开头；切勿发给陌生人','Starts with sk-; never share it'))}
+      </ol>
+    </div>
+    <div class="mockdark"><span>${esc(T('guide_api_addr'))}</span><code>${esc(O)}/v1</code></div>
+    <p class="mockfoot">${L('余额不足？我的余额 → 充值 / CDK 兑换，或联系管理员。密钥保存在服务器，可在列表随时查看或撤销。','Low balance? My balance → top up / redeem a CDK, or contact the admin. Keys are stored on the server and can be revealed or revoked from the list.')}</p>
+  </div>`;
+}
+function mockDsh(){
+  const O=location.origin.replace(/\/$/,'');
+  const L=(z,e)=>lang==='en'?e:z;
+  return `<div class="mockbox" role="group" aria-label="${esc(L('DSH 配置示意','DSH configuration mockup'))}">
+    <div class="mockcap">
+      <span class="mocktag">DSH · ${L('配置示意','SETUP')}</span>
+      <h4>${L('DSH 接入 Rust Gateway','Connect DSH to Rust Gateway')}</h4>
+      <p>${L('设置 → 模型 → 新建供应商 → 自定义 / Custom → 填地址与 Key','Settings → Models → New provider → Custom → URL and key')}</p>
+    </div>
+    <div class="mockwin">
+      <div class="mockbar"><span class="mockdots" aria-hidden="true"><i></i><i></i><i></i></span>DSH Desktop</div>
+      <div class="mockdshgrid">
+        <aside class="mockside">
+          <b>${L('设置','Settings')} <span class="mocknum">1</span></b>
+          <span>${L('账号与余额','Account')}</span>
+          <span>${L('通用设置','General')}</span>
+          <span class="on">${L('模型','Models')} <span class="mocknum">2</span></span>
+          <span>Agent ${L('预设','Presets')}</span>
+          <span>WorkBuddy</span>
+          <span>${L('桌面设置','Desktop')}</span>
+        </aside>
+        <div class="mockmain">
+          <div class="mockrow"><b>${L('模型','Models')}</b><span class="mockbtn dark">＋ ${L('新建供应商','New provider')}</span></div>
+          <p class="mockmuted">${L('连接中转站、自部署服务或其他兼容 OpenAI / Anthropic / Gemini 协议的接口。','Connect a relay, self-hosted service or any OpenAI / Anthropic / Gemini compatible endpoint.')}</p>
+          <div class="mockform">
+            <div class="mockfield"><label>Provider ID / ${L('自定义','Custom')} <span class="mocknum">3</span></label><div class="val">rust-gateway</div></div>
+            <div class="mockfield"><label>${L('显示名称','Display name')}</label><div class="val soft">Rust Gateway</div></div>
+            <div class="mockfield full"><label>${L('API 协议','API protocol')}</label><div class="val soft">OpenAI Chat Completions <span class="mockcaret">⌄</span></div></div>
+            <div class="mockfield full"><label>${L('API 地址','API URL')} / Base URL <span class="mocknum">4</span></label><div class="val brand">${esc(O)}/v1</div></div>
+            <div class="mockfield full"><label>${L('API 密钥','API Key')} <span class="mocknum">5</span></label><div class="val brand">sk-••••••••••••••••</div></div>
+          </div>
+          <div class="mockactions"><span class="mockbtn ghost">${L('取消','Cancel')}</span><span class="mockbtn dark">${L('创建供应商','Create provider')}</span></div>
+        </div>
+      </div>
+    </div>
+    <p class="mockfoot">${L('创建后选择模型：deepseek-v4.1-flash（以「模型广场」实际模型名为准）；Provider ID 用小写英文，例如 rust-gateway。','Then pick deepseek-v4.1-flash (or any model in the plaza); use lowercase for Provider ID, for example rust-gateway.')}</p>
+  </div>`;
+}
+function mockCc(){
+  const O=location.origin.replace(/\/$/,'');
+  const L=(z,e)=>lang==='en'?e:z;
+  return `<div class="mockbox" role="group" aria-label="${esc(L('CC Switch 配置示意','CC Switch configuration mockup'))}">
+    <div class="mockcap">
+      <span class="mocktag">CC SWITCH · ${L('配置示意','SETUP')}</span>
+      <h4>${L('CC Switch 接入 Rust Gateway','Connect CC Switch to Rust Gateway')}</h4>
+      <p>${L('下载 → 选客户端 → 添加自定义供应商 → 填地址与 Key → 启用','Install → pick a client → add a custom provider → URL and key → enable')}</p>
+    </div>
+    <div class="mockccgrid">
+      <div class="mockwin">
+        <div class="mockbar"><span class="mockdots" aria-hidden="true"><i></i><i></i><i></i></span>CC Switch</div>
+        <div class="mockmain">
+          <div class="mockrow"><b>${L('供应商','Providers')}</b><span class="mockpill">${L('配置管理','Profiles')}</span></div>
+          <div class="mocktabs"><span class="on">Claude Code</span><span>Codex</span><span>Gemini</span></div>
+          <div class="mockprovider"><div class="top"><b><span class="mockdot">●</span>Rust Gateway</b><span class="mockpill">${L('使用中','In use')}</span></div><small>${esc(O)}</small></div>
+          <div class="mockadd">＋ ${L('添加供应商','Add provider')}</div>
+          <p class="mockfoot">${L('下载：github.com/farion1231/cc-switch/releases','Download: github.com/farion1231/cc-switch/releases')}</p>
+          <p class="mockfoot">${L('添加后点「启用」，再重启终端：claude / codex / gemini','Click Enable, then restart: claude / codex / gemini')}</p>
+        </div>
+      </div>
+      <div class="mockwin">
+        <div class="mockmain">
+          <div class="mockrow"><b>${L('添加供应商 · 自定义配置','Add provider · Custom')}</b></div>
+          <p class="mockmuted">${L('以 Claude Code 为例；Codex / Gemini 地址见底部','Claude Code shown; Codex / Gemini URLs below')}</p>
+          <div class="mockform">
+            <div class="mockfield full"><label>${L('供应商名称','Provider name')}</label><div class="val soft">Rust Gateway</div></div>
+            <div class="mockfield full"><label>${L('请求地址','Base URL')}</label><div class="val brand">${esc(O)}</div></div>
+            <div class="mockfield full"><label>API Key</label><div class="val brand">sk-••••••••••••••••</div></div>
+            <div class="mockfield"><label>${L('模型（以模型广场为准）','Model (from model plaza)')}</label><div class="val">deepseek-v4.1-flash</div></div>
+            <div class="mockfield" style="align-content:end"><div class="mockactions"><span class="mockbtn dark">${L('保存并启用','Save and enable')}</span></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="mockdark"><span>${L('不同客户端的地址','Base URL per client')}</span><div class="mockchips">
+      <span class="mockchip"><b>Claude Code</b> ${esc(O)} → /v1/messages</span>
+      <span class="mockchip"><b>Codex</b> ${esc(O)}/v1 → /responses</span>
+      <span class="mockchip"><b>Gemini</b> ${esc(O)} → /v1beta</span>
+    </div></div>
+  </div>`;
+}
 function guideHTML(){
   const O=location.origin.replace(/\/$/,'');
   const g=k=>t(k,{o:O});
@@ -1048,13 +1238,13 @@ function guideHTML(){
   <section class="guidesec">
     <div class="guidesec-head"><span class="guidenum">1</span><div><h3>${esc(T('guide_key_t'))}</h3><p class="hint">${esc(T('guide_key_note'))}</p></div></div>
     <ol class="guidesteps">${step(1,g('guide_key_1'))}${step(2,g('guide_key_2'))}${step(3,g('guide_key_3'))}${step(4,g('guide_key_4'))}</ol>
-    <div class="guidescroll"><img class="guideimg" src="/guides/api-key.svg" alt="${esc(T('guide_key_t'))}" loading="lazy"></div>
+    ${mockKey()}
     <div class="guidecallout">${esc(g('guide_key_tip'))}</div>
   </section>
   <section class="guidesec">
     <div class="guidesec-head"><span class="guidenum">2</span><div><h3>${esc(T('guide_dsh_t'))}</h3><p class="hint">${esc(T('guide_dsh_note'))}</p></div></div>
     <ol class="guidesteps">${step(1,g('guide_dsh_1'))}${step(2,g('guide_dsh_2'))}${step(3,g('guide_dsh_3'))}${step(4,g('guide_dsh_4'))}${step(5,g('guide_dsh_5'))}${step(6,g('guide_dsh_6'))}</ol>
-    <div class="guidescroll"><img class="guideimg" src="/guides/dsh-settings.svg" alt="${esc(T('guide_dsh_t'))}" loading="lazy"></div>
+    ${mockDsh()}
     <div class="guidetools">
       <a class="btn btn-primary btn-sm" href="https://www.deepseek.com/download/" target="_blank" rel="noopener">${esc(T('guide_dsh_official'))}</a>
       <a class="btn btn-ghost btn-sm" href="https://github.com/anywhere-labs/dsh-desktop/releases" target="_blank" rel="noopener">${esc(T('guide_dsh_community'))}</a>
@@ -1063,7 +1253,7 @@ function guideHTML(){
   <section class="guidesec">
     <div class="guidesec-head"><span class="guidenum">3</span><div><h3>${esc(T('guide_cc_t'))}</h3><p class="hint">${esc(T('guide_cc_note'))}</p></div></div>
     <ol class="guidesteps">${step(1,g('guide_cc_1'))}${step(2,g('guide_cc_2'))}${step(3,g('guide_cc_3'))}${step(4,g('guide_cc_4'))}${step(5,g('guide_cc_5'))}</ol>
-    <div class="guidescroll"><img class="guideimg" src="/guides/cc-switch.svg" alt="${esc(T('guide_cc_t'))}" loading="lazy"></div>
+    ${mockCc()}
     <div class="guidetools">
       <a class="btn btn-ghost btn-sm" href="https://github.com/farion1231/cc-switch/releases/latest" target="_blank" rel="noopener">${esc(T('guide_cc_download'))}</a>
     </div>
@@ -1079,16 +1269,12 @@ function guideHTML(){
   </section>
   </div>`;
 }
-async function renderGuidePage(){
-  document.title=T('guide_t')+' · '+siteName();
-  app.innerHTML=`<div class="page">${phead(T('guide_t'),T('guide_s'))}<div class="wrap" style="padding-bottom:56px">${guideHTML()}</div></div>`;
-}
 async function renderDownloadsPage(){
   document.title=T('nav_notices')+' · '+(siteName());
   app.innerHTML=`<div class="page">${phead(T('dl_t'),T('dl_s'))}<div class="wrap" style="padding-bottom:56px">
     <div class="panel"><div class="ph"><h2>${T('dl_links')}</h2></div><div class="pb" id="dlLinks"><div class="empty">…</div></div></div>
-    <div id="guideBox" style="margin-top:14px">${guideHTML()}</div>
     <div class="panel" style="margin-top:14px"><div class="ph"><h2>${T('ann_t')}</h2></div><div class="pb"><div id="annList"><div class="empty">…</div></div></div></div>
+    <div id="guideBox" style="margin-top:14px">${guideHTML()}</div>
     <div class="panel" style="margin-top:14px"><div class="ph"><h2>${T('dl_deploy')}</h2></div><div class="pb"><pre class="codeblock">GATEWAY_DATA_DIR=/data GATEWAY_BIND=0.0.0.0:3000 ./rust-api-gateway</pre><p class="hint">${T('dl_deploy_hint')}</p></div></div></div></div>`;
   api('/api/announcements').then(r=>{
     const rows=r.data||[];
@@ -2048,7 +2234,7 @@ async function render(){
   if(path==='/change-password'){if(!session){history.replaceState(null,'','/login');return render()}return renderForcePage()}
   if(path==='/pricing')return renderPricingPage();
   if(path==='/announcements'||path==='/downloads')return renderDownloadsPage();
-  if(path==='/guide')return renderGuidePage();
+  if(path==='/guide'){history.replaceState(null,'','/downloads');return renderDownloadsPage();}
   if(path==='/rankings')return renderRankingsPage();
   if(path==='/market/official')return renderMarketOfficial();
   if(path==='/market/free')return renderMarketFree();

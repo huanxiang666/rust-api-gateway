@@ -99,11 +99,18 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
 
+## v0.27 新增（HTML 示意图与「下载 / 帮助」合并）
+
+- 三张新手示意图改为纯 HTML/CSS DOM 渲染，不再请求外部 SVG 图片；移除 `/guides/*.svg` 路由与 `web/guides/` 文件，降低全球访问带宽
+- 顶部导航把「新手入门」与「下载 / 公告」合并为单一「下载 / 帮助」入口（`/downloads`）；旧 `/guide` 自动重定向到该页
+- 页面自上而下固定为：下载入口 → 公告 → 教程攻略（建 Key / DSH / CC Switch / WorkBuddy / 常见问题）→ 部署
+- 示意图支持中英文切换，窄屏隐藏模拟侧栏并保持无横向溢出
+
 ## v0.26 新增（新手入门攻略与客户端指引）
 
 - 新增公开页 `/guide`（导航「新手入门」），并在 `/downloads` 下载入口下方嵌入同一份攻略
 - 攻略包含：创建 API Key、DSH 配置、CC Switch 配置、WorkBuddy 等其他客户端、常见问题
-- 新增 3 张 SVG 示意：`/guides/api-key.svg`、`/guides/dsh-settings.svg`、`/guides/cc-switch.svg`，分别展示建 Key、DSH 五步配置（对应设置 → 模型 → 自定义 → 地址 → 密钥）和 CC Switch 配置
+- 新增 3 张示意（v0.27 起改为纯 HTML/CSS）：建 Key、DSH 五步配置（对应设置 → 模型 → 自定义 → 地址 → 密钥）和 CC Switch 配置
 - 下载链接默认项移除 GitHub 仓库卡片；DSH 官方版改为 DeepSeek 官方下载页 `https://www.deepseek.com/download/`；DSH 社区版改为 `https://github.com/anywhere-labs/dsh-desktop/releases`；CC Switch 保留 GitHub Releases
 - 新手攻略说明：WorkBuddy 等客户端可直接把 API 地址与 Key 发给客户端内的官方助手，让其帮助录入配置
 - `GATEWAY_MAX_BODY_MB` 默认 128MB 保持与 New API 当前文档一致
