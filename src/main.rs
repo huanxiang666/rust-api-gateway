@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, env, net::{IpAddr, SocketAddr}, path::PathBuf, sync::{atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering}, Arc, Mutex}, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use tokio::net::TcpListener;
-use tower_http::{limit::RequestBodyLimitLayer, timeout::TimeoutLayer};
+use tower_http::{compression::CompressionLayer, limit::RequestBodyLimitLayer, timeout::TimeoutLayer};
 use tracing_subscriber::EnvFilter;
 
 const PBKDF2_ROUNDS: u32 = 100_000;
@@ -421,6 +421,15 @@ fn record_relay(state: AppState, listing_id: i64, channel_id: i64, model: String
 fn meta_get(conn: &Connection, key: &str) -> i64 {
     conn.query_row("SELECT value FROM meta WHERE key=?1", params![key], |r| r.get::<_, String>(0)).ok().and_then(|s| s.parse().ok()).unwrap_or(0)
 }
+// 0 表示不限；未设置时才使用 5 美元的默认上限，不能用 meta_get 的 0 默认值混淆。
+fn market_budget_cap(conn: &Connection) -> i64 {
+    match conn.query_row("SELECT value FROM meta WHERE key='market_budget_cap'", [], |r| r.get::<_, String>(0))
+        .ok().and_then(|s| s.parse::<i64>().ok())
+    {
+        Some(v) if (0..=100_000_000).contains(&v) => v,
+        _ => 5_000_000,
+    }
+}
 fn meta_set(conn: &Connection, key: &str, val: i64) -> rusqlite::Result<()> {
     conn.execute("INSERT INTO meta(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2", params![key, val.to_string()])?; Ok(())
 }
@@ -511,7 +520,7 @@ async fn new_session(state: &AppState, uid: i64) -> String {
 
 // ---------- DTOs ----------
 #[derive(Deserialize)] struct LoginReq { username: String, password: String, #[serde(default)] captcha_id: String, #[serde(default)] captcha_code: String }
-#[derive(Deserialize)] struct RegisterReq { username: String, password: String, email: String, captcha_id: String, captcha_code: String, #[serde(default)] agree_terms: bool, #[serde(default)] invite_code: String }
+#[derive(Deserialize)] struct RegisterReq { username: String, password: String, #[serde(default)] email: String, #[serde(default)] captcha_id: String, #[serde(default)] captcha_code: String, #[serde(default)] agree_terms: bool, #[serde(default)] invite_code: String }
 #[derive(Deserialize)] struct ChangePwReq { old_password: String, new_password: String }
 #[derive(Deserialize)] struct KeyReq { name: String, #[serde(default)] expired_at: i64, #[serde(default)] quota_limit: i64, #[serde(default)] model_limits: String, #[serde(default)] group_name: String, #[serde(default)] listing_id: i64, #[serde(default)] max_concurrency: i64, #[serde(default)] rpm_limit: i64 }
 #[derive(Deserialize)] struct KeyEditReq { name: String, #[serde(default)] expired_at: i64, #[serde(default)] quota_limit: i64, #[serde(default)] model_limits: String, #[serde(default)] group_name: String, #[serde(default)] listing_id: i64, #[serde(default)] max_concurrency: i64, #[serde(default)] rpm_limit: i64 }
@@ -534,6 +543,7 @@ fn token_status(active: i64, expired_at: i64, quota_limit: i64, quota_used: i64,
 fn dflt_currency() -> String { "USD".into() }
 fn dflt_true() -> bool { true }
 fn dflt_discount() -> i64 { 0 }
+fn dflt_market_budget_cap() -> i64 { 5_000_000 }
 fn apply_discount(v: i64, d: i64) -> i64 {
     if v <= 0 { return 0; }
     let d = d.clamp(0, 100);
@@ -734,9 +744,8 @@ async fn user_create_key(State(state): State<AppState>, h: HeaderMap, Json(req):
     let mut quota_limit = quota_limit;
     let mut capped = false;
     if listing_id > 0 {
-        let cap = rdb(&state, |c| Ok(meta_get(c, "market_budget_cap"))).await.unwrap_or(5_000_000);
-        let cap = if cap > 0 { cap } else { 5_000_000 };
-        if quota_limit == 0 || quota_limit > cap { quota_limit = cap; capped = true; }
+        let cap = rdb(&state, |c| Ok(market_budget_cap(c))).await.unwrap_or(5_000_000);
+        if cap > 0 && (quota_limit == 0 || quota_limit > cap) { quota_limit = cap; capped = true; }
     }
     let (kmaxc, krpm) = (req.max_concurrency, req.rpm_limit);
     let id = db(&state, move |c| {
@@ -774,9 +783,8 @@ async fn user_edit_key(State(state): State<AppState>, h: HeaderMap, Path(id): Pa
     if req.max_concurrency < 0 || req.rpm_limit < 0 { return Err(bad("invalid_limit", "并发/RPM 不能为负")); }
     let (kmaxc, krpm) = (req.max_concurrency, req.rpm_limit);
     if listing_id > 0 {
-        let cap = rdb(&state, |c| Ok(meta_get(c, "market_budget_cap"))).await.unwrap_or(5_000_000);
-        let cap = if cap > 0 { cap } else { 5_000_000 };
-        if quota_limit == 0 || quota_limit > cap { quota_limit = cap; }
+        let cap = rdb(&state, |c| Ok(market_budget_cap(c))).await.unwrap_or(5_000_000);
+        if cap > 0 && (quota_limit == 0 || quota_limit > cap) { quota_limit = cap; }
     }
     db(&state, move |c| {
         let exists: i64 = c.query_row("SELECT COUNT(*) FROM api_keys WHERE id=?1 AND user_id=?2", params![id, uid], |r| r.get(0)).unwrap_or(0);
@@ -1040,7 +1048,7 @@ async fn market_free_list(State(state): State<AppState>) -> R<Json<serde_json::V
         }).map_err(|_| internal("q"))?;
         let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
         let active: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1", params![now()], |r| r.get(0)).unwrap_or(0);
-        Ok(Json(serde_json::json!({"data":data,"total":data.len(),"active":active,"cap":FREE_LISTING_CAP,"user_cap":FREE_USER_CAP,"days":FREE_LISTING_DAYS,"min_points":FREE_PUBLISH_MIN_POINTS,"budget_cap":meta_get(c,"market_budget_cap").max(1),"metered":true})))
+        Ok(Json(serde_json::json!({"data":data,"total":data.len(),"active":active,"cap":FREE_LISTING_CAP,"user_cap":FREE_USER_CAP,"days":FREE_LISTING_DAYS,"min_points":FREE_PUBLISH_MIN_POINTS,"budget_cap":market_budget_cap(c),"metered":true})))
     }).await
 }
 async fn market_free_create(State(state): State<AppState>, h: HeaderMap, Json(req): Json<FreeListingReq>) -> R<Json<serde_json::Value>> {
@@ -1419,7 +1427,7 @@ async fn take_hold(state: &AppState, uid: i64, hold: i64) -> R<(String, i64)> {
     db(state, move |c| {
         let bal: i64 = c.query_row("SELECT points FROM users WHERE id=?1", params![uid], |r| r.get(0)).unwrap_or(0);
         if bal < need {
-            return Err(err(StatusCode::PAYMENT_REQUIRED, "insufficient_balance", format!("余额不足：本次需预留 ${:.4}，并保留 {}% 安全边界", hold as f64 / 1_000_000.0, guard)));
+            return Err(err(StatusCode::PAYMENT_REQUIRED, "insufficient_balance", format!("余额不足：本次需预留 ${:.4}，保留 {}% 安全边界后共需 ${:.4}（当前余额 ${:.4}）", hold as f64 / 1_000_000.0, guard, need as f64 / 1_000_000.0, bal as f64 / 1_000_000.0)));
         }
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
         tx.execute("UPDATE users SET points=points-?1 WHERE id=?2", params![hold, uid]).map_err(|_| internal("hold"))?;
@@ -1637,7 +1645,10 @@ fn add_sec_headers(h: &mut HeaderMap) {
     ins(h, "referrer-policy", "no-referrer");
     ins(h, "strict-transport-security", "max-age=31536000");
     ins(h, "permissions-policy", "camera=(), microphone=(), geolocation=()");
-    ins(h, "content-security-policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+    // 处理函数可对特殊资源（如历史 SVG Logo）设置更严格的 CSP；全局中间件不覆盖它。
+    if !h.contains_key("content-security-policy") {
+        ins(h, "content-security-policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+    }
 }
 async fn ip_ban_mw(State(state): State<AppState>, mut req: axum::extract::Request, next: axum::middleware::Next) -> Response {
     // Direct connections use the socket peer; forwarded headers are trusted only from configured proxies.
@@ -2497,10 +2508,22 @@ fn model_name_ok(name: &str) -> bool {
 }
 fn public_ip(ip: IpAddr) -> bool {
     match ip {
-        IpAddr::V4(v) => !(v.is_loopback() || v.is_private() || v.is_link_local() || v.is_unspecified() || v.is_multicast() || v.is_broadcast() || v.is_documentation() || v.octets()[0] == 0),
+        IpAddr::V4(v) => {
+            let o = v.octets();
+            !(v.is_loopback() || v.is_private() || v.is_link_local() || v.is_unspecified() || v.is_multicast() || v.is_broadcast() || v.is_documentation()
+                || o[0] == 0 || (o[0] == 100 && (o[1] & 0xc0) == 64) || (o[0] == 192 && o[1] == 0 && o[2] == 0) || (o[0] == 192 && o[1] == 88 && o[2] == 99)
+                || (o[0] == 198 && (o[1] & 0xfe) == 18) || o[0] >= 240)
+        }
         IpAddr::V6(v) => {
+            if let Some(v4) = v.to_ipv4_mapped() { return public_ip(IpAddr::V4(v4)); }
             let s = v.segments();
-            !(v.is_loopback() || v.is_unspecified() || v.is_multicast() || (s[0] & 0xffc0) == 0xfe80 || (s[0] & 0xfe00) == 0xfc00 || (s[0] & 0xffc0) == 0xfec0 || (s[0] == 0 && s[1] == 0 && s[2] == 0 && s[3] == 0 && s[4] == 0 && s[5] == 0))
+            if s[0] == 0 && s[1] == 0 && s[2] == 0 && s[3] == 0 && s[4] == 0 && s[5] == 0 {
+                let v4 = std::net::Ipv4Addr::new((s[6] >> 8) as u8, s[6] as u8, (s[7] >> 8) as u8, s[7] as u8);
+                return public_ip(IpAddr::V4(v4));
+            }
+            !(v.is_loopback() || v.is_unspecified() || v.is_multicast() || (s[0] & 0xffc0) == 0xfe80 || (s[0] & 0xfe00) == 0xfc00 || (s[0] & 0xffc0) == 0xfec0
+                || (s[0] == 0x0064 && s[1] == 0xff9b) || (s[0] == 0x0100 && s[1] == 0 && s[2] == 0 && s[3] == 0)
+                || (s[0] == 0x2001 && (s[1] == 0 || s[1] == 0x0002 || s[1] == 0x0010 || s[1] == 0x0db8)) || s[0] == 0x2002)
         }
     }
 }
@@ -3176,7 +3199,7 @@ async fn admin_site_logo(State(state): State<AppState>, h: HeaderMap, Json(req):
     if d.is_empty() { return Err(bad("invalid_logo", "缺少图片数据")); }
     let rest = d.strip_prefix("data:image/").ok_or_else(|| bad("invalid_logo", "仅支持 data:image/... 格式"))?;
     let (mt, bpart) = rest.split_once(";base64,").ok_or_else(|| bad("invalid_logo", "仅支持 base64 图片"))?;
-    if !["png","jpeg","jpg","webp","svg+xml","gif"].contains(&mt) { return Err(bad("invalid_logo", "不支持的图片类型")); }
+    if !["png","jpeg","jpg","webp","gif"].contains(&mt) { return Err(bad("invalid_logo", "仅支持 PNG / JPG / WebP / GIF")); }
     let bytes = B64.decode(bpart.trim()).map_err(|_| bad("invalid_logo", "图片解码失败"))?;
     if bytes.len() > 512 * 1024 { return Err(bad("logo_too_large", "图片不得超过 512 KB")); }
     db(&state, move |c| {
@@ -3222,9 +3245,21 @@ async fn vendor_icon(Path(name): Path<String>) -> Response {
 async fn site_logo(State(state): State<AppState>) -> Response {
     let d = rdb(&state, |c| Ok(get_setting(c, "logo", ""))).await.unwrap_or_default();
     if let Some(rest) = d.strip_prefix("data:image/") {
-        if let Some((mt, b64)) = rest.split_once(";base64,") {
-            if let Ok(bytes) = B64.decode(b64) {
-                return Response::builder().status(200).header("Content-Type", format!("image/{}", mt)).header("Cache-Control", "no-cache").body(axum::body::Body::from(bytes)).unwrap();
+        if let Some((meta, b64)) = rest.split_once(";base64,") {
+            // 不信任数据库里的 MIME：配置导入可写入任意值，只允许白名单并用归一化值生成响应头。
+            let mt = meta.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+            if ["png","jpeg","jpg","webp","gif","svg+xml"].contains(&mt.as_str()) {
+                if let Ok(bytes) = B64.decode(b64) {
+                    let mut rb = Response::builder().status(200)
+                        .header("Content-Type", format!("image/{}", mt))
+                        .header("Cache-Control", "no-cache")
+                        .header("X-Content-Type-Options", "nosniff");
+                    // 历史/导入数据可能仍含 SVG；单独直接访问时不允许其执行脚本。
+                    if mt == "svg+xml" {
+                        rb = rb.header("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'");
+                    }
+                    if let Ok(resp) = rb.body(axum::body::Body::from(bytes)) { return resp; }
+                }
             }
         }
     }
@@ -3353,7 +3388,7 @@ async fn admin_ops(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_
         })))
     }).await
 }
-#[derive(Deserialize)] struct OpsReq { #[serde(default)] spend_guard_pct: i64, #[serde(default)] failure_fee_pct: i64, #[serde(default)] default_markup_pct: i64, #[serde(default)] log_limit: i64, #[serde(default)] default_key_concurrency: i64, #[serde(default)] default_key_rpm: i64, #[serde(default)] default_ip_rpm: i64, #[serde(default)] market_budget_cap: i64, #[serde(default)] retention_days: i64, #[serde(default)] referral_reward_pct: i64 }
+#[derive(Deserialize)] struct OpsReq { #[serde(default)] spend_guard_pct: i64, #[serde(default)] failure_fee_pct: i64, #[serde(default)] default_markup_pct: i64, #[serde(default)] log_limit: i64, #[serde(default)] default_key_concurrency: i64, #[serde(default)] default_key_rpm: i64, #[serde(default)] default_ip_rpm: i64, #[serde(default = "dflt_market_budget_cap")] market_budget_cap: i64, #[serde(default)] retention_days: i64, #[serde(default)] referral_reward_pct: i64 }
 async fn admin_ops_save(State(state): State<AppState>, h: HeaderMap, Json(req): Json<OpsReq>) -> R<Json<Msg>> {
     require_admin(&state, &h).await?;
     if !(0..=500).contains(&req.spend_guard_pct) { return Err(bad("invalid_guard", "安全边界需在 0–500%")); }
@@ -3888,7 +3923,11 @@ async fn admin_import_config(State(state): State<AppState>, h: HeaderMap, Json(b
         if let Some(obj) = body.get("meta").and_then(|x| x.as_object()) {
             for k in ["default_markup_pct","spend_guard_pct","failure_fee_pct","log_limit","retention_days","default_key_concurrency","default_key_rpm","default_ip_rpm","market_budget_cap","platform_points","register_bonus","referral_reward_pct"] {
                 let val = obj.get(k).and_then(|v| v.as_str().and_then(|s| s.parse::<i64>().ok()).or_else(|| v.as_i64()));
-                if let Some(x) = val { meta_set(&tx, k, x.clamp(-1_000_000_000, 1_000_000_000)).map_err(|_| internal("import meta"))?; n_meta += 1; }
+                if let Some(x) = val {
+                    // 显式 0 才是“不限”；导入里的负数/越界值不能变成 fail-open。
+                    if k == "market_budget_cap" && !(0..=100_000_000).contains(&x) { continue; }
+                    meta_set(&tx, k, x.clamp(-1_000_000_000, 1_000_000_000)).map_err(|_| internal("import meta"))?; n_meta += 1;
+                }
             }
         }
         // groups
@@ -4571,6 +4610,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .layer(axum::middleware::from_fn_with_state(mw_state, ip_ban_mw))
         .layer(axum::middleware::from_fn(too_large_mw))
         .fallback(get(spa_fallback))
+        .layer(CompressionLayer::new())
         .with_state(state);
     let tls_mode = env::var("GATEWAY_TLS").unwrap_or_default().to_ascii_lowercase();
     if tls_mode == "acme" || tls_mode == "files" {
@@ -4825,5 +4865,28 @@ mod tests {
         c.execute("INSERT INTO users(username,email,password_hash,role,points,must_change,active,created_at,last_active) VALUES('rich','','x',0,5,0,1,?1,?1)", params![old]).unwrap();
         let (_, _, _, u) = run_retention(&c).unwrap();
         assert_eq!(u, 0); // has points -> kept
+    }
+    #[test] fn public_ip_blocks_private_and_mapped_ranges() {
+        for s in ["127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.169.254", "0.0.0.0", "100.64.0.1", "192.0.0.1", "192.88.99.1", "198.18.0.1", "240.0.0.1", "::1", "fc00::1", "fe80::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1", "2001:db8::1", "64:ff9b::1", "2002::1", "2001::1"] {
+            assert!(!public_ip(s.parse::<IpAddr>().unwrap()), "{} should be blocked", s);
+        }
+        for s in ["1.1.1.1", "8.8.8.8", "2606:4700:4700::1111"] {
+            assert!(public_ip(s.parse::<IpAddr>().unwrap()), "{} should be public", s);
+        }
+    }
+    #[test] fn market_budget_cap_cases() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);").unwrap();
+        assert_eq!(market_budget_cap(&c), 5_000_000);
+        c.execute("INSERT INTO meta(key,value) VALUES('market_budget_cap','0')", []).unwrap();
+        assert_eq!(market_budget_cap(&c), 0);
+        c.execute("UPDATE meta SET value='1234567' WHERE key='market_budget_cap'", []).unwrap();
+        assert_eq!(market_budget_cap(&c), 1_234_567);
+        c.execute("UPDATE meta SET value='-5' WHERE key='market_budget_cap'", []).unwrap();
+        assert_eq!(market_budget_cap(&c), 5_000_000);
+        c.execute("UPDATE meta SET value='100000001' WHERE key='market_budget_cap'", []).unwrap();
+        assert_eq!(market_budget_cap(&c), 5_000_000);
+        c.execute("UPDATE meta SET value='bad' WHERE key='market_budget_cap'", []).unwrap();
+        assert_eq!(market_budget_cap(&c), 5_000_000);
     }
 }

@@ -15,6 +15,10 @@
 ![模型档位管理](docs/modeladmin.png)
 ![玩家市场](docs/market-free.png)
 ![管理控制台](docs/console.png)
+![下载 / 帮助](docs/downloads.png)
+![新手攻略：拉取模型提示](docs/guide.png)
+![常见问题：402 预授权说明](docs/faq.png)
+![官方市场：主题色跟随](docs/official.png)
 
 ## 核心特性
 
@@ -91,13 +95,23 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 密码哈希存储，不可逆；密钥加密存储，仅所有者可查回
 - 注册需图形验证码（一次性、5 分钟过期）；管理接口默认拒绝未授权访问
 - 余额转账/市场结算为 SQLite 事务，防双花、防透支、防自转
-- 会话 7 天过期、注销即失效；请求体 2 MiB、请求 60s 超时上限
+- 会话 7 天过期、注销即失效；请求体上限由 `GATEWAY_MAX_BODY_MB` 控制（默认 128 MB，1–512 MB）、请求 60s 超时上限
 
 ## 路线图（尚未实现）
 
 - 上游**价格**同步（New API ratio 兼容）；当前已支持模型名一键同步
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
+
+## v0.28 新增（帮助中心完善、宽屏居中与安全收敛）
+
+- 下载 / 帮助：DSH 与 CC Switch 指南改为「拉取模型并勾选」，用加粗提示要求不要手动填写模型名；FAQ 新增 402 余额不足说明（预授权 + 50% 安全边界）；移除对普通用户无帮助的 `GATEWAY_DATA_DIR` 部署命令块
+- 控制台：宽屏下主内容区基于侧栏剩余宽度居中；官方市场提示条改用主题品牌色，并补全四季暗色下的 brass 变量
+- 性能：为 HTML 与 JSON 响应启用 gzip（SSE 按内容类型自动跳过，不影响流式返回）
+- 安全：Logo 上传仅允许 PNG / JPG / WebP / GIF；历史 SVG 经 MIME 归一化校验后以 `Content-Security-Policy: sandbox` 提供，全局中间件不再覆盖专用 CSP；SSRF 公网 IP 校验补充 IPv4 映射、CGNAT、benchmarking 与保留段；WorkBuddy 指南不再建议把 API Key 发给对话助手
+- 修复：玩家市场预算上限的 `0 = 不限` 语义（未设置时默认 $5）与后台显示一致；公告管理与站点设置页面标题；新建模型重置减免；渠道重复的价格检查入口；定时同步间隔校验提示；验证码错误自动刷新；删除令牌提示；移动端语言入口与 `<html lang>`；公告换行；站点设置保存后顶部即时更新；未登录市场占位列
+- 保留：测试期 `mock-model` 等调试数据按约定保留；`localStorage` 会话与首屏架构优化留待后续版本
+- 验证：`cargo test` 25/25 通过；Chromium 实测 1366 / 1920 / 2560 宽屏主内容居中、明暗与四季主题下提示条取品牌色、移动端语言切换；线上验证 gzip 与下载页文案
 
 ## 修复（请求体上限与 DSH 误压缩）
 
@@ -108,7 +122,7 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 
 - 三张新手示意图改为纯 HTML/CSS DOM 渲染，不再请求外部 SVG 图片；移除 `/guides/*.svg` 路由与 `web/guides/` 文件，降低全球访问带宽
 - 顶部导航把「新手入门」与「下载 / 公告」合并为单一「下载 / 帮助」入口（`/downloads`）；旧 `/guide` 自动重定向到该页
-- 页面自上而下固定为：下载入口 → 公告 → 教程攻略（建 Key / DSH / CC Switch / WorkBuddy / 常见问题）→ 部署
+- 页面自上而下固定为：下载入口 → 公告 → 教程攻略（建 Key / DSH / CC Switch / WorkBuddy / 常见问题）；部署命令块在 v0.28 移除
 - 示意图支持中英文切换，窄屏隐藏模拟侧栏并保持无横向溢出
 
 ## v0.26 新增（新手入门攻略与客户端指引）
@@ -117,7 +131,7 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 攻略包含：创建 API Key、DSH 配置、CC Switch 配置、WorkBuddy 等其他客户端、常见问题
 - 新增 3 张示意（v0.27 起改为纯 HTML/CSS）：建 Key、DSH 五步配置（对应设置 → 模型 → 自定义 → 地址 → 密钥）和 CC Switch 配置
 - 下载链接默认项移除 GitHub 仓库卡片；DSH 官方版改为 DeepSeek 官方下载页 `https://www.deepseek.com/download/`；DSH 社区版改为 `https://github.com/anywhere-labs/dsh-desktop/releases`；CC Switch 保留 GitHub Releases
-- 新手攻略说明：WorkBuddy 等客户端可直接把 API 地址与 Key 发给客户端内的官方助手，让其帮助录入配置
+- 新手攻略说明：WorkBuddy 等客户端在设置中手动新增自定义供应商，不通过聊天或官方助手传递 Key（v0.28 收紧）
 - `GATEWAY_MAX_BODY_MB` 默认 128MB 保持与 New API 当前文档一致
 
 ## v0.25.2 新增（请求体默认上限对齐 New API）
@@ -128,7 +142,7 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 ## v0.25 新增（冻结余额展示、413 明确化、请求体上限可配）
 
 - **冻结余额**：`/api/me` 与 `/api/user/points` 新增 `frozen`（进行中请求的预留金额）与 `total`（可用+冻结）；「我的余额」新增「冻结中」卡片并说明「结算后按实际用量扣费，多退少补」；总览余额备注也会显示冻结金额
-- **413 说明**：网关不设置 token 上下文硬限制（模型档位 `max_context` 仅用于选择计价档位，实际上下文由上游模型决定）；413 `length limit exceeded` 来自 HTTP 请求体大小限制，不是上下文 token 限制。现在超限统一返回 413 JSON `request_too_large`（含通用协议路径），并记录 `request body too large` 告警日志（path、Content-Length）便于定位，不写请求体、不产生账单
+- **413 说明**：网关不设置 token 上下文硬限制（模型档位 `max_context` 仅用于选择计价档位，实际上下文由上游模型决定）；413 `length limit exceeded` 来自 HTTP 请求体大小限制，不是上下文 token 限制。现在超限统一返回 413 JSON（`request_body_too_large`，v0.27 后错误码改名；含通用协议路径），并记录 `request body too large` 告警日志（path、Content-Length）便于定位，不写请求体、不产生账单
 - **请求体上限可配**：新增 `GATEWAY_MAX_BODY_MB`（当前默认 128，范围 1–512），替代硬编码 32MB；`proxy_generic` 与 `RequestBodyLimitLayer` 使用同一上限
 - **测试**：`cargo test` 23 项通过；本地验证请求进行中 `frozen=2056`、结算后 `frozen=0`；1MB 上限下超限请求返回 JSON 413
 
@@ -413,7 +427,7 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - SQLite WAL 模式允许「多读 + 单写」并发。上万注册用户的读请求（模型列表/排行/公告/账单）由 3 个读连接分担，互不阻塞写。
 - 写（转账/购买/扣费）串行化在一个写连接上，配合 `busy_timeout=5000` 与事务，保证**不双花、不透支**；NVMe 上每秒可承受数千写事务。
 - 真正的上限是**单写连接的写吞吐**与单机磁盘 IO。若并发写持续超过单机能力，迁移 PostgreSQL（账本逻辑不变，仅换存储层）。
-- 已做防护：请求体 2 MiB、API 60s 超时（SSE 中转除外）、连接池隔离读写、索引覆盖账单/账本/密钥哈希/市场排行。
+- 已做防护：请求体上限 `GATEWAY_MAX_BODY_MB`（默认 128 MB）、API 60s 超时（SSE 中转除外）、连接池隔离读写、索引覆盖账单/账本/密钥哈希/市场排行。
 
 ## 许可证
 

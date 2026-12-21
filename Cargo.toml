@@ -11,7 +11,7 @@ serde_json = "1"
 getrandom = "0.2"
 sha2 = "0.10"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync"] }
-tower-http = { version = "0.6", features = ["limit", "timeout", "trace"] }
+tower-http = { version = "0.6", features = ["limit", "timeout", "trace", "compression-gzip"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 pbkdf2 = { version = "0.12", default-features = false, features = ["simple"] }
