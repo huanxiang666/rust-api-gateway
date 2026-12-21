@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="620" viewBox="0 0 1000 620" role="img" aria-labelledby="title desc">
+  <title id="title">DSH 配置 Rust Gateway</title>
+  <desc id="desc">在 DSH 的设置里进入模型，选择自定义供应商，填写 API 地址、API Key 和 OpenAI Chat Completions 协议。</desc>
+  <rect width="1000" height="620" rx="26" fill="#fbf8f2"/>
+  <text x="44" y="58" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="30" font-weight="800" fill="#1d1b19">DSH 接入 Rust Gateway</text>
+  <text x="44" y="86" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="16" fill="#6f6a60">设置 → 模型 → 新建供应商 → 自定义 / Custom → 填地址与 Key</text>
+  <rect x="728" y="34" width="228" height="34" rx="17" fill="#fde8df"/>
+  <text x="842" y="56" text-anchor="middle" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="800" fill="#d9643f">DSH 官方版 / 社区版通用</text>
+
+  <rect x="40" y="110" width="920" height="430" rx="20" fill="#ffffff" stroke="#e2d9cb" stroke-width="1.5"/>
+  <rect x="40" y="110" width="186" height="430" rx="20" fill="#f8f3eb"/>
+  <path d="M40 130a20 20 0 0 1 20-20h146a20 20 0 0 1 20 20v410H40z" fill="#f8f3eb"/>
+  <text x="62" y="148" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="800" fill="#8a8173">设置</text>
+  <circle cx="214" cy="140" r="14" fill="#d9643f"/><text x="214" y="145" text-anchor="middle" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="800" fill="#ffffff">1</text>
+  <text x="62" y="190" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" fill="#6f6a60">账号与余额</text>
+  <text x="62" y="230" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" fill="#6f6a60">通用设置</text>
+  <rect x="52" y="248" width="150" height="36" rx="10" fill="#fde8df"/>
+  <text x="64" y="272" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="800" fill="#d9643f">模型</text>
+  <circle cx="184" cy="266" r="14" fill="#d9643f"/><text x="184" y="271" text-anchor="middle" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="800" fill="#ffffff">2</text>
+  <text x="62" y="318" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" fill="#6f6a60">Agent 预设</text>
+  <text x="62" y="356" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" fill="#6f6a60">WorkBuddy</text>
+  <text x="62" y="394" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" fill="#6f6a60">桌面设置</text>
+
+  <text x="268" y="154" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="22" font-weight="800" fill="#1d1b19">模型</text>
+  <rect x="806" y="132" width="126" height="32" rx="9" fill="#1d1b19"/>
+  <text x="820" y="153" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="800" fill="#ffffff">＋ 新建供应商</text>
+
+  <text x="268" y="184" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" fill="#6f6a60">连接中转站、自部署服务或其他兼容 OpenAI / Anthropic / Gemini 协议的接口。</text>
+
+  <text x="268" y="216" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="800" fill="#8a8173">Provider ID / 自定义 Custom</text>
+  <rect x="268" y="226" width="302" height="38" rx="9" fill="#fbf8f2" stroke="#d9a441" stroke-width="1.5"/>
+  <text x="282" y="251" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#1d1b19">rust-gateway</text>
+  <circle cx="580" cy="232" r="14" fill="#d9643f"/><text x="580" y="237" text-anchor="middle" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="800" fill="#ffffff">3</text>
+
+  <text x="594" y="216" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="800" fill="#8a8173">显示名称</text>
+  <rect x="594" y="226" width="320" height="38" rx="9" fill="#fbf8f2" stroke="#e2d9cb" stroke-width="1.5"/>
+  <text x="608" y="251" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#1d1b19">Rust Gateway</text>
+
+  <text x="268" y="290" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="800" fill="#8a8173">API 协议</text>
+  <rect x="268" y="300" width="646" height="38" rx="9" fill="#fbf8f2" stroke="#e2d9cb" stroke-width="1.5"/>
+  <text x="282" y="325" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#1d1b19">OpenAI Chat Completions</text>
+  <path d="M886 315l8 8 8-8" fill="none" stroke="#6f6a60" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <text x="268" y="366" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="800" fill="#8a8173">API 地址 / Base URL</text>
+  <rect x="268" y="376" width="646" height="38" rx="9" fill="#fbf8f2" stroke="#d9643f" stroke-width="2"/>
+  <text x="282" y="401" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#1d1b19">https://api.g8.work/v1</text>
+  <circle cx="928" cy="382" r="14" fill="#d9643f"/><text x="928" y="387" text-anchor="middle" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="800" fill="#ffffff">4</text>
+
+  <text x="268" y="442" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="800" fill="#8a8173">API 密钥 / API Key</text>
+  <rect x="268" y="452" width="646" height="38" rx="9" fill="#fbf8f2" stroke="#d9643f" stroke-width="2"/>
+  <text x="282" y="477" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#1d1b19">sk-••••••••••••••••</text>
+  <circle cx="928" cy="458" r="14" fill="#d9643f"/><text x="928" y="463" text-anchor="middle" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="800" fill="#ffffff">5</text>
+
+  <rect x="722" y="504" width="90" height="30" rx="8" fill="#fbf8f2" stroke="#e2d9cb"/>
+  <text x="767" y="524" text-anchor="middle" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#6f6a60">取消</text>
+  <rect x="822" y="504" width="108" height="30" rx="8" fill="#1d1b19"/>
+  <text x="876" y="524" text-anchor="middle" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="800" fill="#ffffff">创建供应商</text>
+
+  <rect x="40" y="552" width="920" height="42" rx="12" fill="#f4ede2"/>
+  <text x="58" y="578" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" fill="#6f6a60">创建后选择模型：deepseek-v4.1-flash（以「模型广场」实际模型名为准）；Provider ID 用小写英文，例如 rust-gateway。</text>
+  <circle cx="958" cy="40" r="14" fill="#2e7d54"/><text x="958" y="45" text-anchor="middle" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="16" font-weight="800" fill="#ffffff">✓</text>
+</svg>

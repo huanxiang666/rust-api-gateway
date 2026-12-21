@@ -139,6 +139,25 @@ h2{font-size:clamp(24px,3vw,32px);font-weight:700}
 .dlgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
 .dlcard{border:1px solid var(--border);border-radius:12px;padding:14px;background:var(--surface);display:grid;gap:6px;align-content:start}
 .dlname{font-weight:600;font-family:var(--sans);font-size:14px}
+.guidegrid{display:grid;gap:14px}
+.guidesec{border:1px solid var(--border);border-radius:14px;padding:18px;background:var(--surface);display:grid;gap:12px}
+.guidesec-head{display:flex;gap:12px;align-items:flex-start}
+.guidesec-head h3{margin:0;font-family:var(--serif);font-size:19px;letter-spacing:-.01em}
+.guidesec-head p{margin:4px 0 0}
+.guidesec h4{margin:0;font-family:var(--sans);font-size:14px}
+.guidenum{flex:0 0 auto;width:28px;height:28px;border-radius:50%;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;font-family:var(--sans);font-size:13px;font-weight:700}
+.guidesteps{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.guidestep{display:grid;grid-template-columns:24px 1fr;gap:9px;align-items:start;color:var(--text2);font-size:13px;line-height:1.65}
+.guidestep .guidenum{width:22px;height:22px;font-size:12px}
+.guideimg{display:block;width:100%;max-width:1000px;height:auto;margin:0 auto;border:1px solid var(--border2);border-radius:12px;background:#fbf8f2}
+.guidescroll{overflow-x:auto;margin:0 -2px;padding:0 2px 4px}
+.guidescroll .guideimg{min-width:720px}
+.guidechips{display:flex;flex-wrap:wrap;gap:8px}
+.guidechip{border:1px solid var(--border);border-radius:999px;padding:5px 10px;background:var(--bg);color:var(--text2);font-family:var(--mono);font-size:11.5px}
+.guidecode{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px solid var(--border2);border-radius:6px;padding:1px 5px;color:var(--text)}
+.guidecallout{border-left:3px solid var(--brand);background:var(--brand-soft);border-radius:0 10px 10px 0;padding:10px 14px;color:var(--text2);font-size:13px;line-height:1.65}
+.guidetools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.guidefaq{display:grid;gap:8px;color:var(--text2);font-size:13px;line-height:1.65}
 .codeblock{background:#1b1b18;color:#f2efe8;border-radius:10px;padding:12px 14px;font-family:var(--mono);font-size:12.5px;overflow:auto;line-height:1.6}
 .foot{padding:22px 0 40px;border-top:1px solid var(--border2);color:var(--text3);font-family:var(--sans);font-size:12px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 
@@ -686,6 +705,12 @@ edit:'Edit',delete:'Delete',enable:'Enable',
 listings_empty:'You have no community listings yet. Publish one and users can search and bind a key to it.',go_publish:'Publish a listing',am_restore:'Restore selected',
 col_ttft:'TTFT',bill_token:'Metered',col_tps:'TPS',col_cache_rate:'Cache hit',col_billing:'Billing',u_search_ph:'Search username / email / ID',u_page_info:'Page {p} / {n} · {total} users',u_prev:'Prev',u_next:'Next',u_ban:'Ban',u_unban:'Unban',u_ban_t:'Ban user',u_ban_hours:'Ban duration',u_ban_1h:'1 hour',u_ban_1d:'1 day',u_ban_7d:'7 days',u_ban_30d:'30 days',u_ban_perm:'Permanent',u_banned:'Banned',u_banned_until:'Banned until {t}',ip_bans_t:'IP bans',ip_bans_s:'Blocked IPs cannot sign in or call the API; the ban expires automatically.',ip_addr:'IP address',ip_hours:'Duration (hours)',ip_reason:'Reason',ip_ban_add:'Ban IP',ip_ban_none:'No IP bans',ip_until:'Expires',col_groups:'Access groups',all_groups:'All groups',channel_sources:'Channels',usage_30d:'30-day usage',usage_30d_unit:'tokens',err_account_banned:'Account banned',err_ip_banned:'IP banned',p_federation:'Federation & export',federation_s:'Export and import config and data, set this server key and peers, and enable cross-server transfers.',export_t:'Export',export_s:'Exports contain secrets such as channel keys and peer secrets — store them securely.',export_cfg:'Export config',export_ch:'Export channels',export_backup:'Export full data backup',export_done:'Download started',sync_t:'Master / backup price sync',srv_role:'Server role',srv_master:'Master',srv_backup:'Backup',peer_name:'Server name',master_url:'Master URL',master_key:'Master API key',leave_empty_keep:'Leave empty to keep current',sync_interval:'Auto sync interval (minutes)',sync_ratio:'Price multiplier',sync_auto:'Sync mode',sync_manual:'Manual only',sync_auto_opt:'Automatic + manual',sync_now:'Sync now',sync_running:'Syncing…',sync_result:'Synced: fetched {f}, updated {u}, inserted {i}',sync_saved:'Settings saved',last_sync_at:'Last sync',self_name:'This server name',peers_t:'Peer servers',peers_s:'Each server has its own key. Add a peer with its URL and server key; the peer must enable inbound connections.',peer_url:'Peer base URL',peer_secret:'Peer server key',peer_secret_ph:'Peer server key (32+ characters)',peer_add:'Save server',peers_empty:'No peer servers',peer_ping:'Ping',peer_saved:'Peer saved',key_group_lb:'Official group (optional)',cross_transfer:'Cross-server transfer',cross_t:'Cross-server transfer',cross_s:'Pick a target server and enter the remote user ID; verify the masked name before confirming.',cross_peer:'Target server',cross_uid:'Remote user ID',cross_amt:'Amount (USD)',cross_note:'Note (optional)',cross_next:'Next: verify user',cross_confirm_t:'Confirm cross-server transfer',cross_confirm_s:'Check target server, masked user and amount again; balance is debited immediately after confirming.',cross_confirm_btn:'Confirm transfer',cross_disabled:'Cross-server transfers are disabled on this server',cross_peer_empty:'No peer servers available',cross_done:'Transfer complete',cross_pending:'Debited; peer has not confirmed yet, retrying automatically',cross_refunded:'Peer rejected; funds refunded',back:'Back',srv_t:'This server',srv_key:'Server key',srv_key_hint:'Other servers sign inbound requests with this key. Share it only with trusted servers.',srv_gen:'Generate random key',srv_gen_warn:'Rotating the key requires updating this server key on every peer, otherwise federation stops working.',srv_allow_in:'Allow other servers to connect',srv_allow_transfer:'Allow cross-server transfers',srv_copy:'Copy',import_cfg:'Import config',import_ch:'Import channels',import_bad:'File is not valid JSON',import_confirm:'Import overwrites matching config entries. Continue?',import_done:'Import complete',import_result:'Imported: settings {s}, groups {g}, models {m}, channels {c}, announcements {a}, plans {p}, peers {x}',restore_hint:'Full backup restore: stop the service, decode gateway_db_b64 to gateway.db in the data directory and secret_key_b64 to secret.key, then start.',xmas_greet:'Merry Christmas',discount_lb:'Discount off (%)',discount_hint:'0 = list price, 20 = 20% off; cards and billing use the discounted price',discount_badge:'{p}% off',sync_discount:'Sync discount off (%)',sync_discount_hint:'0 = keep list price, 20 = 20% off after sync',season_theme_lb:'Seasonal theme',season_auto:'Auto (by date)',season_spring:'Spring',season_summer:'Summer',season_autumn:'Autumn',season_winter:'Winter',season_greet_spring:'Spring update',season_greet_summer:'Summer breeze',season_greet_autumn:'Autumn harvest',season_greet_winter:'Merry Christmas',uname_rule:'2–24 characters: Chinese, letters, digits and _ - . @; not all digits or reserved names',invite_code_lb:'Invite code (optional)',invite_code_ph:'Inviter user ID',invite_hint:'Enter the inviter user ID; each time you top up, the inviter earns {p}% of the amount.',invite_hint_off:'Referral rewards are currently off; entering an inviter ID still links the referral.',referral_t:'My referrals',referral_s:'Share your invite code; earn a share each time an invited user tops up.',referral_code:'My invite code',referral_code_hint:'Your invite code is your user ID; enter it at signup to link',referral_link:'Invite link',referral_pct:'Top-up reward rate',referral_invited:'Invited users',referral_earned:'Referral rewards earned',referral_referrer:'My inviter',referral_none:'None',referral_short:'Promoter',referral_invited_n:'{n} invited',ops_referral:'Referral top-up reward (%)',copy_btn:'Copy',kind_referral_reward:'Referral reward',err_reserved_username:'This username is reserved',err_invalid_key:'Invalid or revoked API key',
 }};
+Object.assign(D.zh,{
+nav_guide:'新手入门',guide_t:'新手入门攻略',guide_s:'从创建 Key 到在 DSH / CC Switch 里调用，按顺序照做即可。',guide_quick_t:'三步开始使用',guide_quick_s:'先拿 Key 和地址，再配置客户端；全部客户端共用同一个 API Key。',guide_quick_1:'创建 API Key',guide_quick_2:'配置 DSH / CC Switch',guide_quick_3:'开始对话',guide_addr_t:'先记下这两个值',guide_addr_s:'所有客户端都使用同一个 API 地址和同一个 API Key。',guide_api_addr:'API 地址（OpenAI 兼容）',guide_api_key:'API Key',guide_key_note:'sk- 开头，创建后在「我的令牌」可再次查看。',guide_key_t:'1. 创建我们的 API Key',guide_key_1:'登录本站，进入「控制台」。',guide_key_2:'左侧打开「我的令牌」，点击右上角「创建令牌」。',guide_key_3:'填一个容易辨认的名称（如 dsh），点击「创建」。',guide_key_4:'复制 sk- 密钥；余额不足先到「我的余额」充值或 CDK 兑换。',guide_key_tip:'建议按客户端分别建 Key：dsh、ccswitch、workbuddy，方便单独撤销。',guide_dsh_t:'2. DSH 配置（官方版 / 社区版）',guide_dsh_1:'打开 DSH 设置，进入「模型」。',guide_dsh_2:'点击「新建供应商」，选择「自定义 / Custom」。',guide_dsh_3:'Provider ID 填小写英文（如 rust-gateway），显示名称任意。',guide_dsh_4:'API 协议选「OpenAI Chat Completions」。',guide_dsh_5:'API 地址填 {o}/v1，API 密钥填 sk-...，点击「创建供应商」。',guide_dsh_6:'在模型列表选择模型广场里的模型（如 deepseek-v4.1-flash）开始对话。',guide_dsh_note:'官方版从 DeepSeek 官网下载；社区版从 GitHub Releases 下载，并核对仓库与校验和。',guide_dsh_official:'DSH 官方下载',guide_dsh_community:'DSH 社区版 Releases',guide_cc_t:'3. CC Switch 配置',guide_cc_1:'从 GitHub Releases 安装 CC Switch，打开后选择客户端标签（Claude Code / Codex / Gemini）。',guide_cc_2:'点击「添加供应商」→「自定义配置」。',guide_cc_3:'名称填 Rust Gateway；API Key 粘贴 sk-...；模型填模型广场里的模型。',guide_cc_4:'请求地址按客户端填：Claude Code {o}；Codex {o}/v1；Gemini {o}。',guide_cc_5:'保存并点「启用」，显示「使用中」后重启终端，运行 claude / codex / gemini 验证。',guide_cc_note:'CC Switch 是第三方配置管理工具；Claude Code 请求 /v1/messages，Codex 请求 /v1/responses，Gemini 请求 /v1beta。',guide_cc_download:'CC Switch Releases',guide_other_t:'4. 其他客户端（WorkBuddy 等）',guide_other_p:'WorkBuddy 等客户端不需要手动找一堆配置：打开客户端里的官方助手或官方模型，把 API 地址和 Key 发给它，让它帮你录入即可使用。',guide_other_1:'在客户端设置中找到「模型 / 自定义供应商 / 官方模型」入口。',guide_other_2:'准备 API 地址和 Key：{o}/v1 + sk-...。',guide_other_3:'把地址和 Key 发给你信任的客户端官方助手，让它帮你写入配置；确认模型名后开始使用。',guide_other_note:'只在官方客户端内使用 Key，不要把密钥发给陌生人、第三方网页或群聊。',guide_faq_t:'常见问题',guide_faq_1:'429：请求太快或并发/限额到了，稍后重试或换 Key。',guide_faq_2:'401：Key 复制错或已被撤销；回「我的令牌」重新查看/创建。',guide_faq_3:'413：请求体超过 128MB，通常是超长历史或 base64 图片；检查客户端上下文/图片。',guide_faq_4:'模型不可用：确认模型名和模型广场一致，且令牌允许调用该模型。'
+});
+Object.assign(D.en,{
+nav_guide:'Quick start',guide_t:'Quick start',guide_s:'From creating a key to calling from DSH or CC Switch, follow these steps in order.',guide_quick_t:'Three steps to start',guide_quick_s:'Grab a key and the base URL first, then configure your client; every client shares one API key.',guide_quick_1:'Create an API key',guide_quick_2:'Configure DSH / CC Switch',guide_quick_3:'Start chatting',guide_addr_t:'Remember these two values',guide_addr_s:'Every client uses the same API base URL and the same API key.',guide_api_addr:'API base URL (OpenAI compatible)',guide_api_key:'API Key',guide_key_note:'Starts with sk-; you can reveal it again under My keys.',guide_key_t:'1. Create your API key',guide_key_1:'Sign in and open Console.',guide_key_2:'Open My keys on the left, then click New key at the top right.',guide_key_3:'Pick an easy name (for example dsh), then click Create.',guide_key_4:'Copy the sk- key; if your balance is low, top up or redeem a CDK under My balance.',guide_key_tip:'Use one key per client (dsh, ccswitch, workbuddy) so you can revoke them separately.',guide_dsh_t:'2. DSH setup (official / community)',guide_dsh_1:'Open DSH Settings, then Models.',guide_dsh_2:'Click New provider and choose Custom.',guide_dsh_3:'Use a lowercase Provider ID (for example rust-gateway); the display name is free-form.',guide_dsh_4:'Choose OpenAI Chat Completions as the API protocol.',guide_dsh_5:'Set the API URL to {o}/v1 and the API Key to sk-..., then click Create provider.',guide_dsh_6:'Pick a model from the model plaza (for example deepseek-v4.1-flash) and start chatting.',guide_dsh_note:'Download the official build from the DeepSeek website; download community builds from GitHub Releases and verify the repo and checksums.',guide_dsh_official:'DSH official download',guide_dsh_community:'DSH community Releases',guide_cc_t:'3. CC Switch setup',guide_cc_1:'Install CC Switch from GitHub Releases, open it and choose a client tab (Claude Code / Codex / Gemini).',guide_cc_2:'Click Add provider, then Custom configuration.',guide_cc_3:'Name it Rust Gateway, paste the sk- API Key and use a model from the model plaza.',guide_cc_4:'Set the request URL per client: Claude Code {o}; Codex {o}/v1; Gemini {o}.',guide_cc_5:'Save and click Enable; once it shows In use, restart the terminal and run claude / codex / gemini to test.',guide_cc_note:'CC Switch is a third-party profile manager; Claude Code calls /v1/messages, Codex calls /v1/responses and Gemini calls /v1beta.',guide_cc_download:'CC Switch Releases',guide_other_t:'4. Other clients (WorkBuddy and more)',guide_other_p:'Clients such as WorkBuddy do not need manual config hunting: open the built-in official assistant or official model, give it the API base URL and key, and let it fill in the settings for you.',guide_other_1:'Find the Models / Custom provider / Official model entry in the client settings.',guide_other_2:'Prepare the API URL and key: {o}/v1 + sk-...',guide_other_3:'Send both to the official assistant you trust inside the client, let it write the config, confirm the model name and start.',guide_other_note:'Only use the key inside the official client assistant; never send it to strangers, third-party pages or group chats.',guide_faq_t:'Troubleshooting',guide_faq_1:'429: requests are too fast or a concurrency/limit was reached; retry later or use another key.',guide_faq_2:'401: the key was copied incorrectly or revoked; reveal or create a key under My keys.',guide_faq_3:'413: the request body exceeds 128MB, usually due to very long history or base64 images; check your client context and images.',guide_faq_4:'Model unavailable: make sure the model name matches the model plaza and the key allows that model.'
+});
 const T=k=>{const v=(D[lang]&&D[lang][k])!==undefined?D[lang][k]:D.zh[k];return v===undefined?k:v};
 const t=(k,vars)=>{let s=T(k);if(typeof s!=='string')return s;if(vars)for(const[a,b]of Object.entries(vars))s=s.replaceAll('{'+a+'}',b);return s};
 const ERRMAP={unauthorized:'err_unauth',account_banned:'err_account_banned',ip_banned:'err_ip_banned',invalid_credentials:'err_invalid_credentials',captcha_required:'err_captcha_required',admin_required:'err_admin',insufficient_points:'err_points',captcha_wrong:'err_captcha_wrong',captcha_invalid:'err_captcha_invalid',user_exists:'err_user_exists',wrong_password:'err_wrong_password',weak_password:'err_weak_password',self_transfer:'err_self_transfer',not_found:'err_not_found',conflict:'err_conflict',single_model:'err_single_model',publish_condition:'err_publish_condition',unknown_model:'err_unknown_model',not_owner:'err_not_owner',model_unavailable:'err_model_unavailable',invalid_amount:'err_invalid_amount',invalid_username:'err_invalid_username',reserved_username:'err_reserved_username',invalid_key:'err_invalid_key',token_disabled:'err_token_disabled',token_expired:'err_token_expired',token_exhausted:'err_token_exhausted',model_not_allowed:'err_model_not_allowed',account_disabled:'err_account_disabled',self_role:'err_self_role',last_admin:'err_last_admin',model_in_use:'err_model_in_use',admin_protect:'err_admin_protect',self_disable:'err_self_disable',invalid_role:'err_invalid_role',invalid_quota:'err_invalid_quota',invalid_expiry:'err_invalid_expiry',invalid_weight:'err_invalid_weight',invalid_email:'err_invalid_email'};
@@ -775,7 +800,7 @@ function renderTop(path){
   const bm=document.querySelector('.brand-mark'),bn=document.querySelector('.brand-name');
   if(bm){if(SITE.has_logo){bm.classList.add('custom');bm.innerHTML=`<img src="/site/logo?v=${SITE.logo_version}" alt="">`;}else{bm.classList.remove('custom');bm.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M13 2L4 14h6l-1 8 11-14h-7l1-8z"/></svg>';}}
   if(bn)bn.textContent=siteName();
-  const links=[['/',T('nav_home')],['/pricing',T('nav_pricing')],['/rankings',T('nav_rankings')],['/market/official',T('nav_official')],['/market/free',T('nav_free')],['/downloads',T('nav_notices')]];
+  const links=[['/',T('nav_home')],['/pricing',T('nav_pricing')],['/rankings',T('nav_rankings')],['/market/official',T('nav_official')],['/market/free',T('nav_free')],['/guide',T('nav_guide')],['/downloads',T('nav_notices')]];
   if(session)links.push(['/console',T('nav_console')]);
   $('#tnav').innerHTML=links.map(([href,label])=>`<a href="${href}" data-link class="${isActive(path,href)?'active':''}">${label}</a>`).join('');
   const langBtn=`<button class="icon-btn lang-btn" id="langBtn" aria-label="Language">${lang==='zh'?'EN':'中文'}</button>`;
@@ -1010,10 +1035,59 @@ function vicon(name,size=30){
   return `<span class="vicon" style="width:${size}px;height:${size}px;font-size:${Math.round(size*0.46)}px;background:${color}22;color:${color}" aria-hidden="true">${esc(info.letter||'?')}</span>`;
 }
 async function renderAnnouncementsPage(){ return renderDownloadsPage(); }
+function guideHTML(){
+  const O=location.origin.replace(/\/$/,'');
+  const g=k=>t(k,{o:O});
+  const step=(n,text)=>`<li class="guidestep"><span class="guidenum">${n}</span><span>${esc(text)}</span></li>`;
+  return `<div class="guidegrid">
+  <section class="guidesec">
+    <div class="guidesec-head"><span class="guidenum">0</span><div><h3>${esc(T('guide_quick_t'))}</h3><p class="hint">${esc(T('guide_quick_s'))}</p></div></div>
+    <div class="guidechips"><span class="guidechip">1 · ${esc(T('guide_quick_1'))}</span><span class="guidechip">2 · ${esc(T('guide_quick_2'))}</span><span class="guidechip">3 · ${esc(T('guide_quick_3'))}</span></div>
+    <div class="guidecallout"><b>${esc(T('guide_addr_t'))}</b> · ${esc(T('guide_addr_s'))}<br><span class="guidecode">${esc(O)}/v1</span> <span class="hint">${esc(T('guide_api_addr'))}</span>　·　<span class="guidecode">sk-...</span> <span class="hint">${esc(T('guide_api_key'))}</span></div>
+  </section>
+  <section class="guidesec">
+    <div class="guidesec-head"><span class="guidenum">1</span><div><h3>${esc(T('guide_key_t'))}</h3><p class="hint">${esc(T('guide_key_note'))}</p></div></div>
+    <ol class="guidesteps">${step(1,g('guide_key_1'))}${step(2,g('guide_key_2'))}${step(3,g('guide_key_3'))}${step(4,g('guide_key_4'))}</ol>
+    <div class="guidescroll"><img class="guideimg" src="/guides/api-key.svg" alt="${esc(T('guide_key_t'))}" loading="lazy"></div>
+    <div class="guidecallout">${esc(g('guide_key_tip'))}</div>
+  </section>
+  <section class="guidesec">
+    <div class="guidesec-head"><span class="guidenum">2</span><div><h3>${esc(T('guide_dsh_t'))}</h3><p class="hint">${esc(T('guide_dsh_note'))}</p></div></div>
+    <ol class="guidesteps">${step(1,g('guide_dsh_1'))}${step(2,g('guide_dsh_2'))}${step(3,g('guide_dsh_3'))}${step(4,g('guide_dsh_4'))}${step(5,g('guide_dsh_5'))}${step(6,g('guide_dsh_6'))}</ol>
+    <div class="guidescroll"><img class="guideimg" src="/guides/dsh-settings.svg" alt="${esc(T('guide_dsh_t'))}" loading="lazy"></div>
+    <div class="guidetools">
+      <a class="btn btn-primary btn-sm" href="https://www.deepseek.com/download/" target="_blank" rel="noopener">${esc(T('guide_dsh_official'))}</a>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/anywhere-labs/dsh-desktop/releases" target="_blank" rel="noopener">${esc(T('guide_dsh_community'))}</a>
+    </div>
+  </section>
+  <section class="guidesec">
+    <div class="guidesec-head"><span class="guidenum">3</span><div><h3>${esc(T('guide_cc_t'))}</h3><p class="hint">${esc(T('guide_cc_note'))}</p></div></div>
+    <ol class="guidesteps">${step(1,g('guide_cc_1'))}${step(2,g('guide_cc_2'))}${step(3,g('guide_cc_3'))}${step(4,g('guide_cc_4'))}${step(5,g('guide_cc_5'))}</ol>
+    <div class="guidescroll"><img class="guideimg" src="/guides/cc-switch.svg" alt="${esc(T('guide_cc_t'))}" loading="lazy"></div>
+    <div class="guidetools">
+      <a class="btn btn-ghost btn-sm" href="https://github.com/farion1231/cc-switch/releases/latest" target="_blank" rel="noopener">${esc(T('guide_cc_download'))}</a>
+    </div>
+  </section>
+  <section class="guidesec">
+    <div class="guidesec-head"><span class="guidenum">4</span><div><h3>${esc(T('guide_other_t'))}</h3><p class="hint">${esc(g('guide_other_p'))}</p></div></div>
+    <ol class="guidesteps">${step(1,g('guide_other_1'))}${step(2,g('guide_other_2'))}${step(3,g('guide_other_3'))}</ol>
+    <div class="guidecallout">${esc(g('guide_other_note'))}</div>
+  </section>
+  <section class="guidesec">
+    <div class="guidesec-head"><span class="guidenum">?</span><div><h3>${esc(T('guide_faq_t'))}</h3></div></div>
+    <div class="guidefaq"><div>• ${esc(T('guide_faq_1'))}</div><div>• ${esc(T('guide_faq_2'))}</div><div>• ${esc(T('guide_faq_3'))}</div><div>• ${esc(T('guide_faq_4'))}</div></div>
+  </section>
+  </div>`;
+}
+async function renderGuidePage(){
+  document.title=T('guide_t')+' · '+siteName();
+  app.innerHTML=`<div class="page">${phead(T('guide_t'),T('guide_s'))}<div class="wrap" style="padding-bottom:56px">${guideHTML()}</div></div>`;
+}
 async function renderDownloadsPage(){
   document.title=T('nav_notices')+' · '+(siteName());
   app.innerHTML=`<div class="page">${phead(T('dl_t'),T('dl_s'))}<div class="wrap" style="padding-bottom:56px">
     <div class="panel"><div class="ph"><h2>${T('dl_links')}</h2></div><div class="pb" id="dlLinks"><div class="empty">…</div></div></div>
+    <div id="guideBox" style="margin-top:14px">${guideHTML()}</div>
     <div class="panel" style="margin-top:14px"><div class="ph"><h2>${T('ann_t')}</h2></div><div class="pb"><div id="annList"><div class="empty">…</div></div></div></div>
     <div class="panel" style="margin-top:14px"><div class="ph"><h2>${T('dl_deploy')}</h2></div><div class="pb"><pre class="codeblock">GATEWAY_DATA_DIR=/data GATEWAY_BIND=0.0.0.0:3000 ./rust-api-gateway</pre><p class="hint">${T('dl_deploy_hint')}</p></div></div></div></div>`;
   api('/api/announcements').then(r=>{
@@ -1974,6 +2048,7 @@ async function render(){
   if(path==='/change-password'){if(!session){history.replaceState(null,'','/login');return render()}return renderForcePage()}
   if(path==='/pricing')return renderPricingPage();
   if(path==='/announcements'||path==='/downloads')return renderDownloadsPage();
+  if(path==='/guide')return renderGuidePage();
   if(path==='/rankings')return renderRankingsPage();
   if(path==='/market/official')return renderMarketOfficial();
   if(path==='/market/free')return renderMarketFree();

@@ -461,8 +461,8 @@ const SITE_DEFAULTS: &[(&str, &str)] = &[
     ("seo_title_en", "Rust Gateway · AI API Gateway"),
     ("seo_description_en", "Lightweight AI API gateway: Rust single binary, USD metered billing, model plaza and player market."),
     ("terms_en", "By using this site you agree to these terms."),
-    ("download_links", "DSH 官方版|https://github.com/deepseek-ai|官方发布页\nDSH 社区版|https://github.com/huanxiang666|社区构建与讨论\nCC Switch|https://github.com/farion1231/cc-switch/releases|Claude Code 多账号切换\nGitHub|https://github.com/huanxiang666/rust-api-gateway|源码、Issue 与 Release"),
-    ("download_links_en", "DSH Official|https://github.com/deepseek-ai|Official releases\nDSH Community|https://github.com/huanxiang666|Community builds and discussion\nCC Switch|https://github.com/farion1231/cc-switch/releases|Claude Code profile switcher\nGitHub|https://github.com/huanxiang666/rust-api-gateway|Source, issues and releases"),
+    ("download_links", "DSH 官方版|https://www.deepseek.com/download/|DeepSeek 官方下载页（含 DSH 桌面端）\nDSH 社区版|https://github.com/anywhere-labs/dsh-desktop/releases|社区桌面版 GitHub Releases\nCC Switch|https://github.com/farion1231/cc-switch/releases/latest|Claude Code / Codex / Gemini 配置切换"),
+    ("download_links_en", "DSH Official|https://www.deepseek.com/download/|DeepSeek official download page (DSH desktop included)\nDSH Community|https://github.com/anywhere-labs/dsh-desktop/releases|Community desktop GitHub Releases\nCC Switch|https://github.com/farion1231/cc-switch/releases/latest|Claude Code / Codex / Gemini profile switcher"),
     ("terms", "使用本站即表示你同意以下条款。\n\n一、账号\n你需要妥善保管账号与 API Key，因泄露造成的损失由账号持有人承担。\n\n二、计费\n所有调用按模型单价以美元计费，费用从账户余额扣除。价格以模型广场展示为准。\n\n三、市场\n玩家市场由上架者提供渠道，平台按约定比例分成并收取服务费；发布内容须合法合规。\n\n四、隐私\n本站不记录请求正文，账单与日志保留 60 天后自动删除。\n\n五、变更\n本站可随时调整条款与价格，重大变更将在公告中通知。"),
     ("api_base_urls", ""),
     ("season_theme", "auto"),
@@ -3219,6 +3219,15 @@ async fn vendor_icon(Path(name): Path<String>) -> Response {
     };
     Response::builder().status(200).header("Content-Type", "image/svg+xml").header("Cache-Control", "public, max-age=86400").body(axum::body::Body::from(svg)).unwrap()
 }
+async fn guide_svg(Path(name): Path<String>) -> Response {
+    let svg: &'static str = match name.as_str() {
+        "api-key.svg" => include_str!("../web/guides/api-key.svg"),
+        "dsh-settings.svg" => include_str!("../web/guides/dsh-settings.svg"),
+        "cc-switch.svg" => include_str!("../web/guides/cc-switch.svg"),
+        _ => return (StatusCode::NOT_FOUND, "not found").into_response(),
+    };
+    Response::builder().status(200).header("Content-Type", "image/svg+xml").header("Cache-Control", "public, max-age=86400").body(axum::body::Body::from(svg)).unwrap()
+}
 async fn site_logo(State(state): State<AppState>) -> Response {
     let d = rdb(&state, |c| Ok(get_setting(c, "logo", ""))).await.unwrap_or_default();
     if let Some(rest) = d.strip_prefix("data:image/") {
@@ -4453,6 +4462,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/api/groups", get(groups_public))
         .route("/site/logo", get(site_logo))
         .route("/vendor-icons/{name}", get(vendor_icon))
+        .route("/guides/{name}", get(guide_svg))
         .route("/api/metrics", get(public_metrics))
         .route("/api/captcha", get(captcha_new))
         .route("/api/login", post(login))

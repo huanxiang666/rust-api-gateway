@@ -99,6 +99,15 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
 
+## v0.26 新增（新手入门攻略与客户端指引）
+
+- 新增公开页 `/guide`（导航「新手入门」），并在 `/downloads` 下载入口下方嵌入同一份攻略
+- 攻略包含：创建 API Key、DSH 配置、CC Switch 配置、WorkBuddy 等其他客户端、常见问题
+- 新增 3 张 SVG 示意：`/guides/api-key.svg`、`/guides/dsh-settings.svg`、`/guides/cc-switch.svg`，分别展示建 Key、DSH 五步配置（对应设置 → 模型 → 自定义 → 地址 → 密钥）和 CC Switch 配置
+- 下载链接默认项移除 GitHub 仓库卡片；DSH 官方版改为 DeepSeek 官方下载页 `https://www.deepseek.com/download/`；DSH 社区版改为 `https://github.com/anywhere-labs/dsh-desktop/releases`；CC Switch 保留 GitHub Releases
+- 新手攻略说明：WorkBuddy 等客户端可直接把 API 地址与 Key 发给客户端内的官方助手，让其帮助录入配置
+- `GATEWAY_MAX_BODY_MB` 默认 128MB 保持与 New API 当前文档一致
+
 ## v0.25.2 新增（请求体默认上限对齐 New API）
 
 - `GATEWAY_MAX_BODY_MB` 默认值由 64MB 调整为 **128MB**，与 New API 当前文档默认值一致；范围仍为 1–512
@@ -206,11 +215,11 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - **会话持久化**：登录会话从进程内存改存 SQLite `sessions` 表，重启服务不再把所有用户踢回登录页；过期会话每小时清理
 - **中文文案修复**：模型广场、分组、档位说明的 4 处中文被英文覆盖的问题已改回；英文界面说明同步改为「按官方分类」表述
 - **下载页精简**：移除「Latest release / 5 平台资产 / SHA」模块，只保留公告、下载入口卡片与部署命令
-- **下载入口双语**：新增 `download_links_en`，后台可分别维护中文/英文下载链接（名称|URL|说明），英文界面使用英文列表；默认含 DSH 官方版、DSH 社区版、CC Switch、GitHub
+- **下载入口双语**：新增 `download_links_en`，后台可分别维护中文/英文下载链接（名称|URL|说明），英文界面使用英文列表；默认含 DSH 官方版、DSH 社区版、CC Switch（不再含 GitHub 仓库卡片）
 
 ## v0.17 新增（下载公告合并、双语站点文案、批量操作、真实上游计费修复）
 
-- **下载 / 公告合并页**：导航只保留一个「下载 / 公告」入口（`/downloads`，`/announcements` 别名指向同页）；页面同时展示公告列表、GitHub 最新 Release 资产（各平台下载与校验）和可编辑的下载入口卡片（默认 DSH 官方版、DSH 社区版、CC Switch、GitHub 仓库）
+- **下载 / 公告合并页**：导航只保留一个「下载 / 公告」入口（`/downloads`，`/announcements` 别名指向同页）；页面同时展示公告列表、GitHub 最新 Release 资产（各平台下载与校验）和可编辑的下载入口卡片（默认 DSH 官方版、DSH 社区版、CC Switch；不再含 GitHub 仓库卡片）
 - **站点文案双语**：站点名称、首页主标题/副标题、SEO 标题/描述、用户条款均支持中英文两套（后台「站点设置」分别填写），英文界面不再出现中文或占位符；补全全部缺失的 i18n key
 - **模型厂商图标修复**：LobeHub 品牌 SVG 改为 CSS mask 渲染（`currentColor` 可控明暗），修复百分比 padding 导致图标尺寸为 0 的问题；识别失败仍回退首字母色块
 - **我的上架**：空状态给出明确提示与「去发布上架」入口；修复渠道批量启用/停用读取的返回字段（`changed`）
