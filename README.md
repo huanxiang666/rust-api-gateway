@@ -102,7 +102,7 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 ## v0.25 新增（冻结余额展示、413 明确化、请求体上限可配）
 
 - **冻结余额**：`/api/me` 与 `/api/user/points` 新增 `frozen`（进行中请求的预留金额）与 `total`（可用+冻结）；「我的余额」新增「冻结中」卡片并说明「结算后按实际用量扣费，多退少补」；总览余额备注也会显示冻结金额
-- **413 说明**：网关不设置 token 上下文硬限制（模型档位 `max_context` 仅用于选择计价档位，实际上下文由上游模型决定）；413 `length limit exceeded` 来自 HTTP 请求体大小限制，不是上下文 token 限制。现在超限返回 JSON `request_too_large`，明确说明是请求体限制
+- **413 说明**：网关不设置 token 上下文硬限制（模型档位 `max_context` 仅用于选择计价档位，实际上下文由上游模型决定）；413 `length limit exceeded` 来自 HTTP 请求体大小限制，不是上下文 token 限制。现在超限统一返回 413 JSON `request_too_large`（含通用协议路径），并记录 `request body too large` 告警日志（path、Content-Length）便于定位，不写请求体、不产生账单
 - **请求体上限可配**：新增 `GATEWAY_MAX_BODY_MB`（默认 64，范围 1–512），替代硬编码 32MB；`proxy_generic` 与 `RequestBodyLimitLayer` 使用同一上限
 - **测试**：`cargo test` 23 项通过；本地验证请求进行中 `frozen=2056`、结算后 `frozen=0`；1MB 上限下超限请求返回 JSON 413
 
