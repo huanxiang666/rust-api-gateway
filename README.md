@@ -60,8 +60,9 @@ GATEWAY_ACME_HTTP_BIND=0.0.0.0:80 \
 ./rust-api-gateway
 ```
 
-- 证书与 ACME 账户保存在 `GATEWAY_DATA_DIR/tls/`（`cert.pem`、`key.pem`、`acme-account.json`，私钥权限 0600）；更换域名或需要立即重签时删除 `cert.pem` 后重启
+- 证书与 ACME 账户保存在 `GATEWAY_DATA_DIR/tls/`（`cert.pem`、`key.pem`、`acme-account.json`，私钥权限 0600）；需要立即重签时可在后台关闭自动续期后点「手动续期」，无需重启
 - 调试用 `GATEWAY_ACME_STAGING=1`；自定义 ACME 目录用 `GATEWAY_ACME_DIRECTORY`
+- 自动续期与手动续期共用一把续期锁，避免后台定时任务和手动按钮同时向 ACME 下单；手动续期会立即申请新证书并热加载，频繁点击可能触发 Let's Encrypt 速率限制
 - 已有证书（例如公司 CA 或反向代理签发）用文件模式：`GATEWAY_TLS=files GATEWAY_TLS_CERT=/path/cert.pem GATEWAY_TLS_KEY=/path/key.pem`，不会自动续期
 - 若使用 Nginx/Caddy 终止 TLS，则保持 `GATEWAY_TLS=off` 并只监听 `127.0.0.1`；反向代理必须设置 `X-Forwarded-For`/`X-Real-IP`，并设置 `GATEWAY_TRUST_PROXY=loopback`（默认）或代理的实际 IP
 - 公网部署建议：只开放 80/443；数据库目录仅本机可读；设置强密码并立即修改 `admin` 默认密码；`server_key` 只交给可信互通服务器
@@ -102,6 +103,14 @@ Rust · Axum · SQLite(WAL, bundled) · ChaCha20-Poly1305 · PBKDF2 · reqwest(r
 - 上游**价格**同步（New API ratio 兼容）；当前已支持模型名一键同步
 - 登录失败限流 / 验证码强度升级
 - 多实例共享存储（当前单实例 SQLite；更高写入吞吐迁 PostgreSQL）
+
+## v0.29 新增（SEO 收录基建、AI API 中转站关键词与手动续期）
+
+- **SEO 默认文案改为中转站/大模型关键词**：默认标题、描述、关键词围绕 `AI API 中转站`、`ChatGPT API`、`Gemini API`、`大模型 API 网关`、`OpenAI 兼容`、`DeepSeek API`、`GLM API`、`DSH`、`CC Switch` 组织；SEO 字段不再出现 Rust/单二进制字样，首屏副标题同步改为「生产级 AI API 中转站」。英文 SEO 字段同步更新，后台仍可逐项覆盖。
+- **服务端 SEO 基建**：首页 HTML 注入 `robots`、`canonical`、Open Graph、Twitter Card 与 JSON-LD（WebSite + SoftwareApplication）；新增 `/robots.txt` 与 `/sitemap.xml`，站点地图覆盖 `/`、`/pricing`、`/rankings`、`/market/official`、`/market/free`、`/downloads`、`/terms`；`/console`、`/login`、`/register` 等待页返回 `noindex,nofollow`，避免后台页面被搜索引擎收录。
+- **无 JS 兜底内容**：`<noscript>` 中保留标题、描述和主要入口链接，便于不执行 JavaScript 的爬虫读取站点主题。
+- **HTTPS 手动续期**：后台「HTTPS 证书」新增「手动续期」按钮；ACME 模式可关闭自动续期后按需立即申请，成功后续期并热加载。续期接口 `POST /admin/tls/renew` 仅管理员可用，与 12 小时自动续期循环共用互斥锁，避免并发下单。
+- **验证**：`cargo test` 26 项通过；本地临时数据目录启动后验证首页 title/description/keywords、canonical/OG/JSON-LD、`/robots.txt`、`/sitemap.xml` 与 `/console` noindex；手动续期接口未登录返回 401。实际 Let's Encrypt 手动签发未在本地触发，避免占用生产域名速率额度。
 
 ## v0.28 新增（帮助中心完善、宽屏居中与安全收敛）
 

@@ -26,6 +26,7 @@ const FREE_PUBLISH_MIN_POINTS: i64 = 1_000_000;
 const READ_POOL: usize = 3;
 const RETENTION_DAYS: i64 = 60;
 const INACTIVE_DAYS: i64 = 30;
+const SEO_PUBLIC_PATHS: &[&str] = &["/", "/pricing", "/rankings", "/market/official", "/market/free", "/downloads", "/terms"];
 
 // ---------- error ----------
 #[derive(Debug)]
@@ -73,6 +74,7 @@ struct AppState {
     data_dir: Arc<PathBuf>,
     tls: Arc<std::sync::OnceLock<Arc<TlsRuntime>>>,
     tls_auto_renew: Arc<AtomicBool>,
+    tls_renew_lock: Arc<tokio::sync::Mutex<()>>,
     max_body: usize,
 }
 async fn db<F, T>(state: &AppState, f: F) -> R<T>
@@ -459,16 +461,16 @@ fn parse_api_urls(raw: &str) -> Vec<String> {
 fn html_escape(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
 const SITE_DEFAULTS: &[(&str, &str)] = &[
     ("site_name", "Rust Gateway"),
-    ("hero_title", "一个 Key，接通全部模型"),
-    ("hero_subtitle", "把一个入口、一份账单和一套密钥，交给一个单二进制网关。按量计费以美元结算，官方渠道与玩家市场分开计价。"),
-    ("seo_title", "Rust Gateway · AI API 网关"),
-    ("seo_description", "轻量 AI API 网关：Rust 单二进制、按量美元计费、模型广场与玩家市场。"),
-    ("seo_keywords", "AI API 网关,模型聚合,OpenAI 兼容,Rust,New API"),
+    ("hero_title", "一个 Key，接通全部大模型"),
+    ("hero_subtitle", "生产级 AI API 中转站：一个入口、一份账单、一套密钥，兼容 OpenAI/ChatGPT 与 Gemini 接口协议，按量计费以美元结算。"),
+    ("seo_title", "AI API 中转站｜ChatGPT API · Gemini API · 大模型 API 网关"),
+    ("seo_description", "AI API 中转站：一个 Key 统一接入大模型 API，兼容 OpenAI/ChatGPT 与 Gemini 接口协议，支持 DeepSeek、GLM 等模型，按量计费，附带 DSH、CC Switch 配置指南。"),
+    ("seo_keywords", "AI API中转站,大模型API中转,ChatGPT API,ChatGPT API中转,ChatGPT AI API,Gemini API,Gemini API中转,Gemini AI API,OpenAI兼容,DeepSeek API,GLM API,AI网关,大模型聚合,DSH配置,CC Switch"),
     ("site_name_en", "Rust Gateway"),
-    ("hero_title_en", "One key, every model"),
-    ("hero_subtitle_en", "A single binary gateway with one endpoint, one bill, and one key set. Metered in USD; official channels and the player market are priced separately."),
-    ("seo_title_en", "Rust Gateway · AI API Gateway"),
-    ("seo_description_en", "Lightweight AI API gateway: Rust single binary, USD metered billing, model plaza and player market."),
+    ("hero_title_en", "One key, every LLM"),
+    ("hero_subtitle_en", "A production-ready AI API relay with one endpoint, one bill, and one key. OpenAI/ChatGPT- and Gemini-compatible APIs, metered in USD."),
+    ("seo_title_en", "AI API Relay | ChatGPT API · Gemini API · LLM API Gateway"),
+    ("seo_description_en", "Production-ready AI API relay with one key for OpenAI/ChatGPT- and Gemini-compatible APIs, DeepSeek and GLM models, metered billing, and DSH / CC Switch setup guides."),
     ("terms_en", "By using this site you agree to these terms."),
     ("download_links", "DSH 官方版|https://www.deepseek.com/download/|DeepSeek 官方下载页（含 DSH 桌面端）\nDSH 社区版|https://github.com/anywhere-labs/dsh-desktop/releases|社区桌面版 GitHub Releases\nCC Switch|https://github.com/farion1231/cc-switch/releases/latest|Claude Code / Codex / Gemini 配置切换"),
     ("download_links_en", "DSH Official|https://www.deepseek.com/download/|DeepSeek official download page (DSH desktop included)\nDSH Community|https://github.com/anywhere-labs/dsh-desktop/releases|Community desktop GitHub Releases\nCC Switch|https://github.com/farion1231/cc-switch/releases/latest|Claude Code / Codex / Gemini profile switcher"),
@@ -4178,28 +4180,91 @@ async fn privacy_cleanup(State(state): State<AppState>, h: HeaderMap) -> R<Json<
 
 // ---------- misc ----------
 async fn health() -> Json<serde_json::Value> { Json(serde_json::json!({"status":"ok","version":env!("CARGO_PKG_VERSION")})) }
-async fn index_html(state: &AppState) -> String {
-    let (name, title, desc, kw) = rdb(state, |c| Ok((
+fn seo_public_path(path: &str) -> bool { SEO_PUBLIC_PATHS.contains(&path) }
+fn seo_canonical_path(path: &str) -> &str {
+    if path.is_empty() || path == "/index.html" { return "/"; }
+    let trimmed = path.trim_end_matches('/');
+    if trimmed.is_empty() { "/" } else { trimmed }
+}
+fn seo_origin(urls: &[String], h: &HeaderMap) -> String {
+    if let Ok(v) = env::var("GATEWAY_PUBLIC_URL") {
+        let v = v.trim().trim_end_matches('/');
+        if v.starts_with("https://") || v.starts_with("http://") { return v.to_string(); }
+    }
+    for u in urls {
+        let u = u.trim();
+        let (scheme, rest) = if let Some(r) = u.strip_prefix("https://") { ("https", r) }
+            else if let Some(r) = u.strip_prefix("http://") { ("http", r) } else { continue };
+        if let Some(host) = rest.split('/').next().filter(|x| !x.is_empty()) {
+            return format!("{}://{}", scheme, host);
+        }
+    }
+    let raw = h.get("host").and_then(|v| v.to_str().ok()).unwrap_or("localhost");
+    let host: String = raw.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']')).collect();
+    let host = if host.is_empty() { "localhost".to_string() } else { host };
+    let proto = h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).filter(|v| *v == "https" || *v == "http").unwrap_or("https");
+    format!("{}://{}", proto, host)
+}
+async fn index_html(state: &AppState, path: &str, h: &HeaderMap) -> String {
+    let (name, title, desc, kw, urls) = rdb(state, |c| Ok((
         get_setting(c, "site_name", "Rust Gateway"),
         get_setting(c, "seo_title", ""),
         get_setting(c, "seo_description", ""),
         get_setting(c, "seo_keywords", ""),
-    ))).await.unwrap_or_else(|_| ("Rust Gateway".into(), "".into(), "".into(), "".into()));
+        parse_api_urls(&get_setting(c, "api_base_urls", "")),
+    ))).await.unwrap_or_else(|_| ("Rust Gateway".into(), "".into(), "".into(), "".into(), Vec::new()));
     let name = if name.trim().is_empty() { "Rust Gateway".to_string() } else { name };
     let title = if title.trim().is_empty() { format!("{} · AI API 网关", name) } else { title };
+    let path = seo_canonical_path(path);
+    let origin = seo_origin(&urls, h);
+    let canonical = format!("{}{}", origin, path);
+    let robots = if seo_public_path(path) { "index,follow" } else { "noindex,nofollow" };
+    let ld = serde_json::json!({
+        "@context": "https://schema.org",
+        "@graph": [
+            {"@type": "WebSite", "name": &name, "url": &canonical, "description": &desc, "inLanguage": "zh-CN"},
+            {"@type": "SoftwareApplication", "name": &name, "applicationCategory": "DeveloperApplication", "operatingSystem": "Web", "description": &desc, "url": &canonical}
+        ]
+    });
+    let jsonld = serde_json::to_string(&ld).unwrap_or_default().replace('<', "\\u003c");
     include_str!("../web/index.html")
         .replace("__SITE_NAME__", &html_escape(&name))
         .replace("__SEO_TITLE__", &html_escape(&title))
         .replace("__SEO_DESC__", &html_escape(&desc))
         .replace("__SEO_KEYWORDS__", &html_escape(&kw))
+        .replace("__SEO_ROBOTS__", robots)
+        .replace("__SEO_CANONICAL__", &html_escape(&canonical))
+        .replace("__SEO_JSONLD__", &jsonld)
 }
-async fn home(State(state): State<AppState>) -> Html<String> { Html(index_html(&state).await) }
-async fn spa_fallback(State(state): State<AppState>, uri: axum::http::Uri) -> Response {
+async fn home(State(state): State<AppState>, h: HeaderMap) -> Html<String> { Html(index_html(&state, "/", &h).await) }
+async fn spa_fallback(State(state): State<AppState>, uri: axum::http::Uri, h: HeaderMap) -> Response {
     let p = uri.path();
     if p.starts_with("/api") || p.starts_with("/admin") || p.starts_with("/v1") {
         return (StatusCode::NOT_FOUND, Json(serde_json::json!({"error":{"code":"not_found","message":"接口不存在"}}))).into_response();
     }
-    Html(index_html(&state).await).into_response()
+    Html(index_html(&state, p, &h).await).into_response()
+}
+async fn robots_txt(State(state): State<AppState>, h: HeaderMap) -> Response {
+    let urls = rdb(&state, |c| Ok(parse_api_urls(&get_setting(c, "api_base_urls", "")))).await.unwrap_or_default();
+    let origin = seo_origin(&urls, &h);
+    let body = format!("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api\nDisallow: /v1\nDisallow: /v1beta\nDisallow: /console\nDisallow: /login\nDisallow: /register\nSitemap: {}/sitemap.xml\n", origin);
+    let mut resp = Response::new(axum::body::Body::from(body));
+    resp.headers_mut().insert(axum::http::header::CONTENT_TYPE, axum::http::HeaderValue::from_static("text/plain; charset=utf-8"));
+    resp.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("public, max-age=3600"));
+    resp
+}
+async fn sitemap_xml(State(state): State<AppState>, h: HeaderMap) -> Response {
+    let urls = rdb(&state, |c| Ok(parse_api_urls(&get_setting(c, "api_base_urls", "")))).await.unwrap_or_default();
+    let origin = seo_origin(&urls, &h);
+    let items = SEO_PUBLIC_PATHS.iter().map(|p| {
+        let prio = if *p == "/" { "1.0" } else if *p == "/pricing" { "0.9" } else { "0.8" };
+        format!("<url><loc>{}{}</loc><changefreq>daily</changefreq><priority>{}</priority></url>", html_escape(&origin), p, prio)
+    }).collect::<Vec<_>>().join("\n");
+    let body = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n{}\n</urlset>\n", items);
+    let mut resp = Response::new(axum::body::Body::from(body));
+    resp.headers_mut().insert(axum::http::header::CONTENT_TYPE, axum::http::HeaderValue::from_static("application/xml; charset=utf-8"));
+    resp.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("public, max-age=3600"));
+    resp
 }
 async fn setup_status(State(state): State<AppState>) -> Json<serde_json::Value> {
     let must = db(&state, |c| Ok(c.query_row("SELECT must_change FROM users WHERE username='admin'", [], |r| r.get::<_,i64>(0)).unwrap_or(0))).await.unwrap_or(0);
@@ -4242,6 +4307,17 @@ async fn admin_tls_settings(State(state): State<AppState>, h: HeaderMap, Json(re
         db(&state, move |c| { c.execute("INSERT INTO meta(key,value) VALUES('tls_auto_renew',?1) ON CONFLICT(key) DO UPDATE SET value=?1", params![if v { "1" } else { "0" }]).map_err(|_| internal("tls setting"))?; Ok(()) }).await?;
     }
     Ok(ok_msg("HTTPS 设置已保存"))
+}
+async fn admin_tls_renew(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    let rt = state.tls.get().cloned().ok_or_else(|| bad("tls_disabled", "当前未启用内置 HTTPS"))?;
+    if rt.mode != "acme" { return Err(bad("tls_manual_unavailable", "仅 ACME 模式支持手动续期")); }
+    let _guard = state.tls_renew_lock.lock().await;
+    acme_issue(&rt.domains, &rt.email, rt.staging, rt.directory.clone(), &rt.cert_path, &rt.key_path, &rt.account_path, rt.challenges.clone())
+        .await.map_err(|e| bad("tls_renew_failed", format!("证书续期失败：{e}")))?;
+    rt.config.reload_from_pem_file(&rt.cert_path, &rt.key_path).await.map_err(|e| bad("tls_reload_failed", format!("证书已签发但加载失败：{e}")))?;
+    let pem = std::fs::read_to_string(&rt.cert_path).unwrap_or_default();
+    Ok(Json(serde_json::json!({"ok":true,"message":"证书已续期并加载","cert":tls_cert_meta(&pem)})))
 }
 async fn admin_tls_cert(State(state): State<AppState>, h: HeaderMap, Json(req): Json<TlsCertReq>) -> R<Json<serde_json::Value>> {
     require_admin(&state, &h).await?;
@@ -4344,13 +4420,14 @@ async fn acme_issue(
     challenges.lock().await.clear();
     Ok(())
 }
-async fn tls_renew_loop(domains: Vec<String>, email: String, staging: bool, directory: Option<String>, cert_path: PathBuf, key_path: PathBuf, account_path: PathBuf, challenges: Arc<tokio::sync::Mutex<HashMap<String, String>>>, auto_renew: Arc<AtomicBool>, config: RustlsConfig) {
+async fn tls_renew_loop(domains: Vec<String>, email: String, staging: bool, directory: Option<String>, cert_path: PathBuf, key_path: PathBuf, account_path: PathBuf, challenges: Arc<tokio::sync::Mutex<HashMap<String, String>>>, auto_renew: Arc<AtomicBool>, renew_lock: Arc<tokio::sync::Mutex<()>>, config: RustlsConfig) {
     let mut tick = tokio::time::interval(Duration::from_secs(12 * 3600));
     tick.tick().await;
     loop {
         tick.tick().await;
         if !auto_renew.load(Ordering::Relaxed) { continue; }
         if !cert_needs_renew(&cert_path) { continue; }
+        let _guard = renew_lock.lock().await;
         match acme_issue(&domains, &email, staging, directory.clone(), &cert_path, &key_path, &account_path, challenges.clone()).await {
             Ok(()) => {
                 tracing::info!("ACME certificate renewed");
@@ -4433,6 +4510,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         data_dir: Arc::new(data_dir.clone()),
         tls: Arc::new(std::sync::OnceLock::new()),
         tls_auto_renew: tls_auto_renew.clone(),
+        tls_renew_lock: Arc::new(tokio::sync::Mutex::new(())),
         max_body,
     };
     let state_for_tls = state.clone();
@@ -4486,6 +4564,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     }
     let api = Router::new()
         .route("/", get(home))
+        .route("/robots.txt", get(robots_txt))
+        .route("/sitemap.xml", get(sitemap_xml))
         .route("/healthz", get(health))
         .route("/api/setup/status", get(setup_status))
         .route("/api/site", get(site_public))
@@ -4589,6 +4669,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/admin/announcements/{id}/status", post(announcements_status))
         .route("/admin/site", get(admin_site_get).put(admin_site_update))
         .route("/admin/tls", get(admin_tls_get).post(admin_tls_settings))
+        .route("/admin/tls/renew", post(admin_tls_renew))
         .route("/admin/tls/cert", post(admin_tls_cert))
         .route("/admin/groups", get(admin_groups).post(admin_group_save))
         .route("/admin/groups/{name}", delete(admin_group_delete))
@@ -4652,7 +4733,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             let challenges2 = challenges.clone();
             let cert2 = cert_path.clone(); let key2 = key_path.clone(); let account2 = account_path.clone();
             let auto2 = state_for_tls.tls_auto_renew.clone();
-            tokio::spawn(async move { tls_renew_loop(domains2, email2, staging, directory2, cert2, key2, account2, challenges2, auto2, config2).await; });
+            let lock2 = state_for_tls.tls_renew_lock.clone();
+            tokio::spawn(async move { tls_renew_loop(domains2, email2, staging, directory2, cert2, key2, account2, challenges2, auto2, lock2, config2).await; });
         }
         tracing::info!(address=%tls_addr, mode=%tls_mode, "gateway listening (https)");
         let handle = axum_server::Handle::new();
@@ -4888,5 +4970,17 @@ mod tests {
         assert_eq!(market_budget_cap(&c), 5_000_000);
         c.execute("UPDATE meta SET value='bad' WHERE key='market_budget_cap'", []).unwrap();
         assert_eq!(market_budget_cap(&c), 5_000_000);
+    }
+    #[test] fn seo_public_paths_and_canonical_forms() {
+        for p in ["/", "/pricing", "/rankings", "/market/official", "/market/free", "/downloads", "/terms"] {
+            assert!(seo_public_path(p), "{} should be public", p);
+        }
+        for p in ["/console", "/login", "/register", "/admin", "/unknown"] {
+            assert!(!seo_public_path(p), "{} should not be public", p);
+        }
+        assert_eq!(seo_canonical_path(""), "/");
+        assert_eq!(seo_canonical_path("/index.html"), "/");
+        assert_eq!(seo_canonical_path("/pricing/"), "/pricing");
+        assert_eq!(seo_canonical_path("/console/"), "/console");
     }
 }
