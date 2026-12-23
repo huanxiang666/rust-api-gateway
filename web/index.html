@@ -910,10 +910,10 @@ function renderTop(path){
   if(session)links.push(['/console',T('nav_console')]);
   $('#tnav').innerHTML=links.map(([href,label])=>`<a href="${href}" data-link class="${isActive(path,href)?'active':''}">${label}</a>`).join('');
   const langBtn=`<button class="icon-btn lang-btn" id="langBtn" aria-label="Language">${lang==='zh'?'EN':'中文'}</button>`;
-  const topMenu=`<div class="tm-wrap" id="tmWrap"><button class="icon-btn" id="tmBtn" aria-label="${T('appearance')}" title="${T('appearance')}" aria-haspopup="true" aria-expanded="false">${ic('palette',17)}</button><div class="tm-panel" id="tmPanel"><div class="field tm-lang"><span>${lang==='en'?'Language':'语言'}</span><div class="seg" id="tmLang"><button type="button" data-tl="zh" class="${lang==='zh'?'active':''}">中文</button><button type="button" data-tl="en" class="${lang==='en'?'active':''}">EN</button></div></div><div class="field"><span>${T('preset')}</span><div class="seg" id="tmPreset">${['warm','slate','pine'].map(p=>`<button type="button" data-tp="${p}" class="${preset===p?'active':''}">${T('preset_'+p)}</button>`).join('')}</div></div><div class="field"><span>${T('theme_mode')}</span><div class="seg" id="tmTheme"><button type="button" data-tt="light" class="${theme==='light'?'active':''}">Light</button><button type="button" data-tt="dark" class="${theme==='dark'?'active':''}">Dark</button></div></div><button type="button" class="btn btn-ghost btn-sm tm-more" id="tmMore">${ic('palette',14)} ${T('appearance')}</button>${session?`<button type="button" class="btn btn-ghost btn-sm tm-logout" id="tmLogout">${ic('logout',14)} ${T('logout')}</button>`:''}</div></div>`;
+  const topMenu=`<div class="tm-wrap" id="tmWrap"><button class="icon-btn" id="tmBtn" aria-label="${T('appearance')}" title="${T('appearance')}" aria-haspopup="true" aria-expanded="false">${ic('palette',17)}</button><div class="tm-panel" id="tmPanel"><div class="field"><span>${T('preset')}</span><div class="seg" id="tmPreset">${['warm','slate','pine'].map(p=>`<button type="button" data-tp="${p}" class="${preset===p?'active':''}">${T('preset_'+p)}</button>`).join('')}</div></div><div class="field"><span>${T('theme_mode')}</span><div class="seg" id="tmTheme"><button type="button" data-tt="light" class="${theme==='light'?'active':''}">Light</button><button type="button" data-tt="dark" class="${theme==='dark'?'active':''}">Dark</button></div></div><button type="button" class="btn btn-ghost btn-sm tm-more" id="tmMore">${ic('palette',14)} ${T('appearance')}</button></div></div>`;
   const acts=$('#tacts');
   if(session){
-    acts.innerHTML=langBtn+topMenu+`<div class="up-wrap" id="upWrap"><button class="icon-btn up-btn" id="userBtn" aria-label="${T('user_info')}" title="${T('user_info')}" aria-haspopup="true" aria-expanded="false"><span class="avatar">${esc((session.username||'?')[0].toUpperCase())}</span></button><div class="up-panel" id="userPanel"><div class="cell-sub">…</div></div></div>`;
+    acts.innerHTML=langBtn+topMenu+`<div class="up-wrap" id="upWrap"><button class="icon-btn up-btn" id="userBtn" aria-label="${T('user_info')}" title="${T('user_info')}" aria-haspopup="true" aria-expanded="false"><span class="avatar">${esc((session.username||'?')[0].toUpperCase())}</span></button><div class="up-panel" id="userPanel"><div class="cell-sub">…</div><button type="button" class="btn btn-ghost btn-sm tm-logout" id="upLogout">${ic('logout',14)} ${T('logout')}</button></div></div>`;
   }else{
     acts.innerHTML=langBtn+topMenu+`<a class="btn btn-ghost btn-sm" href="/login" data-link>${T('login')}</a><a class="btn btn-primary btn-sm" href="/register" data-link>${T('register')}</a>`;
   }
@@ -923,9 +923,7 @@ function renderTop(path){
   tmPanel.onclick=e=>e.stopPropagation();
   $('#tmPreset').querySelectorAll('button').forEach(b=>b.onclick=()=>{preset=b.dataset.tp;document.documentElement.dataset.preset=preset;localStorage.setItem('gw_preset',preset);renderTop(path)});
   $('#tmTheme').querySelectorAll('button').forEach(b=>b.onclick=()=>{theme=b.dataset.tt;document.documentElement.dataset.theme=theme;localStorage.setItem('gw_theme',theme);renderTop(path)});
-  $('#tmLang').querySelectorAll('button').forEach(b=>b.onclick=()=>{lang=b.dataset.tl;localStorage.setItem('gw_lang',lang);render()});
   $('#tmMore').onclick=openAppearance;
-  if(session){const lo=$('#tmLogout');if(lo)lo.onclick=async()=>{try{await api('/api/logout',{method:'POST'})}catch{}session=null;saveSession();navigate('/',true)}}
   if(session){
     const ub=$('#userBtn'),up=$('#userPanel');
     const loadUser=async()=>{
@@ -938,9 +936,13 @@ function renderTop(path){
           <div class="up-row"><span class="k">${T('balance')}</span><span class="v">${fmtUsd(me.points)}</span></div>
           <div class="up-row"><span class="k">${T('checkin_vip')}</span><span class="v">${me.vip_level?T('vip_short',{n:me.vip_level}):T('vip_normal')}</span></div>
           <div class="up-row"><span class="k">${T('cur_ip')}</span><span class="v mono">${esc(me.current_ip||'—')}</span></div>
-          <div class="up-row"><span class="k">${T('last_ip')}</span><span class="v mono">${esc(me.last_ip||'—')}</span></div>`;
+          <div class="up-row"><span class="k">${T('last_ip')}</span><span class="v mono">${esc(me.last_ip||'—')}</span></div>
+          <button type="button" class="btn btn-ghost btn-sm tm-logout" id="upLogout">${ic('logout',14)} ${T('logout')}</button>`;
+        const lo=$('#upLogout');if(lo)lo.onclick=doLogout;
       }catch(e){if(up)up.innerHTML=`<div class="cell-sub">${esc(errMsg(e))}</div>`}
     };
+    const doLogout=async()=>{try{await api('/api/logout',{method:'POST'})}catch{}session=null;saveSession();navigate('/',true)};
+    up.querySelectorAll('[id=upLogout]').forEach(b=>b.onclick=doLogout);
     ub.onclick=e=>{e.stopPropagation();const open=up.classList.toggle('show');ub.setAttribute('aria-expanded',open?'true':'false');if(open)loadUser()};
     up.onclick=e=>e.stopPropagation();
   }
@@ -965,13 +967,11 @@ function openAppearance(){
   <div class="field"><span>${T('layout')}</span><div class="seg" id="segLayout">${['sidebar','top','compact'].map(l=>`<button type="button" data-l="${l}" class="${layout===l?'active':''}">${T('layout_'+l)}</button>`).join('')}</div></div>
   <div class="field"><span>${T('preset')}</span><div class="seg" id="segPreset">${['warm','slate','pine'].map(p=>`<button type="button" data-p="${p}" class="${preset===p?'active':''}">${T('preset_'+p)}</button>`).join('')}</div></div>
   <div class="field"><span>${T('theme_mode')}</span><div class="seg" id="segTheme"><button type="button" data-t="light" class="${theme==='light'?'active':''}">Light</button><button type="button" data-t="dark" class="${theme==='dark'?'active':''}">Dark</button></div></div>
-  <div class="field"><span>${lang==='en'?'Language':'语言'}</span><div class="seg" id="segLang"><button type="button" data-lang="zh" class="${lang==='zh'?'active':''}">中文</button><button type="button" data-lang="en" class="${lang==='en'?'active':''}">English</button></div></div>
   <div class="modal-actions"><button class="btn btn-primary" id="mDone">${T('close')}</button></div>`);
   $('#mDone').onclick=closeModal;
   $('#segLayout').querySelectorAll('button').forEach(b=>b.onclick=()=>{layout=b.dataset.l;document.documentElement.dataset.layout=layout;localStorage.setItem('gw_layout',layout);openAppearance()});
   $('#segPreset').querySelectorAll('button').forEach(b=>b.onclick=()=>{preset=b.dataset.p;document.documentElement.dataset.preset=preset;localStorage.setItem('gw_preset',preset);openAppearance()});
   $('#segTheme').querySelectorAll('button').forEach(b=>b.onclick=()=>{theme=b.dataset.t;document.documentElement.dataset.theme=theme;localStorage.setItem('gw_theme',theme);renderTop(location.pathname.replace(/\/+$/,'')||'/');openAppearance()});
-  $('#segLang').querySelectorAll('button').forEach(b=>b.onclick=()=>{lang=b.dataset.lang;localStorage.setItem('gw_lang',lang);closeModal();render()});
 }
 
 /* ---------- home ---------- */

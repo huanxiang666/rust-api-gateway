@@ -2506,12 +2506,19 @@ async fn public_models(State(state): State<AppState>, h: HeaderMap) -> R<Json<se
     let cutoff = now() - 30 * 86400;
     let secret = bearer(&h);
     if let Some(secret) = secret {
-        let hash = sha256_hex(secret.as_bytes());
-        let scope = rdb(&state, move |c| Ok(c.query_row("SELECT COALESCE(seller_id,0),COALESCE(listing_id,0) FROM api_keys WHERE hash=?1", params![hash], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?))).ok())).await?;
-        let (seller_id, listing_id) = scope.ok_or_else(|| unauth("API Key 无效"))?;
-        if seller_id > 0 || listing_id > 0 {
-            let data = rdb(&state, move |c| Ok(player_models_json(c, seller_id, listing_id, cutoff).map_err(|_| internal("q"))?)).await?;
-            return Ok(Json(serde_json::json!({"object":"list","data":data,"vendors":[]})));
+        let token = secret.clone();
+        let is_session = rdb(&state, move |c| Ok(c.query_row("SELECT COUNT(*) FROM sessions WHERE token=?1", params![token], |r| r.get::<_,i64>(0)).unwrap_or(0) > 0)).await?;
+        if !is_session {
+            let hash = sha256_hex(secret.as_bytes());
+            let scope = rdb(&state, move |c| Ok(c.query_row("SELECT COALESCE(seller_id,0),COALESCE(listing_id,0) FROM api_keys WHERE hash=?1", params![hash], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?))).ok())).await?;
+            if let Some((seller_id, listing_id)) = scope {
+                if seller_id > 0 || listing_id > 0 {
+                    let data = rdb(&state, move |c| Ok(player_models_json(c, seller_id, listing_id, cutoff).map_err(|_| internal("q"))?)).await?;
+                    return Ok(Json(serde_json::json!({"object":"list","data":data,"vendors":[]})));
+                }
+            } else {
+                return Err(unauth("API Key 无效"));
+            }
         }
     }
     rdb(&state, move |c| {
