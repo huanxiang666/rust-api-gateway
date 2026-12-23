@@ -23,6 +23,7 @@ const FREE_LISTING_DAYS: i64 = 30;
 const FREE_LISTING_CAP: i64 = 10_000;
 const FREE_SELLER_CAP: i64 = 1000;
 const FREE_USER_CAP: i64 = 10;
+const MAX_KEYS_PER_USER: i64 = 100;
 const FREE_PUBLISH_MIN_POINTS: i64 = 1_000_000;
 const READ_POOL: usize = 3;
 const RETENTION_DAYS: i64 = 60;
@@ -759,7 +760,7 @@ async fn user_keys(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_
             Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"name":r.get::<_,String>(1)?,"prefix":r.get::<_,String>(2)?,"active":active==1,"status":status,"created_at":created,"expired_at":expired_at,"quota_limit":quota_limit,"quota_used":quota_used,"model_limits":model_limits,"last_used_at":last_used_at,"group_name":group_name,"listing_id":listing_id,"listing_code":code,"listing_model":lmodel,"seller_id":seller_id,"seller_name":mask_name(&seller_name),"seller_models":r.get::<_,i64>(18)?,"seller_code":if seller_id>0{format!("P{}",seller_id)}else{String::new()},"max_concurrency":r.get::<_,i64>(14)?,"rpm_limit":r.get::<_,i64>(15)?}))
         }).map_err(|_| internal("q"))?;
         let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
-        Ok(Json(serde_json::json!({"data":data,"total":data.len()})))
+        Ok(Json(serde_json::json!({"data":data,"total":data.len(),"key_limit":MAX_KEYS_PER_USER})))
     }).await
 }
 async fn user_create_key(State(state): State<AppState>, h: HeaderMap, Json(req): Json<KeyReq>) -> R<Json<serde_json::Value>> {
@@ -793,6 +794,10 @@ async fn user_create_key(State(state): State<AppState>, h: HeaderMap, Json(req):
     }
     let (kmaxc, krpm) = (req.max_concurrency, req.rpm_limit);
     let id = db(&state, move |c| {
+        let key_count: i64 = c.query_row("SELECT COUNT(*) FROM api_keys WHERE user_id=?1", params![uid], |r| r.get(0)).map_err(|_| internal("count keys"))?;
+        if key_count >= MAX_KEYS_PER_USER {
+            return Err(err(StatusCode::CONFLICT, "key_limit", format!("每个账户最多 {} 个令牌，请先删除不用的令牌", MAX_KEYS_PER_USER)));
+        }
         let gname = if group_name.is_empty() {
             c.query_row("SELECT COALESCE(group_name,'default') FROM users WHERE id=?1", params![uid], |r| r.get::<_,String>(0)).unwrap_or_else(|_| "default".into())
         } else { group_name.clone() };
@@ -2483,17 +2488,6 @@ fn official_models_json(c: &rusqlite::Connection, cutoff: i64) -> rusqlite::Resu
     })?;
     Ok(rows.filter_map(|x| x.ok()).collect())
 }
-fn shuffle_json(v: &mut [serde_json::Value]) {
-    let n = v.len();
-    if n < 2 { return; }
-    let r = rand_bytes(8);
-    let mut x = u64::from_le_bytes([r[0],r[1],r[2],r[3],r[4],r[5],r[6],r[7]]).max(1);
-    for i in (1..n).rev() {
-        x ^= x << 13; x ^= x >> 7; x ^= x << 17;
-        let j = (x % (i as u64 + 1)) as usize;
-        v.swap(i, j);
-    }
-}
 fn player_models_json(c: &Connection, seller_id: i64, listing_id: i64, cutoff: i64) -> rusqlite::Result<Vec<serde_json::Value>> {
     let t = now();
     let mut stmt = c.prepare("SELECT l.id,l.model,l.title,u.id,u.username,COALESCE(l.input_price,0),COALESCE(l.output_price,0),COALESCE(l.cache_read_price,0),COALESCE(l.billing_mode,'token'),COALESCE(l.per_call_price,0),COALESCE(l.offpeak_input_price,0),COALESCE(l.offpeak_output_price,0),COALESCE(l.offpeak_start,0),COALESCE(l.offpeak_end,0),COALESCE(l.usage,0),(SELECT COALESCE(SUM(e.tokens),0) FROM relay_events e WHERE e.listing_id=l.id AND e.created_at>=?1),(SELECT COUNT(*) FROM relay_events e WHERE e.listing_id=l.id AND e.created_at>=?1),COALESCE(l.discount,0) FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?2 AND COALESCE(u.shop_enabled,1)=1 AND (?3=0 OR l.seller_id=?3) AND (?4=0 OR l.id=?4) ORDER BY l.usage DESC, l.id DESC LIMIT 1000")?;
@@ -2581,9 +2575,13 @@ async fn public_plaza(State(state): State<AppState>) -> R<Json<serde_json::Value
     rdb(&state, move |c| {
         let market_open = player_market_open(c);
         let mut data = official_models_json(c, cutoff).map_err(|_| internal("q"))?;
+        data.sort_by(|a, b| {
+            let au = a["usage_30d"].as_i64().unwrap_or(0);
+            let bu = b["usage_30d"].as_i64().unwrap_or(0);
+            bu.cmp(&au).then_with(|| a["id"].as_str().unwrap_or("").cmp(b["id"].as_str().unwrap_or("")))
+        });
         let mut players = if market_open { player_models_json(c, 0, 0, cutoff).map_err(|_| internal("q"))? } else { Vec::new() };
         data.append(&mut players);
-        shuffle_json(&mut data);
         let bundles = if market_open { player_bundles_json(c, 1000, "", "popular").map_err(|_| internal("q"))? } else { Vec::new() };
         let mut vs = c.prepare("SELECT DISTINCT provider FROM models WHERE enabled=1 AND provider<>'' ORDER BY provider").map_err(|_| internal("q"))?;
         let vendors: Vec<String> = vs.query_map([], |r| r.get::<_,String>(0)).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
