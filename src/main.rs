@@ -20,8 +20,9 @@ const SESSION_TTL: Duration = Duration::from_secs(7 * 24 * 3600);
 const CAPTCHA_TTL: Duration = Duration::from_secs(300);
 const FEE_PERCENT: i64 = 20;
 const FREE_LISTING_DAYS: i64 = 30;
-const FREE_LISTING_CAP: i64 = 1000;
-const FREE_USER_CAP: i64 = 5;
+const FREE_LISTING_CAP: i64 = 10_000;
+const FREE_SELLER_CAP: i64 = 1000;
+const FREE_USER_CAP: i64 = 10;
 const FREE_PUBLISH_MIN_POINTS: i64 = 1_000_000;
 const READ_POOL: usize = 3;
 const RETENTION_DAYS: i64 = 60;
@@ -207,8 +208,8 @@ fn gen_captcha() -> (String, String) {
 fn init_db(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch("
         PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
-        CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, email TEXT DEFAULT '', password_hash TEXT NOT NULL, role INTEGER DEFAULT 0, points INTEGER DEFAULT 0, must_change INTEGER DEFAULT 0, active INTEGER DEFAULT 1, created_at INTEGER, last_active INTEGER, group_name TEXT DEFAULT 'default', shop_enabled INTEGER DEFAULT 1, deposit INTEGER DEFAULT 0);
-        CREATE TABLE IF NOT EXISTS api_keys(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT, enc_key TEXT, prefix TEXT, hash TEXT DEFAULT '', active INTEGER DEFAULT 1, created_at INTEGER, expired_at INTEGER DEFAULT 0, quota_limit INTEGER DEFAULT 0, quota_used INTEGER DEFAULT 0, model_limits TEXT DEFAULT '', last_used_at INTEGER DEFAULT 0, group_name TEXT DEFAULT 'default', listing_id INTEGER DEFAULT 0, max_concurrency INTEGER DEFAULT 0, rpm_limit INTEGER DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, email TEXT DEFAULT '', password_hash TEXT NOT NULL, role INTEGER DEFAULT 0, points INTEGER DEFAULT 0, must_change INTEGER DEFAULT 0, active INTEGER DEFAULT 1, created_at INTEGER, last_active INTEGER, group_name TEXT DEFAULT 'default', shop_enabled INTEGER DEFAULT 1, deposit INTEGER DEFAULT 0, featured_listing_id INTEGER DEFAULT 0, vip_level INTEGER DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS api_keys(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT, enc_key TEXT, prefix TEXT, hash TEXT DEFAULT '', active INTEGER DEFAULT 1, created_at INTEGER, expired_at INTEGER DEFAULT 0, quota_limit INTEGER DEFAULT 0, quota_used INTEGER DEFAULT 0, model_limits TEXT DEFAULT '', last_used_at INTEGER DEFAULT 0, group_name TEXT DEFAULT 'default', listing_id INTEGER DEFAULT 0, seller_id INTEGER DEFAULT 0, max_concurrency INTEGER DEFAULT 0, rpm_limit INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER);
         CREATE TABLE IF NOT EXISTS ip_bans(ip TEXT PRIMARY KEY, until INTEGER NOT NULL, reason TEXT DEFAULT '', created_at INTEGER);
         CREATE TABLE IF NOT EXISTS peers(name TEXT PRIMARY KEY, base_url TEXT DEFAULT '', enc_secret TEXT DEFAULT '', created_at INTEGER DEFAULT 0, enabled INTEGER DEFAULT 1);
@@ -232,6 +233,10 @@ fn init_db(conn: &Connection) -> rusqlite::Result<()> {
         CREATE INDEX IF NOT EXISTS idx_redeem_code ON redeem_codes(code);
         CREATE TABLE IF NOT EXISTS relay_events(id INTEGER PRIMARY KEY, listing_id INTEGER DEFAULT 0, channel_id INTEGER DEFAULT 0, ok INTEGER, created_at INTEGER, model TEXT DEFAULT '', latency_ms INTEGER DEFAULT 0, duration_ms INTEGER DEFAULT 0, tokens INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT DEFAULT '');
+        CREATE TABLE IF NOT EXISTS recharge_methods(id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT DEFAULT 'payment', url TEXT DEFAULT '', description TEXT DEFAULT '', enabled INTEGER DEFAULT 1, sort INTEGER DEFAULT 0, created_at INTEGER);
+        CREATE TABLE IF NOT EXISTS checkin_logs(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, day INTEGER NOT NULL, amount INTEGER NOT NULL, vip_level INTEGER DEFAULT 0, created_at INTEGER, UNIQUE(user_id, day));
+        CREATE INDEX IF NOT EXISTS idx_checkin_user_day ON checkin_logs(user_id, day);
+        CREATE INDEX IF NOT EXISTS idx_recharge_sort ON recharge_methods(enabled, sort, id);
         CREATE TABLE IF NOT EXISTS groups(name TEXT PRIMARY KEY, ratio REAL NOT NULL DEFAULT 1, description TEXT DEFAULT '', enabled INTEGER DEFAULT 1);
         CREATE INDEX IF NOT EXISTS idx_relay_time ON relay_events(created_at);
         CREATE INDEX IF NOT EXISTS idx_relay_listing ON relay_events(listing_id, created_at);
@@ -293,6 +298,9 @@ fn init_db(conn: &Connection) -> rusqlite::Result<()> {
         ("listings", "cache_read_price", "INTEGER DEFAULT 0"),
         ("api_keys", "group_name", "TEXT DEFAULT 'default'"),
         ("api_keys", "listing_id", "INTEGER DEFAULT 0"),
+        ("api_keys", "seller_id", "INTEGER DEFAULT 0"),
+        ("users", "featured_listing_id", "INTEGER DEFAULT 0"),
+        ("users", "vip_level", "INTEGER DEFAULT 0"),
         ("models", "billing_mode", "TEXT DEFAULT 'token'"),
         ("models", "per_call_price", "INTEGER DEFAULT 0"),
         ("listings", "billing_mode", "TEXT DEFAULT 'token'"),
@@ -400,9 +408,12 @@ fn run_retention(conn: &Connection) -> rusqlite::Result<(usize, usize, usize, us
     let rd = meta_get(conn, "retention_days");
     let rd = if rd <= 0 { if rd == 0 { RETENTION_DAYS } else { 0 } } else { rd };
     let cut = now() - rd * 86400;
-    let (bills, ledger, relay) = if rd > 0 {
-        (conn.execute("DELETE FROM bills WHERE created_at<?1", params![cut])?, conn.execute("DELETE FROM ledger WHERE created_at<?1", params![cut])?, conn.execute("DELETE FROM relay_events WHERE created_at<?1", params![cut])?)
-    } else { (0, 0, 0) };
+    let lrd = meta_get(conn, "ledger_retention_days");
+    let lrd = if lrd > 0 { lrd } else { rd };
+    let lcut = now() - lrd * 86400;
+    let bills = if rd > 0 { conn.execute("DELETE FROM bills WHERE created_at<?1", params![cut])? } else { 0 };
+    let ledger = if lrd > 0 { conn.execute("DELETE FROM ledger WHERE created_at<?1", params![lcut])? } else { 0 };
+    let relay = if rd > 0 { conn.execute("DELETE FROM relay_events WHERE created_at<?1", params![cut])? } else { 0 };
     let inactive_cut = now() - INACTIVE_DAYS * 86400;
     let ids: Vec<i64> = {
         let mut s = conn.prepare("SELECT id FROM users WHERE role=0 AND points=0 AND last_active<?1")?;
@@ -454,6 +465,23 @@ fn mask_name(s: &str) -> String {
         3 => format!("{}*{}", chars[0], chars[2]),
         _ => format!("{}***{}", chars[0], chars[chars.len()-1]),
     }
+}
+const CHECKIN_DEFAULT_JSON: &str = r#"{"enabled":false,"levels":[{"level":0,"name":"普通","min":10000,"max":50000},{"level":1,"name":"VIP 1","min":50000,"max":100000},{"level":2,"name":"VIP 2","min":100000,"max":200000},{"level":3,"name":"VIP 3","min":200000,"max":500000}]}"#;
+fn checkin_config(conn: &Connection) -> (bool, Vec<CheckinLevel>) {
+    let raw = get_setting(conn, "checkin_config", CHECKIN_DEFAULT_JSON);
+    let parsed = serde_json::from_str::<serde_json::Value>(&raw).unwrap_or_else(|_| serde_json::from_str(CHECKIN_DEFAULT_JSON).unwrap_or(serde_json::Value::Null));
+    let enabled = parsed.get("enabled").and_then(|v| v.as_bool()).unwrap_or(false);
+    let levels = parsed.get("levels").and_then(|v| v.as_array()).map(|arr| arr.iter().filter_map(|x| {
+        let level = x.get("level").and_then(|v| v.as_i64())?;
+        let name = x.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let min = x.get("min").and_then(|v| v.as_i64()).unwrap_or(0).max(0);
+        let max = x.get("max").and_then(|v| v.as_i64()).unwrap_or(min).max(min);
+        Some(CheckinLevel { level, name, min, max })
+    }).collect()).unwrap_or_default();
+    (enabled, levels)
+}
+fn checkin_range(levels: &[CheckinLevel], vip: i64) -> Option<(i64, i64, String)> {
+    levels.iter().find(|l| l.level == vip).or_else(|| levels.iter().find(|l| l.level == 0)).map(|l| (l.min, l.max, l.name.clone()))
 }
 fn parse_api_urls(raw: &str) -> Vec<String> {
     serde_json::from_str::<Vec<String>>(raw).unwrap_or_else(|_| raw.lines().map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect())
@@ -524,14 +552,14 @@ async fn new_session(state: &AppState, uid: i64) -> String {
 #[derive(Deserialize)] struct LoginReq { username: String, password: String, #[serde(default)] captcha_id: String, #[serde(default)] captcha_code: String }
 #[derive(Deserialize)] struct RegisterReq { username: String, password: String, #[serde(default)] email: String, #[serde(default)] captcha_id: String, #[serde(default)] captcha_code: String, #[serde(default)] agree_terms: bool, #[serde(default)] invite_code: String }
 #[derive(Deserialize)] struct ChangePwReq { old_password: String, new_password: String }
-#[derive(Deserialize)] struct KeyReq { name: String, #[serde(default)] expired_at: i64, #[serde(default)] quota_limit: i64, #[serde(default)] model_limits: String, #[serde(default)] group_name: String, #[serde(default)] listing_id: i64, #[serde(default)] max_concurrency: i64, #[serde(default)] rpm_limit: i64 }
-#[derive(Deserialize)] struct KeyEditReq { name: String, #[serde(default)] expired_at: i64, #[serde(default)] quota_limit: i64, #[serde(default)] model_limits: String, #[serde(default)] group_name: String, #[serde(default)] listing_id: i64, #[serde(default)] max_concurrency: i64, #[serde(default)] rpm_limit: i64 }
+#[derive(Deserialize)] struct KeyReq { name: String, #[serde(default)] expired_at: i64, #[serde(default)] quota_limit: i64, #[serde(default)] model_limits: String, #[serde(default)] group_name: String, #[serde(default)] listing_id: i64, #[serde(default)] seller_id: i64, #[serde(default)] max_concurrency: i64, #[serde(default)] rpm_limit: i64 }
+#[derive(Deserialize)] struct KeyEditReq { name: String, #[serde(default)] expired_at: i64, #[serde(default)] quota_limit: i64, #[serde(default)] model_limits: String, #[serde(default)] group_name: String, #[serde(default)] listing_id: i64, #[serde(default)] seller_id: i64, #[serde(default)] max_concurrency: i64, #[serde(default)] rpm_limit: i64 }
 #[derive(Deserialize)] struct ActiveReq { active: bool }
 #[derive(Deserialize)] struct ChannelBatchReq { ids: Vec<i64>, enabled: bool }
 #[derive(Deserialize)] struct EnabledReq { enabled: bool }
 #[derive(Deserialize)] struct ChannelReq { name: String, provider: String, base_url: String, key: String, models: String, enabled: bool, #[serde(default)] priority: i64, #[serde(default = "dflt_one")] weight: i64, #[serde(default)] tag: String }
 #[derive(Deserialize)] struct ChannelEditReq { name: String, #[serde(default)] provider: String, base_url: String, #[serde(default)] key: String, #[serde(default)] models: String, #[serde(default = "dflt_true")] enabled: bool, #[serde(default)] priority: i64, #[serde(default = "dflt_one")] weight: i64, #[serde(default)] tag: String }
-#[derive(Deserialize)] struct UserEditReq { #[serde(default)] email: String, role: Option<i64>, #[serde(default)] password: String, #[serde(default)] group_name: String }
+#[derive(Deserialize)] struct UserEditReq { #[serde(default)] email: String, role: Option<i64>, #[serde(default)] password: String, #[serde(default)] group_name: String, vip_level: Option<i64> }
 #[derive(Deserialize)] struct AnnouncementEditReq { title: String, #[serde(default)] content: String, #[serde(default)] level: String, #[serde(default)] pinned: bool, #[serde(default = "dflt_true")] enabled: bool }
 fn dflt_one() -> i64 { 1 }
 fn norm_limits(s: &str) -> String {
@@ -560,7 +588,13 @@ fn discount_ok(d: i64) -> bool { (0..=100).contains(&d) }
 #[derive(Deserialize)] struct GroupReq { name: String, ratio: f64, #[serde(default)] description: String, #[serde(default = "dflt_true")] enabled: bool }
 #[derive(Clone, Serialize, Deserialize)] struct ModelTier { name: String, #[serde(default)] max_context: Option<i64>, #[serde(default)] input_price: i64, #[serde(default)] output_price: i64, #[serde(default)] cache_read_price: i64, #[serde(default)] cache_write_price: i64, #[serde(default)] cache_write_12h_price: i64 }
 #[derive(Deserialize)] struct BillReq { user_id: i64, model: String, input_tokens: i64, output_tokens: i64, amount: i64, currency: String }
-#[derive(Deserialize)] struct ListQuery { limit: Option<i64>, days: Option<i64>, offset: Option<i64>, model: Option<String> }
+#[derive(Deserialize)] struct ListQuery { limit: Option<i64>, days: Option<i64>, offset: Option<i64>, model: Option<String>, q: Option<String> }
+#[derive(Deserialize)] struct LedgerQuery { limit: Option<i64>, offset: Option<i64>, q: Option<String>, kind: Option<String> }
+#[derive(Deserialize)] struct PlayerListQuery { limit: Option<i64>, q: Option<String>, sort: Option<String> }
+#[derive(Deserialize)] struct FeaturedReq { listing_id: i64 }
+#[derive(Deserialize)] struct RechargeMethodReq { #[serde(default)] id: i64, name: String, #[serde(default)] kind: String, #[serde(default)] url: String, #[serde(default)] description: String, #[serde(default = "dflt_true")] enabled: bool, #[serde(default)] sort: i64 }
+#[derive(Serialize, Deserialize, Clone)] struct CheckinLevel { level: i64, #[serde(default)] name: String, min: i64, max: i64 }
+#[derive(Deserialize)] struct CheckinConfigReq { #[serde(default)] enabled: bool, #[serde(default)] levels: Vec<CheckinLevel> }
 #[derive(Deserialize)] struct RangeQuery { start_timestamp: Option<i64>, end_timestamp: Option<i64> }
 #[derive(Serialize)] struct SessionResp { token: String, id: i64, username: String, role: i64, must_change: bool }
 #[derive(Serialize)] struct Msg { ok: bool, message: String }
@@ -707,16 +741,17 @@ async fn user_keys(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_
     let uid = require_user(&state, &h).await?;
     rdb(&state, move |c| {
         let t = now();
-        let mut stmt = c.prepare("SELECT k.id,k.name,k.prefix,k.active,k.created_at,k.expired_at,k.quota_limit,k.quota_used,k.model_limits,k.last_used_at,COALESCE(k.group_name,'default'),k.listing_id,COALESCE(l.created_at,0),COALESCE(l.model,''),COALESCE(k.max_concurrency,0),COALESCE(k.rpm_limit,0) FROM api_keys k LEFT JOIN listings l ON l.id=k.listing_id WHERE k.user_id=?1 ORDER BY k.id DESC").map_err(|_| internal("q"))?;
-        let rows = stmt.query_map(params![uid], |r| {
+        let mut stmt = c.prepare("SELECT k.id,k.name,k.prefix,k.active,k.created_at,k.expired_at,k.quota_limit,k.quota_used,k.model_limits,k.last_used_at,COALESCE(k.group_name,'default'),k.listing_id,COALESCE(l.created_at,0),COALESCE(l.model,''),COALESCE(k.max_concurrency,0),COALESCE(k.rpm_limit,0),COALESCE(k.seller_id,0),COALESCE(su.username,''),(SELECT COUNT(*) FROM listings sl WHERE sl.seller_id=k.seller_id AND sl.kind='free' AND sl.status='active' AND sl.expires_at>?2) FROM api_keys k LEFT JOIN listings l ON l.id=k.listing_id LEFT JOIN users su ON su.id=k.seller_id WHERE k.user_id=?1 ORDER BY k.id DESC").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map(params![uid, t], |r| {
             let active: i64 = r.get(3)?; let created: i64 = r.get(4)?;
             let expired_at: i64 = r.get(5)?; let quota_limit: i64 = r.get(6)?; let quota_used: i64 = r.get(7)?;
             let model_limits: String = r.get(8)?; let last_used_at: i64 = r.get(9)?;
             let group_name: String = r.get(10)?; let listing_id: i64 = r.get(11)?;
             let lcreated: i64 = r.get(12)?; let lmodel: String = r.get(13)?;
+            let seller_id: i64 = r.get(16)?; let seller_name: String = r.get(17)?;
             let status = token_status(active, expired_at, quota_limit, quota_used, t);
             let code = if listing_id > 0 { format!("F{}-{}", lcreated, listing_id) } else { String::new() };
-            Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"name":r.get::<_,String>(1)?,"prefix":r.get::<_,String>(2)?,"active":active==1,"status":status,"created_at":created,"expired_at":expired_at,"quota_limit":quota_limit,"quota_used":quota_used,"model_limits":model_limits,"last_used_at":last_used_at,"group_name":group_name,"listing_id":listing_id,"listing_code":code,"listing_model":lmodel,"max_concurrency":r.get::<_,i64>(14)?,"rpm_limit":r.get::<_,i64>(15)?}))
+            Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"name":r.get::<_,String>(1)?,"prefix":r.get::<_,String>(2)?,"active":active==1,"status":status,"created_at":created,"expired_at":expired_at,"quota_limit":quota_limit,"quota_used":quota_used,"model_limits":model_limits,"last_used_at":last_used_at,"group_name":group_name,"listing_id":listing_id,"listing_code":code,"listing_model":lmodel,"seller_id":seller_id,"seller_name":mask_name(&seller_name),"seller_models":r.get::<_,i64>(18)?,"seller_code":if seller_id>0{format!("P{}",seller_id)}else{String::new()},"max_concurrency":r.get::<_,i64>(14)?,"rpm_limit":r.get::<_,i64>(15)?}))
         }).map_err(|_| internal("q"))?;
         let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
         Ok(Json(serde_json::json!({"data":data,"total":data.len()})))
@@ -738,6 +773,8 @@ async fn user_create_key(State(state): State<AppState>, h: HeaderMap, Json(req):
     let (expired_at, quota_limit) = (req.expired_at, req.quota_limit);
     let limits_ins = limits.clone();
     let listing_id = req.listing_id;
+    let seller_id = req.seller_id;
+    if listing_id > 0 && seller_id > 0 { return Err(bad("invalid_scope", "令牌只能绑定一个玩家组合或单个上架，不能同时绑定")); }
     let group_name = req.group_name.trim().to_string();
     let group_name_resp = if group_name.is_empty() {
         let uq = uid;
@@ -745,7 +782,7 @@ async fn user_create_key(State(state): State<AppState>, h: HeaderMap, Json(req):
     } else { group_name.clone() };
     let mut quota_limit = quota_limit;
     let mut capped = false;
-    if listing_id > 0 {
+    if listing_id > 0 || seller_id > 0 {
         let cap = rdb(&state, |c| Ok(market_budget_cap(c))).await.unwrap_or(5_000_000);
         if cap > 0 && (quota_limit == 0 || quota_limit > cap) { quota_limit = cap; capped = true; }
     }
@@ -760,10 +797,14 @@ async fn user_create_key(State(state): State<AppState>, h: HeaderMap, Json(req):
             let ok: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE id=?1 AND kind='free' AND status='active' AND expires_at>?2", params![listing_id, now()], |r| r.get(0)).unwrap_or(0);
             if ok == 0 { return Err(bad("listing_unavailable", "玩家市场上架不存在或已过期")); }
         }
-        c.execute("INSERT INTO api_keys(user_id,name,enc_key,prefix,hash,active,created_at,expired_at,quota_limit,model_limits,group_name,listing_id,max_concurrency,rpm_limit) VALUES(?1,?2,?3,?4,?5,1,?6,?7,?8,?9,?10,?11,?12,?13)", params![uid, name, enc, prefix, hash, now(), expired_at, quota_limit, limits_ins, gname, listing_id, kmaxc, krpm]).map_err(|_| internal("create key"))?;
+        if seller_id > 0 {
+            let (shop, n): (i64, i64) = c.query_row("SELECT COALESCE(shop_enabled,1),(SELECT COUNT(*) FROM listings WHERE seller_id=?1 AND kind='free' AND status='active' AND expires_at>?2) FROM users WHERE id=?1", params![seller_id, now()], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| notfound("玩家不存在"))?;
+            if shop != 1 || n == 0 { return Err(bad("seller_unavailable", "玩家组合不存在或已关闭")); }
+        }
+        c.execute("INSERT INTO api_keys(user_id,name,enc_key,prefix,hash,active,created_at,expired_at,quota_limit,model_limits,group_name,listing_id,seller_id,max_concurrency,rpm_limit) VALUES(?1,?2,?3,?4,?5,1,?6,?7,?8,?9,?10,?11,?12,?13,?14)", params![uid, name, enc, prefix, hash, now(), expired_at, quota_limit, limits_ins, gname, listing_id, seller_id, kmaxc, krpm]).map_err(|_| internal("create key"))?;
         Ok(c.last_insert_rowid())
     }).await?;
-    Ok(Json(serde_json::json!({"id":id,"name":req.name.trim(),"prefix":prefix_resp,"secret":secret,"created_at":now(),"expired_at":req.expired_at,"quota_limit":quota_limit,"model_limits":limits,"group_name":group_name_resp,"listing_id":req.listing_id,"capped":capped,"max_concurrency":kmaxc,"rpm_limit":krpm})))
+    Ok(Json(serde_json::json!({"id":id,"name":req.name.trim(),"prefix":prefix_resp,"secret":secret,"created_at":now(),"expired_at":req.expired_at,"quota_limit":quota_limit,"model_limits":limits,"group_name":group_name_resp,"listing_id":req.listing_id,"seller_id":seller_id,"seller_code":if seller_id>0{format!("P{}",seller_id)}else{String::new()},"capped":capped,"max_concurrency":kmaxc,"rpm_limit":krpm})))
 }
 async fn user_reveal_key(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>) -> R<Json<serde_json::Value>> {
     let uid = require_user(&state, &h).await?;
@@ -781,10 +822,12 @@ async fn user_edit_key(State(state): State<AppState>, h: HeaderMap, Path(id): Pa
     let name = req.name.trim().to_string();
     let (expired_at, mut quota_limit) = (req.expired_at, req.quota_limit);
     let listing_id = req.listing_id;
+    let seller_id = req.seller_id;
+    if listing_id > 0 && seller_id > 0 { return Err(bad("invalid_scope", "令牌只能绑定一个玩家组合或单个上架，不能同时绑定")); }
     let group_name = req.group_name.trim().to_string();
     if req.max_concurrency < 0 || req.rpm_limit < 0 { return Err(bad("invalid_limit", "并发/RPM 不能为负")); }
     let (kmaxc, krpm) = (req.max_concurrency, req.rpm_limit);
-    if listing_id > 0 {
+    if listing_id > 0 || seller_id > 0 {
         let cap = rdb(&state, |c| Ok(market_budget_cap(c))).await.unwrap_or(5_000_000);
         if cap > 0 && (quota_limit == 0 || quota_limit > cap) { quota_limit = cap; }
     }
@@ -799,10 +842,14 @@ async fn user_edit_key(State(state): State<AppState>, h: HeaderMap, Path(id): Pa
             let ok: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE id=?1 AND kind='free' AND status='active' AND expires_at>?2", params![listing_id, now()], |r| r.get(0)).unwrap_or(0);
             if ok == 0 { return Err(bad("listing_unavailable", "玩家市场上架不存在或已过期")); }
         }
+        if seller_id > 0 {
+            let (shop, n): (i64, i64) = c.query_row("SELECT COALESCE(shop_enabled,1),(SELECT COUNT(*) FROM listings WHERE seller_id=?1 AND kind='free' AND status='active' AND expires_at>?2) FROM users WHERE id=?1", params![seller_id, now()], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| notfound("玩家不存在"))?;
+            if shop != 1 || n == 0 { return Err(bad("seller_unavailable", "玩家组合不存在或已关闭")); }
+        }
         if group_name.is_empty() {
-            c.execute("UPDATE api_keys SET name=?1, expired_at=?2, quota_limit=?3, model_limits=?4, listing_id=?5, max_concurrency=?6, rpm_limit=?7 WHERE id=?8 AND user_id=?9", params![name, expired_at, quota_limit, limits, listing_id, kmaxc, krpm, id, uid]).map_err(|_| internal("edit key"))?;
+            c.execute("UPDATE api_keys SET name=?1, expired_at=?2, quota_limit=?3, model_limits=?4, listing_id=?5, seller_id=?6, max_concurrency=?7, rpm_limit=?8 WHERE id=?9 AND user_id=?10", params![name, expired_at, quota_limit, limits, listing_id, seller_id, kmaxc, krpm, id, uid]).map_err(|_| internal("edit key"))?;
         } else {
-            c.execute("UPDATE api_keys SET name=?1, expired_at=?2, quota_limit=?3, model_limits=?4, listing_id=?5, group_name=?6, max_concurrency=?7, rpm_limit=?8 WHERE id=?9 AND user_id=?10", params![name, expired_at, quota_limit, limits, listing_id, group_name, kmaxc, krpm, id, uid]).map_err(|_| internal("edit key"))?;
+            c.execute("UPDATE api_keys SET name=?1, expired_at=?2, quota_limit=?3, model_limits=?4, listing_id=?5, seller_id=?6, group_name=?7, max_concurrency=?8, rpm_limit=?9 WHERE id=?10 AND user_id=?11", params![name, expired_at, quota_limit, limits, listing_id, seller_id, group_name, kmaxc, krpm, id, uid]).map_err(|_| internal("edit key"))?;
         }
         Ok(())
     }).await?;
@@ -829,16 +876,23 @@ async fn user_delete_key(State(state): State<AppState>, h: HeaderMap, Path(id): 
 }
 
 // ---------- points ----------
-async fn user_points(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+async fn user_points(State(state): State<AppState>, h: HeaderMap, Query(q): Query<LedgerQuery>) -> R<Json<serde_json::Value>> {
     let uid = require_user(&state, &h).await?;
+    let search = q.q.unwrap_or_default().trim().to_string();
+    let kind = q.kind.unwrap_or_default().trim().to_string();
+    let offset = q.offset.unwrap_or(0).max(0);
+    let req_limit = q.limit;
     rdb(&state, move |c| {
         let (points, shop): (i64, i64) = c.query_row("SELECT points, COALESCE(shop_enabled,1) FROM users WHERE id=?1", params![uid], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| notfound("用户"))?;
         if shop != 1 { return Err(err(StatusCode::FORBIDDEN, "shop_disabled", "玩家商店权限已关闭，请联系管理员")); }
-        let mut stmt = c.prepare("SELECT id,delta,balance_after,kind,note,created_at FROM ledger WHERE user_id=?1 ORDER BY id DESC LIMIT 100").map_err(|_| internal("q"))?;
-        let rows = stmt.query_map(params![uid], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"delta":r.get::<_,i64>(1)?,"balance_after":r.get::<_,i64>(2)?,"kind":r.get::<_,String>(3)?,"note":r.get::<_,String>(4)?,"created_at":r.get::<_,i64>(5)?}))).map_err(|_| internal("q"))?;
+        let admin_limit: i64 = c.query_row("SELECT value FROM meta WHERE key='ledger_limit'", [], |r| r.get::<_,String>(0)).ok().and_then(|s| s.parse().ok()).unwrap_or(100).clamp(1, 10_000);
+        let limit = req_limit.unwrap_or(admin_limit).clamp(1, admin_limit);
+        let total: i64 = c.query_row("SELECT COUNT(*) FROM ledger WHERE user_id=?1 AND (?2='' OR kind=?2) AND (?3='' OR instr(lower(note),lower(?3))>0 OR instr(lower(kind),lower(?3))>0 OR CAST(ref AS TEXT)=?3)", params![uid, kind, search], |r| r.get(0)).unwrap_or(0);
+        let mut stmt = c.prepare("SELECT id,delta,balance_after,kind,note,created_at FROM ledger WHERE user_id=?1 AND (?2='' OR kind=?2) AND (?3='' OR instr(lower(note),lower(?3))>0 OR instr(lower(kind),lower(?3))>0 OR CAST(ref AS TEXT)=?3) ORDER BY id DESC LIMIT ?4 OFFSET ?5").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map(params![uid, kind, search, limit, offset], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"delta":r.get::<_,i64>(1)?,"balance_after":r.get::<_,i64>(2)?,"kind":r.get::<_,String>(3)?,"note":r.get::<_,String>(4)?,"created_at":r.get::<_,i64>(5)?}))).map_err(|_| internal("q"))?;
         let ledger: Vec<_> = rows.filter_map(|x| x.ok()).collect();
         let frozen = held_amount(c, uid);
-        Ok(Json(serde_json::json!({"points":points,"frozen":frozen,"total":points+frozen,"ledger":ledger})))
+        Ok(Json(serde_json::json!({"points":points,"frozen":frozen,"total":points+frozen,"ledger":ledger,"ledger_total":total,"limit":limit,"admin_limit":admin_limit,"offset":offset})))
     }).await
 }
 async fn user_referral(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
@@ -988,6 +1042,118 @@ async fn user_cdk_redeem(State(state): State<AppState>, h: HeaderMap, Json(req):
     Ok(Json(out))
 }
 
+// ---------- recharge methods / daily check-in ----------
+async fn recharge_methods_public(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
+    rdb(&state, |c| {
+        let mut st = c.prepare("SELECT id,name,kind,url,description,sort FROM recharge_methods WHERE enabled=1 ORDER BY sort ASC,id ASC").map_err(|_| internal("q"))?;
+        let rows = st.query_map([], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"name":r.get::<_,String>(1)?,"kind":r.get::<_,String>(2)?,"url":r.get::<_,String>(3)?,"description":r.get::<_,String>(4)?,"sort":r.get::<_,i64>(5)?}))).map_err(|_| internal("q"))?;
+        let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
+        Ok(Json(serde_json::json!({"data":data,"total":data.len()})))
+    }).await
+}
+async fn admin_recharge_methods(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    rdb(&state, |c| {
+        let mut st = c.prepare("SELECT id,name,kind,url,description,enabled,sort,created_at FROM recharge_methods ORDER BY sort ASC,id ASC").map_err(|_| internal("q"))?;
+        let rows = st.query_map([], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"name":r.get::<_,String>(1)?,"kind":r.get::<_,String>(2)?,"url":r.get::<_,String>(3)?,"description":r.get::<_,String>(4)?,"enabled":r.get::<_,i64>(5)?==1,"sort":r.get::<_,i64>(6)?,"created_at":r.get::<_,i64>(7)?}))).map_err(|_| internal("q"))?;
+        let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
+        Ok(Json(serde_json::json!({"data":data})))
+    }).await
+}
+fn recharge_url_ok(u: &str) -> bool { u.is_empty() || u.starts_with("https://") || u.starts_with("http://") }
+async fn admin_recharge_save(State(state): State<AppState>, h: HeaderMap, Json(req): Json<RechargeMethodReq>) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    let name = req.name.trim().to_string();
+    if name.is_empty() || name.len() > 80 { return Err(bad("invalid_name", "充值方式名称无效")); }
+    if !["payment", "cdk", "link"].contains(&req.kind.as_str()) { return Err(bad("invalid_kind", "充值方式类型无效")); }
+    if !recharge_url_ok(req.url.trim()) || req.url.len() > 500 { return Err(bad("invalid_url", "链接需为 http(s) 且不超过 500 字符")); }
+    if req.description.len() > 500 { return Err(bad("invalid_description", "说明过长")); }
+    if req.sort < 0 || req.sort > 10_000 { return Err(bad("invalid_sort", "排序需在 0–10000")); }
+    let (kind, url, desc, enabled, sort) = (req.kind, req.url.trim().to_string(), req.description.trim().to_string(), req.enabled as i64, req.sort);
+    db(&state, move |c| {
+        if req.id > 0 {
+            let n = c.execute("UPDATE recharge_methods SET name=?1,kind=?2,url=?3,description=?4,enabled=?5,sort=?6 WHERE id=?7", params![name, kind, url, desc, enabled, sort, req.id]).map_err(|_| internal("recharge update"))?;
+            if n == 0 { return Err(notfound("充值方式不存在")); }
+        } else {
+            c.execute("INSERT INTO recharge_methods(name,kind,url,description,enabled,sort,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7)", params![name, kind, url, desc, enabled, sort, now()]).map_err(|_| internal("recharge insert"))?;
+        }
+        Ok(())
+    }).await?;
+    Ok(ok_msg("充值方式已保存"))
+}
+async fn admin_recharge_delete(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    let n = db(&state, move |c| c.execute("DELETE FROM recharge_methods WHERE id=?1", params![id]).map_err(|_| internal("recharge delete"))).await?;
+    if n == 0 { return Err(notfound("充值方式不存在")); }
+    Ok(ok_msg("充值方式已删除"))
+}
+async fn user_checkin_status(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    let uid = require_user(&state, &h).await?;
+    rdb(&state, move |c| {
+        let (points, vip): (i64, i64) = c.query_row("SELECT points,COALESCE(vip_level,0) FROM users WHERE id=?1", params![uid], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| notfound("用户不存在"))?;
+        let (enabled, levels) = checkin_config(c);
+        let (min, max, name) = checkin_range(&levels, vip).unwrap_or((0, 0, String::new()));
+        let day = now() / 86400;
+        let row: Option<(i64, i64)> = c.query_row("SELECT amount,created_at FROM checkin_logs WHERE user_id=?1 AND day=?2", params![uid, day], |r| Ok((r.get(0)?, r.get(1)?))).ok();
+        Ok(Json(serde_json::json!({
+            "enabled":enabled,"vip_level":vip,"vip_name":name,"min":min,"max":max,"points":points,
+            "checked_in":row.is_some(),"last_amount":row.map(|x| x.0).unwrap_or(0),"last_at":row.map(|x| x.1).unwrap_or(0),
+            "levels":levels
+        })))
+    }).await
+}
+async fn user_checkin(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    let uid = require_user(&state, &h).await?;
+    let out = db(&state, move |c| {
+        let (points, vip): (i64, i64) = c.query_row("SELECT points,COALESCE(vip_level,0) FROM users WHERE id=?1", params![uid], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| notfound("用户不存在"))?;
+        let (enabled, levels) = checkin_config(c);
+        if !enabled { return Err(bad("checkin_disabled", "签到功能暂未开启")); }
+        let (min, max, _name) = checkin_range(&levels, vip).ok_or_else(|| bad("checkin_no_level", "当前 VIP 等级未配置签到额度"))?;
+        if max < min || max <= 0 { return Err(bad("checkin_bad_range", "签到额度配置无效")); }
+        let day = now() / 86400;
+        let exists: i64 = c.query_row("SELECT COUNT(*) FROM checkin_logs WHERE user_id=?1 AND day=?2", params![uid, day], |r| r.get(0)).unwrap_or(0);
+        if exists > 0 { return Err(conflict("今日已签到，明天再来")); }
+        let r = rand_bytes(8);
+        let x = u64::from_le_bytes([r[0],r[1],r[2],r[3],r[4],r[5],r[6],r[7]]);
+        let span = (max - min + 1).max(1) as u64;
+        let amount = min + (x % span) as i64;
+        let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        let n = tx.execute("INSERT OR IGNORE INTO checkin_logs(user_id,day,amount,vip_level,created_at) VALUES(?1,?2,?3,?4,?5)", params![uid, day, amount, vip, now()]).map_err(|_| internal("checkin log"))?;
+        if n == 0 { return Err(conflict("今日已签到，明天再来")); }
+        add_ledger(&tx, uid, amount, "checkin", &format!("每日签到 · {} 级", vip), 0)?;
+        tx.commit().map_err(|_| internal("commit"))?;
+        let bal: i64 = c.query_row("SELECT points FROM users WHERE id=?1", params![uid], |r| r.get(0)).unwrap_or(points);
+        Ok(serde_json::json!({"ok":true,"amount":amount,"points":bal,"vip_level":vip,"message":"签到成功"}))
+    }).await?;
+    Ok(Json(out))
+}
+async fn admin_checkin_get(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    rdb(&state, |c| {
+        let (enabled, levels) = checkin_config(c);
+        Ok(Json(serde_json::json!({"enabled":enabled,"levels":levels})))
+    }).await
+}
+async fn admin_checkin_save(State(state): State<AppState>, h: HeaderMap, Json(req): Json<CheckinConfigReq>) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    if req.levels.len() > 20 { return Err(bad("invalid_levels", "VIP 等级最多 20 个")); }
+    let mut seen = std::collections::HashSet::new();
+    let mut levels = Vec::new();
+    for l in req.levels {
+        if l.level < 0 || l.level > 100 { return Err(bad("invalid_level", "VIP 等级需在 0–100")); }
+        if !seen.insert(l.level) { return Err(bad("duplicate_level", "VIP 等级重复")); }
+        if l.name.len() > 40 { return Err(bad("invalid_name", "等级名称过长")); }
+        if l.min < 0 || l.min > 100_000_000 || l.max < l.min || l.max > 100_000_000 { return Err(bad("invalid_range", "签到额度需在 0–100 美元且上限不低于下限")); }
+        levels.push(CheckinLevel { level: l.level, name: l.name.trim().to_string(), min: l.min, max: l.max });
+    }
+    if req.enabled && levels.is_empty() { return Err(bad("invalid_levels", "开启签到时至少配置一个 VIP 等级")); }
+    levels.sort_by_key(|l| l.level);
+    let cfg = serde_json::json!({"enabled":req.enabled,"levels":levels});
+    let raw = serde_json::to_string(&cfg).map_err(|_| internal("json"))?;
+    db(&state, move |c| { set_setting(c, "checkin_config", &raw).map_err(|_| internal("save checkin"))?; Ok(()) }).await?;
+    Ok(ok_msg("签到与 VIP 配置已保存"))
+}
+
 // ---------- marketplace: official (buyout) + free (relay channels) ----------
 #[derive(Deserialize)] struct FreeListingReq { title: String, base_url: String, key: String, model: String, #[serde(default)] input_price: i64, #[serde(default)] output_price: i64, #[serde(default)] cache_read_price: i64, #[serde(default)] billing_mode: String, #[serde(default)] per_call_price: i64, #[serde(default)] offpeak_input_price: i64, #[serde(default)] offpeak_output_price: i64, #[serde(default)] offpeak_start: i64, #[serde(default)] offpeak_end: i64, #[serde(default = "dflt_discount")] discount: i64 }
 #[derive(Deserialize)] struct PricePreviewReq { base_url: String, key: String, model: String }
@@ -1033,15 +1199,16 @@ async fn market_official_list(State(state): State<AppState>) -> R<Json<serde_jso
 async fn market_free_list(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
     rdb(&state, |c| {
         let cut = now() - 86400;
-        let mut stmt = c.prepare("SELECT l.id,l.title,l.base_url,l.model,l.usage,l.expires_at,l.created_at,u.username,COALESCE(l.input_price,0),COALESCE(l.output_price,0),COALESCE(h.ok,0),COALESCE(h.n,0),COALESCE(l.cache_read_price,0),COALESCE(l.billing_mode,'token'),COALESCE(l.per_call_price,0),COALESCE(l.offpeak_input_price,0),COALESCE(l.offpeak_output_price,0),COALESCE(l.offpeak_start,0),COALESCE(l.offpeak_end,0),COALESCE(l.likes,0),COALESCE(l.dislikes,0),COALESCE(u.shop_enabled,1),COALESCE(u.deposit,0),COALESCE(l.discount,0) FROM listings l JOIN users u ON u.id=l.seller_id LEFT JOIN (SELECT listing_id,SUM(ok) ok,COUNT(*) n FROM relay_events WHERE created_at>=?1 GROUP BY listing_id) h ON h.listing_id=l.id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?2 ORDER BY l.usage DESC, l.id DESC LIMIT ?3").map_err(|_| internal("q"))?;
+        let mut stmt = c.prepare("SELECT l.id,l.title,l.base_url,l.model,l.usage,l.expires_at,l.created_at,u.username,COALESCE(l.input_price,0),COALESCE(l.output_price,0),COALESCE(h.ok,0),COALESCE(h.n,0),COALESCE(l.cache_read_price,0),COALESCE(l.billing_mode,'token'),COALESCE(l.per_call_price,0),COALESCE(l.offpeak_input_price,0),COALESCE(l.offpeak_output_price,0),COALESCE(l.offpeak_start,0),COALESCE(l.offpeak_end,0),COALESCE(l.likes,0),COALESCE(l.dislikes,0),COALESCE(u.shop_enabled,1),COALESCE(u.deposit,0),COALESCE(l.discount,0),l.seller_id FROM listings l JOIN users u ON u.id=l.seller_id LEFT JOIN (SELECT listing_id,SUM(ok) ok,COUNT(*) n FROM relay_events WHERE created_at>=?1 GROUP BY listing_id) h ON h.listing_id=l.id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?2 ORDER BY l.usage DESC, l.id DESC LIMIT ?3").map_err(|_| internal("q"))?;
         let rows = stmt.query_map(params![cut, now(), FREE_LISTING_CAP], |r| {
             let ok: i64 = r.get(10)?; let n: i64 = r.get(11)?;
             let id: i64 = r.get(0)?; let created: i64 = r.get(6)?;
             let likes: i64 = r.get(19)?; let dislikes: i64 = r.get(20)?; let disc: i64 = r.get(23)?;
+            let username: String = r.get(7)?;
             let good = if likes + dislikes > 0 { Some(likes as f64 / (likes + dislikes) as f64) } else { None };
             Ok(serde_json::json!({
                 "id":id,"code":format!("F{}-{}", created, id),"title":r.get::<_,String>(1)?,"base_url":r.get::<_,String>(2)?,"model":r.get::<_,String>(3)?,
-                "usage":r.get::<_,i64>(4)?,"expires_at":r.get::<_,i64>(5)?,"created_at":created,"seller":r.get::<_,String>(7)?,
+                "usage":r.get::<_,i64>(4)?,"expires_at":r.get::<_,i64>(5)?,"created_at":created,"seller":mask_name(&username),"seller_id":r.get::<_,i64>(24)?,
                 "input_price":apply_discount(r.get::<_,i64>(8)?,disc),"output_price":apply_discount(r.get::<_,i64>(9)?,disc),"requests_24h":n,"success_rate":if n>0{Some(ok as f64/n as f64)}else{None},
                 "cache_read_price":apply_discount(r.get::<_,i64>(12)?,disc),"billing_mode":r.get::<_,String>(13)?,"per_call_price":apply_discount(r.get::<_,i64>(14)?,disc),
                 "offpeak_input_price":apply_discount(r.get::<_,i64>(15)?,disc),"offpeak_output_price":apply_discount(r.get::<_,i64>(16)?,disc),"offpeak_start":r.get::<_,i64>(17)?,"offpeak_end":r.get::<_,i64>(18)?,
@@ -1050,8 +1217,53 @@ async fn market_free_list(State(state): State<AppState>) -> R<Json<serde_json::V
         }).map_err(|_| internal("q"))?;
         let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
         let active: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1", params![now()], |r| r.get(0)).unwrap_or(0);
-        Ok(Json(serde_json::json!({"data":data,"total":data.len(),"active":active,"cap":FREE_LISTING_CAP,"user_cap":FREE_USER_CAP,"days":FREE_LISTING_DAYS,"min_points":FREE_PUBLISH_MIN_POINTS,"budget_cap":market_budget_cap(c),"metered":true})))
+        let sellers: i64 = c.query_row("SELECT COUNT(DISTINCT seller_id) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1", params![now()], |r| r.get(0)).unwrap_or(0);
+        Ok(Json(serde_json::json!({"data":data,"total":data.len(),"active":active,"sellers":sellers,"cap":FREE_LISTING_CAP,"seller_cap":FREE_SELLER_CAP,"user_cap":FREE_USER_CAP,"days":FREE_LISTING_DAYS,"min_points":FREE_PUBLISH_MIN_POINTS,"budget_cap":market_budget_cap(c),"metered":true})))
     }).await
+}
+async fn market_players(State(state): State<AppState>, Query(q): Query<PlayerListQuery>) -> R<Json<serde_json::Value>> {
+    let limit = q.limit.unwrap_or(12).clamp(1, 1000);
+    let search = q.q.unwrap_or_default().trim().to_string();
+    let sort = q.sort.unwrap_or_else(|| "popular".to_string());
+    rdb(&state, move |c| {
+        let data = player_bundles_json(c, limit, &search, &sort).map_err(|_| internal("q"))?;
+        let active: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1", params![now()], |r| r.get(0)).unwrap_or(0);
+        let sellers: i64 = c.query_row("SELECT COUNT(DISTINCT seller_id) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1", params![now()], |r| r.get(0)).unwrap_or(0);
+        Ok(Json(serde_json::json!({"data":data,"total":data.len(),"limit":limit,"active":active,"sellers":sellers,"cap":FREE_LISTING_CAP,"seller_cap":FREE_SELLER_CAP,"user_cap":FREE_USER_CAP,"days":FREE_LISTING_DAYS,"min_points":FREE_PUBLISH_MIN_POINTS,"budget_cap":market_budget_cap(c)})))
+    }).await
+}
+async fn market_player_detail(State(state): State<AppState>, Path(id): Path<i64>) -> R<Json<serde_json::Value>> {
+    let cutoff = now() - 86400;
+    rdb(&state, move |c| {
+        let (username, shop, deposit, featured_raw): (String, i64, i64, i64) = c.query_row("SELECT username,COALESCE(shop_enabled,1),COALESCE(deposit,0),COALESCE(featured_listing_id,0) FROM users WHERE id=?1", params![id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(|_| notfound("玩家不存在"))?;
+        let models = player_models_json(c, id, 0, cutoff).map_err(|_| internal("q"))?;
+        if models.is_empty() { return Err(notfound("该玩家暂无可用的组合模型")); }
+        let featured_id = if featured_raw > 0 && models.iter().any(|m| m.get("listing_id").and_then(|x| x.as_i64()) == Some(featured_raw)) { featured_raw } else { models.first().and_then(|m| m.get("listing_id")).and_then(|x| x.as_i64()).unwrap_or(0) };
+        let featured_model = models.iter().find(|m| m.get("listing_id").and_then(|x| x.as_i64()) == Some(featured_id)).and_then(|m| m.get("model")).and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let (calls, tokens): (i64, i64) = c.query_row("SELECT (SELECT COUNT(*) FROM relay_events e JOIN listings l ON l.id=e.listing_id WHERE l.seller_id=?1),(SELECT COALESCE(SUM(usage),0) FROM listings WHERE seller_id=?1 AND kind='free')", params![id], |r| Ok((r.get(0)?, r.get(1)?))).unwrap_or((0, 0));
+        let c24: i64 = c.query_row("SELECT COUNT(*) FROM relay_events e JOIN listings l ON l.id=e.listing_id WHERE l.seller_id=?1 AND e.created_at>=?2", params![id, now() - 86400], |r| r.get(0)).unwrap_or(0);
+        let models_count = models.len();
+        Ok(Json(serde_json::json!({
+            "seller_id":id,"seller":mask_name(&username),"seller_masked":mask_name(&username),
+            "shop_enabled":shop==1,"deposit":deposit,"models":models,"models_count":models_count,
+            "featured_listing_id":featured_id,"featured_model":featured_model,
+            "calls":calls,"calls_24h":c24,"tokens":tokens,"usage":tokens,
+            "success_rate":serde_json::Value::Null
+        })))
+    }).await
+}
+async fn market_set_featured(State(state): State<AppState>, h: HeaderMap, Json(req): Json<FeaturedReq>) -> R<Json<Msg>> {
+    let uid = require_user(&state, &h).await?;
+    let lid = req.listing_id;
+    db(&state, move |c| {
+        if lid > 0 {
+            let n: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE id=?1 AND seller_id=?2 AND kind='free' AND status='active' AND expires_at>?3", params![lid, uid, now()], |r| r.get(0)).unwrap_or(0);
+            if n == 0 { return Err(notfound("只能把自己的有效上架设为代表模型")); }
+        }
+        c.execute("UPDATE users SET featured_listing_id=?1 WHERE id=?2", params![lid, uid]).map_err(|_| internal("featured"))?;
+        Ok(())
+    }).await?;
+    Ok(ok_msg(if lid > 0 { "代表模型已设置" } else { "代表模型已取消" }))
 }
 async fn market_free_create(State(state): State<AppState>, h: HeaderMap, Json(req): Json<FreeListingReq>) -> R<Json<serde_json::Value>> {
     let uid = require_user(&state, &h).await?;
@@ -1084,9 +1296,13 @@ async fn market_free_create(State(state): State<AppState>, h: HeaderMap, Json(re
         if shop != 1 { return Err(err(StatusCode::FORBIDDEN, "shop_disabled", "玩家商店权限已关闭，请联系管理员")); }
         if points < FREE_PUBLISH_MIN_POINTS { return Err(bad("publish_condition", "发布玩家市场需账户余额 ≥ $1")); }
         let active: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1", params![now()], |r| r.get(0)).unwrap_or(0);
-        if active >= FREE_LISTING_CAP { return Err(conflict("市场上架已达上限 1000")); }
+        if active >= FREE_LISTING_CAP { return Err(conflict("市场上架已达全站上限，请稍后再试")); }
         let mine: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE seller_id=?1 AND kind='free' AND status='active' AND expires_at>?2", params![uid, now()], |r| r.get(0)).unwrap_or(0);
-        if mine >= FREE_USER_CAP { return Err(conflict("每位玩家最多上架 5 个模型")); }
+        if mine >= FREE_USER_CAP { return Err(conflict(format!("每位玩家最多上架 {} 个模型", FREE_USER_CAP))); }
+        if mine == 0 {
+            let sellers: i64 = c.query_row("SELECT COUNT(DISTINCT seller_id) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1", params![now()], |r| r.get(0)).unwrap_or(0);
+            if sellers >= FREE_SELLER_CAP { return Err(conflict(format!("玩家市场上架玩家已达上限 {} 位", FREE_SELLER_CAP))); }
+        }
         let exp = now() + FREE_LISTING_DAYS * 86400;
         c.execute("INSERT INTO listings(seller_id,kind,title,base_url,enc_key,model,usage,status,expires_at,created_at,input_price,output_price,cache_read_price,billing_mode,per_call_price,offpeak_input_price,offpeak_output_price,offpeak_start,offpeak_end,discount) VALUES(?1,'free',?2,?3,?4,?5,0,'active',?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)", params![uid, title, base_url, enc, model, exp, now(), ip, op, cr, bmode, pc, oi, oo, os, oe, req.discount]).map_err(|_| internal("create free"))?;
         Ok(c.last_insert_rowid())
@@ -1132,7 +1348,7 @@ async fn market_vote(State(state): State<AppState>, h: HeaderMap, Path(id): Path
 #[derive(Deserialize)] struct ListingBatchReq { ids: Vec<i64>, action: String }
 async fn admin_listings_batch(State(state): State<AppState>, h: HeaderMap, Json(req): Json<ListingBatchReq>) -> R<Json<serde_json::Value>> {
     require_admin(&state, &h).await?;
-    if req.ids.is_empty() || req.ids.len() > 500 { return Err(bad("invalid_ids", "上架列表为空或过多")); }
+    if req.ids.is_empty() || req.ids.len() > 1000 { return Err(bad("invalid_ids", "上架列表为空或过多")); }
     let action = req.action.clone();
     if !["remove", "active", "delete"].contains(&action.as_str()) { return Err(bad("invalid_action", "未知批量操作")); }
     let done = db(&state, move |c| {
@@ -1189,8 +1405,8 @@ async fn market_admin_official_create(State(state): State<AppState>, h: HeaderMa
 async fn market_my_listings(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
     let uid = require_user(&state, &h).await?;
     rdb(&state, move |c| {
-        let mut stmt = c.prepare("SELECT id,kind,title,base_url,model,models,price,usage,status,expires_at,created_at FROM listings WHERE seller_id=?1 ORDER BY id DESC").map_err(|_| internal("q"))?;
-        let rows = stmt.query_map(params![uid], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"kind":r.get::<_,String>(1)?,"title":r.get::<_,String>(2)?,"base_url":r.get::<_,String>(3)?,"model":r.get::<_,String>(4)?,"models":r.get::<_,String>(5)?,"price":r.get::<_,i64>(6)?,"usage":r.get::<_,i64>(7)?,"status":r.get::<_,String>(8)?,"expires_at":r.get::<_,i64>(9)?,"created_at":r.get::<_,i64>(10)?}))).map_err(|_| internal("q"))?;
+        let mut stmt = c.prepare("SELECT id,kind,title,base_url,model,models,price,usage,status,expires_at,created_at,(SELECT COALESCE(featured_listing_id,0) FROM users WHERE id=?1) FROM listings WHERE seller_id=?1 ORDER BY id DESC").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map(params![uid], |r| { let featured: i64 = r.get(11)?; Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"kind":r.get::<_,String>(1)?,"title":r.get::<_,String>(2)?,"base_url":r.get::<_,String>(3)?,"model":r.get::<_,String>(4)?,"models":r.get::<_,String>(5)?,"price":r.get::<_,i64>(6)?,"usage":r.get::<_,i64>(7)?,"status":r.get::<_,String>(8)?,"expires_at":r.get::<_,i64>(9)?,"created_at":r.get::<_,i64>(10)?,"featured":featured==r.get::<_,i64>(0)?}))}).map_err(|_| internal("q"))?;
         let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
         Ok(Json(serde_json::json!({"data":data,"total":data.len()})))
     }).await
@@ -1846,10 +2062,10 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
     let secret = bearer(&h).ok_or_else(|| unauth("缺少 API Key"))?;
     let hash = sha256_hex(secret.as_bytes());
     let kmeta = rdb(&state, move |c| {
-        c.query_row("SELECT id,user_id,active,expired_at,quota_limit,quota_used,model_limits,COALESCE(group_name,'default'),listing_id,COALESCE(max_concurrency,0),COALESCE(rpm_limit,0) FROM api_keys WHERE hash=?1", params![hash], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,String>(6)?, r.get::<_,String>(7)?, r.get::<_,i64>(8)?, r.get::<_,i64>(9)?, r.get::<_,i64>(10)?)))
+        c.query_row("SELECT id,user_id,active,expired_at,quota_limit,quota_used,model_limits,COALESCE(group_name,'default'),listing_id,COALESCE(max_concurrency,0),COALESCE(rpm_limit,0),COALESCE(seller_id,0) FROM api_keys WHERE hash=?1", params![hash], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,String>(6)?, r.get::<_,String>(7)?, r.get::<_,i64>(8)?, r.get::<_,i64>(9)?, r.get::<_,i64>(10)?, r.get::<_,i64>(11)?)))
             .map_err(|_| unauth("API Key 无效"))
     }).await?;
-    let (key_id, uid, kactive, expired_at, quota_limit, quota_used, model_limits, kgroup, klisting, kmaxc, krpm) = kmeta;
+    let (key_id, uid, kactive, expired_at, quota_limit, quota_used, model_limits, kgroup, klisting, kmaxc, krpm, kseller) = kmeta;
     if kactive != 1 { return Err(err(StatusCode::FORBIDDEN, "token_disabled", "令牌已暂停")); }
     if expired_at > 0 && expired_at <= now() { return Err(err(StatusCode::UNAUTHORIZED, "token_expired", "令牌已过期")); }
     if quota_limit > 0 && quota_used >= quota_limit { return Err(err(StatusCode::FORBIDDEN, "token_exhausted", "令牌额度已用尽")); }
@@ -1867,16 +2083,21 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
         let allowed: Vec<&str> = model_limits.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
         if !allowed.iter().any(|m| *m == model) { return Err(err(StatusCode::FORBIDDEN, "model_not_allowed", "该令牌不允许调用此模型")); }
     }
-    let mq = model.clone();
-    let mrow = rdb(&state, move |c| Ok(c.query_row("SELECT enabled, COALESCE(enable_groups,'[]') FROM models WHERE id=?1", params![mq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,String>(1)?))).ok())).await?;
-    let (menabled, eg_json) = match mrow {
-        Some(v) => v,
-        None => {
-            // A model can be sold by a community listing without being in the official catalog.
-            let mq2 = model.clone();
-            let listed: i64 = rdb(&state, move |c| Ok(c.query_row("SELECT COUNT(*) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1 AND model=?2", params![now(), mq2], |r| r.get(0)).unwrap_or(0))).await?;
-            if listed == 0 { return Err(notfound("模型不可用：模型不在目录中")); }
-            (1, "[]".to_string())
+    let (menabled, eg_json) = if kseller > 0 {
+        // A player-bundle key is scoped by the seller's listings, not the official catalog.
+        (1, "[]".to_string())
+    } else {
+        let mq = model.clone();
+        let mrow = rdb(&state, move |c| Ok(c.query_row("SELECT enabled, COALESCE(enable_groups,'[]') FROM models WHERE id=?1", params![mq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,String>(1)?))).ok())).await?;
+        match mrow {
+            Some(v) => v,
+            None => {
+                // A model can be sold by a community listing without being in the official catalog.
+                let mq2 = model.clone();
+                let listed: i64 = rdb(&state, move |c| Ok(c.query_row("SELECT COUNT(*) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1 AND model=?2", params![now(), mq2], |r| r.get(0)).unwrap_or(0))).await?;
+                if listed == 0 { return Err(notfound("模型不可用：模型不在目录中")); }
+                (1, "[]".to_string())
+            }
         }
     };
     if menabled != 1 { return Err(notfound("模型已暂停")); }
@@ -1887,6 +2108,21 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
     let cipher = state.cipher.clone();
     let ip = client_ip(&h);
     let inflight = acquire_limits(&state, key_id, kmaxc, krpm, &ip).await?;
+    if kseller > 0 {
+        let (seller, mq) = (kseller, model.clone());
+        let lrow = rdb(&state, move |c| Ok(c.query_row("SELECT id,seller_id,model,base_url,enc_key,kind,status,expires_at FROM listings WHERE seller_id=?1 AND kind='free' AND status='active' AND expires_at>?2 AND model=?3 ORDER BY usage DESC, id DESC LIMIT 1", params![seller, now(), mq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,String>(3)?, r.get::<_,String>(4)?, r.get::<_,String>(5)?, r.get::<_,String>(6)?, r.get::<_,i64>(7)?))).ok())).await?;
+        let (lid, seller, lmodel, lurl, lek, lkind, lstatus, lexp) = lrow.ok_or_else(|| err(StatusCode::FORBIDDEN, "model_not_in_bundle", "该玩家组合中没有这个模型"))?;
+        if lkind != "free" || lstatus != "active" || lexp <= now() { return Err(err(StatusCode::FORBIDDEN, "listing_unavailable", "玩家组合中的上架已过期或下架")); }
+        if model != lmodel { return Err(err(StatusCode::FORBIDDEN, "model_mismatch", format!("该玩家组合中的模型为 {}", lmodel))); }
+        let up_key = decrypt(&cipher, &lek)?;
+        let url = format!("{}/chat/completions", lurl.trim_end_matches('/'));
+        let max_tokens = req.get("max_tokens").or_else(|| req.get("max_completion_tokens")).and_then(|x| x.as_u64()).unwrap_or(1024).clamp(1, 8192);
+        let hold_amt = estimate_hold(&state, &model, Some((lid, seller)), prompt_est, max_tokens).await;
+        let (hold_id, hold) = take_hold(&state, uid, hold_amt).await?;
+        let mut req2 = req.clone();
+        if stream { if let Some(obj) = req2.as_object_mut() { let so = obj.entry("stream_options").or_insert_with(|| serde_json::json!({})); if let Some(o) = so.as_object_mut() { o.insert("include_usage".into(), serde_json::json!(true)); } } }
+        return proxy_forward(state, url, up_key, req2.to_string(), stream, model, Some((lid, seller)), lid, 0, uid, key_id, prompt_est, hold_id, hold, inflight).await;
+    }
     if klisting > 0 {
         let lq = klisting;
         let lrow = rdb(&state, move |c| Ok(c.query_row("SELECT id,seller_id,model,base_url,enc_key,kind,status,expires_at FROM listings WHERE id=?1", params![lq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,String>(3)?, r.get::<_,String>(4)?, r.get::<_,String>(5)?, r.get::<_,String>(6)?, r.get::<_,i64>(7)?))).ok())).await?;
@@ -1963,8 +2199,17 @@ fn multipart_model(body: &[u8], ct: &str) -> String {
     }
     String::new()
 }
-async fn route_model(state: &AppState, model: &str, klisting: i64, kgroup: &str) -> R<(String, String, Option<(i64, i64)>, i64)> {
+async fn route_model(state: &AppState, model: &str, klisting: i64, kseller: i64, kgroup: &str) -> R<(String, String, Option<(i64, i64)>, i64)> {
     let cipher = state.cipher.clone();
+    if kseller > 0 {
+        let (seller, mq) = (kseller, model.to_string());
+        let lrow = rdb(state, move |c| Ok(c.query_row("SELECT id,seller_id,model,base_url,enc_key,kind,status,expires_at FROM listings WHERE seller_id=?1 AND kind='free' AND status='active' AND expires_at>?2 AND model=?3 ORDER BY usage DESC, id DESC LIMIT 1", params![seller, now(), mq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,String>(3)?, r.get::<_,String>(4)?, r.get::<_,String>(5)?, r.get::<_,String>(6)?, r.get::<_,i64>(7)?))).ok())).await?;
+        let (lid, seller, lmodel, lurl, lek, lkind, lstatus, lexp) = lrow.ok_or_else(|| err(StatusCode::FORBIDDEN, "model_not_in_bundle", "该玩家组合中没有这个模型"))?;
+        if lkind != "free" || lstatus != "active" || lexp <= now() { return Err(err(StatusCode::FORBIDDEN, "listing_unavailable", "玩家组合中的上架已过期或下架")); }
+        if model != lmodel { return Err(err(StatusCode::FORBIDDEN, "model_mismatch", format!("该玩家组合中的模型为 {}", lmodel))); }
+        let _ = cipher;
+        return Ok((lurl, lek, Some((lid, seller)), 0));
+    }
     if klisting > 0 {
         let lq = klisting;
         let lrow = rdb(state, move |c| Ok(c.query_row("SELECT id,seller_id,model,base_url,enc_key,kind,status,expires_at FROM listings WHERE id=?1", params![lq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,String>(3)?, r.get::<_,String>(4)?, r.get::<_,String>(5)?, r.get::<_,String>(6)?, r.get::<_,i64>(7)?))).ok())).await?;
@@ -2032,9 +2277,9 @@ async fn proxy_generic(State(state): State<AppState>, req: axum::extract::Reques
     let secret = api_key_from_request(&h, &uri).ok_or_else(|| unauth("缺少 API Key"))?;
     let hash = sha256_hex(secret.as_bytes());
     let kmeta = rdb(&state, move |c| {
-        c.query_row("SELECT id,user_id,active,expired_at,quota_limit,quota_used,model_limits,COALESCE(group_name,'default'),listing_id,COALESCE(max_concurrency,0),COALESCE(rpm_limit,0) FROM api_keys WHERE hash=?1", params![hash], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,String>(6)?, r.get::<_,String>(7)?, r.get::<_,i64>(8)?, r.get::<_,i64>(9)?, r.get::<_,i64>(10)?))).map_err(|_| unauth("API Key 无效"))
+        c.query_row("SELECT id,user_id,active,expired_at,quota_limit,quota_used,model_limits,COALESCE(group_name,'default'),listing_id,COALESCE(max_concurrency,0),COALESCE(rpm_limit,0),COALESCE(seller_id,0) FROM api_keys WHERE hash=?1", params![hash], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,String>(6)?, r.get::<_,String>(7)?, r.get::<_,i64>(8)?, r.get::<_,i64>(9)?, r.get::<_,i64>(10)?, r.get::<_,i64>(11)?))).map_err(|_| unauth("API Key 无效"))
     }).await?;
-    let (key_id, uid, kactive, expired_at, quota_limit, quota_used, model_limits, kgroup, klisting, kmaxc, krpm) = kmeta;
+    let (key_id, uid, kactive, expired_at, quota_limit, quota_used, model_limits, kgroup, klisting, kmaxc, krpm, kseller) = kmeta;
     if kactive != 1 { return Err(err(StatusCode::FORBIDDEN, "token_disabled", "令牌已暂停")); }
     if expired_at > 0 && expired_at <= now() { return Err(err(StatusCode::UNAUTHORIZED, "token_expired", "令牌已过期")); }
     if quota_limit > 0 && quota_used >= quota_limit { return Err(err(StatusCode::FORBIDDEN, "token_exhausted", "令牌额度已用尽")); }
@@ -2071,7 +2316,7 @@ async fn proxy_generic(State(state): State<AppState>, req: axum::extract::Reques
     let cipher = state.cipher.clone();
     let ip = client_ip(&h);
     let inflight = acquire_limits(&state, key_id, kmaxc, krpm, &ip).await?;
-    let (base_url, enc_key, listing, channel_id) = route_model(&state, &model, klisting, &kgroup).await?;
+    let (base_url, enc_key, listing, channel_id) = route_model(&state, &model, klisting, kseller, &kgroup).await?;
     let up_key = decrypt(&cipher, &enc_key)?;
     let prompt_est = (body.len() / 4) as u64;
     let hold_amt = estimate_hold(&state, &model, listing, prompt_est, 1024).await;
@@ -2224,8 +2469,38 @@ fn shuffle_json(v: &mut [serde_json::Value]) {
         v.swap(i, j);
     }
 }
-async fn public_models(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
+fn player_models_json(c: &Connection, seller_id: i64, listing_id: i64, cutoff: i64) -> rusqlite::Result<Vec<serde_json::Value>> {
+    let t = now();
+    let mut stmt = c.prepare("SELECT l.id,l.model,l.title,u.id,u.username,COALESCE(l.input_price,0),COALESCE(l.output_price,0),COALESCE(l.cache_read_price,0),COALESCE(l.billing_mode,'token'),COALESCE(l.per_call_price,0),COALESCE(l.offpeak_input_price,0),COALESCE(l.offpeak_output_price,0),COALESCE(l.offpeak_start,0),COALESCE(l.offpeak_end,0),COALESCE(l.usage,0),(SELECT COALESCE(SUM(e.tokens),0) FROM relay_events e WHERE e.listing_id=l.id AND e.created_at>=?1),(SELECT COUNT(*) FROM relay_events e WHERE e.listing_id=l.id AND e.created_at>=?1),COALESCE(l.discount,0) FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?2 AND (?3=0 OR l.seller_id=?3) AND (?4=0 OR l.id=?4) ORDER BY l.usage DESC, l.id DESC LIMIT 1000")?;
+    let rows = stmt.query_map(params![cutoff, t, seller_id, listing_id], |r| {
+        let model: String = r.get(1)?;
+        let username: String = r.get(4)?;
+        let disc: i64 = r.get(17)?;
+        Ok(serde_json::json!({
+            "id":model,"model":model,"name":model,"description":r.get::<_,String>(2)?,"provider":mask_name(&username),
+            "input_price_per_million":apply_discount(r.get::<_,i64>(5)?,disc),"output_price_per_million":apply_discount(r.get::<_,i64>(6)?,disc),"currency":"USD","currency_minor_digits":0,
+            "cache_read_price":apply_discount(r.get::<_,i64>(7)?,disc),"cache_write_price":0,
+            "offpeak_input_price":apply_discount(r.get::<_,i64>(10)?,disc),"offpeak_output_price":apply_discount(r.get::<_,i64>(11)?,disc),"offpeak_start":r.get::<_,i64>(12)?,"offpeak_end":r.get::<_,i64>(13)?,
+            "cache_write_12h_price":0,"enable_groups":[],"tiers":[],
+            "billing_mode":r.get::<_,String>(8)?,"per_call_price":apply_discount(r.get::<_,i64>(9)?,disc),"category":"玩家","discount":disc,
+            "source":"player","seller":mask_name(&username),"seller_id":r.get::<_,i64>(3)?,"title":r.get::<_,String>(2)?,"listing_id":r.get::<_,i64>(0)?,
+            "usage_30d":r.get::<_,i64>(15)?,"requests_30d":r.get::<_,i64>(16)?,"channels":[mask_name(&username)]
+        }))
+    })?;
+    Ok(rows.filter_map(|x| x.ok()).collect())
+}
+async fn public_models(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
     let cutoff = now() - 30 * 86400;
+    let secret = bearer(&h);
+    if let Some(secret) = secret {
+        let hash = sha256_hex(secret.as_bytes());
+        let scope = rdb(&state, move |c| Ok(c.query_row("SELECT COALESCE(seller_id,0),COALESCE(listing_id,0) FROM api_keys WHERE hash=?1", params![hash], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?))).ok())).await?;
+        let (seller_id, listing_id) = scope.ok_or_else(|| unauth("API Key 无效"))?;
+        if seller_id > 0 || listing_id > 0 {
+            let data = rdb(&state, move |c| Ok(player_models_json(c, seller_id, listing_id, cutoff).map_err(|_| internal("q"))?)).await?;
+            return Ok(Json(serde_json::json!({"object":"list","data":data,"vendors":[]})));
+        }
+    }
     rdb(&state, move |c| {
         let data = official_models_json(c, cutoff).map_err(|_| internal("q"))?;
         let mut vs = c.prepare("SELECT DISTINCT provider FROM models WHERE enabled=1 AND provider<>'' ORDER BY provider").map_err(|_| internal("q"))?;
@@ -2233,34 +2508,50 @@ async fn public_models(State(state): State<AppState>) -> R<Json<serde_json::Valu
         Ok(Json(serde_json::json!({"object":"list","data":data,"vendors":vendors})))
     }).await
 }
+fn player_bundles_json(c: &Connection, limit: i64, q: &str, sort: &str) -> rusqlite::Result<Vec<serde_json::Value>> {
+    let t = now();
+    let order = match sort {
+        "tokens" => "agg.tokens DESC, COALESCE(calls.calls,0) DESC, u.id ASC",
+        "new" => "u.id DESC",
+        _ => "COALESCE(calls.calls,0) DESC, agg.tokens DESC, u.id ASC",
+    };
+    let sql = format!("WITH active AS (SELECT l.* FROM listings l WHERE l.kind='free' AND l.status='active' AND l.expires_at>?1), agg AS (SELECT seller_id, COUNT(*) models, COALESCE(SUM(usage),0) tokens FROM active GROUP BY seller_id), calls AS (SELECT a.seller_id, COUNT(*) calls, COALESCE(SUM(e.ok),0) oks, COALESCE(SUM(e.tokens),0) tok FROM relay_events e JOIN active a ON a.id=e.listing_id GROUP BY a.seller_id), calls24 AS (SELECT a.seller_id, COUNT(*) calls, COALESCE(SUM(e.ok),0) oks FROM relay_events e JOIN active a ON a.id=e.listing_id WHERE e.created_at>=?2 GROUP BY a.seller_id) SELECT u.id,u.username,COALESCE(u.shop_enabled,1),COALESCE(u.deposit,0),COALESCE(u.featured_listing_id,0),agg.models,agg.tokens,COALESCE(calls.calls,0),COALESCE(calls.oks,0),COALESCE(calls24.calls,0),COALESCE(calls24.oks,0),COALESCE((SELECT a.id FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.id FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),0),COALESCE((SELECT a.model FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.model FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),''),COALESCE((SELECT a.title FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.title FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),''),COALESCE((SELECT a.input_price FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.input_price FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),0),COALESCE((SELECT a.output_price FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.output_price FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),0),COALESCE((SELECT a.billing_mode FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.billing_mode FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),'token'),COALESCE((SELECT a.per_call_price FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.per_call_price FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),0),COALESCE((SELECT a.discount FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.discount FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),0) FROM users u JOIN agg ON agg.seller_id=u.id LEFT JOIN calls ON calls.seller_id=u.id LEFT JOIN calls24 ON calls24.seller_id=u.id WHERE (?3='' OR CAST(u.id AS TEXT)=?3) ORDER BY {} LIMIT ?4", order);
+    let mut stmt = c.prepare(&sql)?;
+    let rows = stmt.query_map(params![t, t - 86400, q, limit], |r| {
+        let username: String = r.get(1)?;
+        let calls: i64 = r.get(7)?;
+        let c24: i64 = r.get(9)?;
+        let ok24: i64 = r.get(10)?;
+        let disc: i64 = r.get(18)?;
+        let fp = r.get::<_, i64>(14)?;
+        let fo = r.get::<_, i64>(15)?;
+        let fpc = r.get::<_, i64>(17)?;
+        Ok(serde_json::json!({
+            "seller_id":r.get::<_,i64>(0)?,"seller":mask_name(&username),"seller_masked":mask_name(&username),
+            "shop_enabled":r.get::<_,i64>(2)?==1,"deposit":r.get::<_,i64>(3)?,
+            "featured_listing_id":r.get::<_,i64>(11)?,"featured_model":r.get::<_,String>(12)?,
+            "featured_title":r.get::<_,String>(13)?,
+            "featured":{"listing_id":r.get::<_,i64>(11)?,"model":r.get::<_,String>(12)?,"title":r.get::<_,String>(13)?,"input_price":apply_discount(fp,disc),"output_price":apply_discount(fo,disc),"billing_mode":r.get::<_,String>(16)?,"per_call_price":apply_discount(fpc,disc)},
+            "models":r.get::<_,i64>(5)?,"tokens":r.get::<_,i64>(6)?,"usage":r.get::<_,i64>(6)?,
+            "calls":calls,"success_calls":r.get::<_,i64>(8)?,"calls_24h":c24,
+            "success_rate":if c24>0{Some(ok24 as f64/c24 as f64)}else{None}
+        }))
+    })?;
+    Ok(rows.filter_map(|x| x.ok()).collect())
+}
 async fn public_plaza(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
     let cutoff = now() - 30 * 86400;
-    let t = now();
     rdb(&state, move |c| {
         let mut data = official_models_json(c, cutoff).map_err(|_| internal("q"))?;
-        let mut ps = c.prepare("SELECT l.id,l.model,l.title,u.username,COALESCE(l.input_price,0),COALESCE(l.output_price,0),COALESCE(l.cache_read_price,0),COALESCE(l.billing_mode,'token'),COALESCE(l.per_call_price,0),COALESCE(l.offpeak_input_price,0),COALESCE(l.offpeak_output_price,0),COALESCE(l.offpeak_start,0),COALESCE(l.offpeak_end,0),COALESCE(l.usage,0),(SELECT COALESCE(SUM(e.tokens),0) FROM relay_events e WHERE e.listing_id=l.id AND e.created_at>=?2),(SELECT COUNT(*) FROM relay_events e WHERE e.listing_id=l.id AND e.created_at>=?2),COALESCE(l.discount,0) FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?1 ORDER BY l.usage DESC, l.id DESC LIMIT 1000").map_err(|_| internal("q"))?;
-        let players = ps.query_map(params![t, cutoff], |r| {
-            let model: String = r.get(1)?;
-            let seller: String = r.get(3)?;
-            let disc: i64 = r.get(16)?;
-            Ok(serde_json::json!({
-                "id":model,"name":model,"description":r.get::<_,String>(2)?,"provider":seller,
-                "input_price_per_million":apply_discount(r.get::<_,i64>(4)?,disc),"output_price_per_million":apply_discount(r.get::<_,i64>(5)?,disc),"currency":"USD","currency_minor_digits":0,
-                "cache_read_price":apply_discount(r.get::<_,i64>(6)?,disc),"cache_write_price":0,
-                "offpeak_input_price":apply_discount(r.get::<_,i64>(9)?,disc),"offpeak_output_price":apply_discount(r.get::<_,i64>(10)?,disc),"offpeak_start":r.get::<_,i64>(11)?,"offpeak_end":r.get::<_,i64>(12)?,
-                "cache_write_12h_price":0,"enable_groups":[],"tiers":[],
-                "billing_mode":r.get::<_,String>(7)?,"per_call_price":apply_discount(r.get::<_,i64>(8)?,disc),"category":"玩家","discount":disc,
-                "source":"player","seller":seller,"title":r.get::<_,String>(2)?,"listing_id":r.get::<_,i64>(0)?,
-                "usage_30d":r.get::<_,i64>(14)?,"requests_30d":r.get::<_,i64>(15)?,"channels":[seller]
-            }))
-        }).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect::<Vec<_>>();
-        data.extend(players);
+        let mut players = player_models_json(c, 0, 0, cutoff).map_err(|_| internal("q"))?;
+        data.append(&mut players);
         shuffle_json(&mut data);
+        let bundles = player_bundles_json(c, 1000, "", "popular").map_err(|_| internal("q"))?;
         let mut vs = c.prepare("SELECT DISTINCT provider FROM models WHERE enabled=1 AND provider<>'' ORDER BY provider").map_err(|_| internal("q"))?;
         let vendors: Vec<String> = vs.query_map([], |r| r.get::<_,String>(0)).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
         let mut gs = c.prepare("SELECT name, COALESCE(description,'') FROM groups WHERE enabled=1 ORDER BY name").map_err(|_| internal("q"))?;
         let groups: Vec<serde_json::Value> = gs.query_map([], |r| Ok(serde_json::json!({"name":r.get::<_,String>(0)?,"description":r.get::<_,String>(1)?}))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
-        Ok(Json(serde_json::json!({"object":"list","data":data,"vendors":vendors,"groups":groups})))
+        Ok(Json(serde_json::json!({"object":"list","data":data,"players":bundles,"vendors":vendors,"groups":groups})))
     }).await
 }
 async fn admin_models(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
@@ -3270,21 +3561,22 @@ async fn site_logo(State(state): State<AppState>) -> Response {
 
 // ---------- bills ----------
 async fn bills_query(state: &AppState, uid_filter: Option<i64>, q: ListQuery) -> R<Json<serde_json::Value>> {
-    let days = q.days.unwrap_or(7).clamp(1, 90);
-    let max_limit = if uid_filter.is_some() { 1000 } else { 100000 };
+    let days = q.days.unwrap_or(7).clamp(1, 3650);
+    let max_limit = if uid_filter.is_some() { 1000 } else { 10_000 };
     let limit = q.limit.unwrap_or(100).clamp(1, max_limit);
     let offset = q.offset.unwrap_or(0).max(0);
     let model = q.model.unwrap_or_default().trim().to_string();
+    let search = q.q.unwrap_or_default().trim().to_string();
     let cutoff = now() - days * 86400;
     let uid = uid_filter.unwrap_or(0);
     db(state, move |c| {
         let (total, total_amount): (i64, i64) = c.query_row(
-            "SELECT COUNT(*), COALESCE(SUM(amount),0) FROM bills WHERE created_at>=?1 AND (?2=0 OR user_id=?2) AND (?3='' OR model=?3)",
-            params![cutoff, uid, model], |r| Ok((r.get(0)?, r.get(1)?))).unwrap_or((0, 0));
-        let mut stmt = c.prepare("SELECT id,user_id,model,input_tokens,output_tokens,amount,currency,minor_digits,status,created_at,cached_tokens,cache_write_tokens,cache_write_12h_tokens,COALESCE(ttfb_ms,0),COALESCE(duration_ms,0),COALESCE(billing_mode,'token') FROM bills WHERE created_at>=?1 AND (?2=0 OR user_id=?2) AND (?3='' OR model=?3) ORDER BY id DESC LIMIT ?4 OFFSET ?5").map_err(|_| internal("q"))?;
-        let map = |r: &rusqlite::Row| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"user_id":r.get::<_,i64>(1)?,"model":r.get::<_,String>(2)?,"input_tokens":r.get::<_,i64>(3)?,"output_tokens":r.get::<_,i64>(4)?,"amount":r.get::<_,i64>(5)?,"currency":r.get::<_,String>(6)?,"minor_digits":r.get::<_,i64>(7)?,"status":r.get::<_,String>(8)?,"created_at":r.get::<_,i64>(9)?,"cached_tokens":r.get::<_,i64>(10)?,"cache_write_tokens":r.get::<_,i64>(11)?,"cache_write_12h_tokens":r.get::<_,i64>(12)?,"ttfb_ms":r.get::<_,i64>(13)?,"duration_ms":r.get::<_,i64>(14)?,"billing_mode":r.get::<_,String>(15)?}));
-        let data: Vec<_> = stmt.query_map(params![cutoff, uid, model, limit, offset], map).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
-        Ok(Json(serde_json::json!({"data":data,"count":data.len(),"total":total,"total_amount":total_amount,"days":days,"limit":limit,"offset":offset})))
+            "SELECT COUNT(*), COALESCE(SUM(b.amount),0) FROM bills b LEFT JOIN users u ON u.id=b.user_id WHERE b.created_at>=?1 AND (?2=0 OR b.user_id=?2) AND (?3='' OR b.model=?3) AND (?4='' OR instr(lower(b.model),lower(?4))>0 OR instr(lower(COALESCE(u.username,'')),lower(?4))>0 OR CAST(b.user_id AS TEXT)=?4 OR CAST(b.ref AS TEXT)=?4 OR instr(lower(b.status),lower(?4))>0)",
+            params![cutoff, uid, model, search], |r| Ok((r.get(0)?, r.get(1)?))).unwrap_or((0, 0));
+        let mut stmt = c.prepare("SELECT b.id,b.user_id,b.model,b.input_tokens,b.output_tokens,b.amount,b.currency,b.minor_digits,b.status,b.created_at,b.cached_tokens,b.cache_write_tokens,b.cache_write_12h_tokens,COALESCE(b.ttfb_ms,0),COALESCE(b.duration_ms,0),COALESCE(b.billing_mode,'token'),COALESCE(u.username,'') FROM bills b LEFT JOIN users u ON u.id=b.user_id WHERE b.created_at>=?1 AND (?2=0 OR b.user_id=?2) AND (?3='' OR b.model=?3) AND (?4='' OR instr(lower(b.model),lower(?4))>0 OR instr(lower(COALESCE(u.username,'')),lower(?4))>0 OR CAST(b.user_id AS TEXT)=?4 OR CAST(b.ref AS TEXT)=?4 OR instr(lower(b.status),lower(?4))>0) ORDER BY b.id DESC LIMIT ?5 OFFSET ?6").map_err(|_| internal("q"))?;
+        let map = |r: &rusqlite::Row| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"user_id":r.get::<_,i64>(1)?,"model":r.get::<_,String>(2)?,"input_tokens":r.get::<_,i64>(3)?,"output_tokens":r.get::<_,i64>(4)?,"amount":r.get::<_,i64>(5)?,"currency":r.get::<_,String>(6)?,"minor_digits":r.get::<_,i64>(7)?,"status":r.get::<_,String>(8)?,"created_at":r.get::<_,i64>(9)?,"cached_tokens":r.get::<_,i64>(10)?,"cache_write_tokens":r.get::<_,i64>(11)?,"cache_write_12h_tokens":r.get::<_,i64>(12)?,"ttfb_ms":r.get::<_,i64>(13)?,"duration_ms":r.get::<_,i64>(14)?,"billing_mode":r.get::<_,String>(15)?,"username":r.get::<_,String>(16)?}));
+        let data: Vec<_> = stmt.query_map(params![cutoff, uid, model, search, limit, offset], map).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
+        Ok(Json(serde_json::json!({"data":data,"count":data.len(),"total":total,"total_amount":total_amount,"days":days,"limit":limit,"offset":offset,"q":search})))
     }).await
 }
 async fn user_bills(State(state): State<AppState>, h: HeaderMap, Query(q): Query<ListQuery>) -> R<Json<serde_json::Value>> {
@@ -3385,12 +3677,13 @@ async fn admin_ops(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_
         let ledger: i64 = c.query_row("SELECT COUNT(*) FROM ledger", [], |r| r.get(0)).unwrap_or(0);
         Ok(Json(serde_json::json!({
             "spend_guard_pct":get("spend_guard_pct",50),"failure_fee_pct":get("failure_fee_pct",20),"default_markup_pct":get("default_markup_pct",20),"log_limit":get("log_limit",200000),
-            "default_key_concurrency":get("default_key_concurrency",0),"default_key_rpm":get("default_key_rpm",0),"default_ip_rpm":get("default_ip_rpm",0),"market_budget_cap":get("market_budget_cap",5000000),"retention_days":get("retention_days",60),"referral_reward_pct":get("referral_reward_pct",5),
+            "default_key_concurrency":get("default_key_concurrency",0),"default_key_rpm":get("default_key_rpm",0),"default_ip_rpm":get("default_ip_rpm",0),"market_budget_cap":get("market_budget_cap",5000000),"retention_days":get("retention_days",60),"referral_reward_pct":get("referral_reward_pct",5),"ledger_limit":get("ledger_limit",100),"ledger_retention_days":get("ledger_retention_days",0),
             "counts":{"bills":bills,"events":events,"ledger":ledger}
         })))
     }).await
 }
-#[derive(Deserialize)] struct OpsReq { #[serde(default)] spend_guard_pct: i64, #[serde(default)] failure_fee_pct: i64, #[serde(default)] default_markup_pct: i64, #[serde(default)] log_limit: i64, #[serde(default)] default_key_concurrency: i64, #[serde(default)] default_key_rpm: i64, #[serde(default)] default_ip_rpm: i64, #[serde(default = "dflt_market_budget_cap")] market_budget_cap: i64, #[serde(default)] retention_days: i64, #[serde(default)] referral_reward_pct: i64 }
+fn dflt_ledger_limit() -> i64 { 100 }
+#[derive(Deserialize)] struct OpsReq { #[serde(default)] spend_guard_pct: i64, #[serde(default)] failure_fee_pct: i64, #[serde(default)] default_markup_pct: i64, #[serde(default)] log_limit: i64, #[serde(default)] default_key_concurrency: i64, #[serde(default)] default_key_rpm: i64, #[serde(default)] default_ip_rpm: i64, #[serde(default = "dflt_market_budget_cap")] market_budget_cap: i64, #[serde(default)] retention_days: i64, #[serde(default)] referral_reward_pct: i64, #[serde(default = "dflt_ledger_limit")] ledger_limit: i64, #[serde(default)] ledger_retention_days: i64 }
 async fn admin_ops_save(State(state): State<AppState>, h: HeaderMap, Json(req): Json<OpsReq>) -> R<Json<Msg>> {
     require_admin(&state, &h).await?;
     if !(0..=500).contains(&req.spend_guard_pct) { return Err(bad("invalid_guard", "安全边界需在 0–500%")); }
@@ -3403,6 +3696,8 @@ async fn admin_ops_save(State(state): State<AppState>, h: HeaderMap, Json(req): 
     if !(0..=100_000_000).contains(&req.market_budget_cap) { return Err(bad("invalid_budget_cap", "玩家市场预算上限需在 0–100 美元（0=不限）")); }
     if !(0..=3650).contains(&req.retention_days) { return Err(bad("invalid_retention", "保留天数需在 0–3650（0=永久）")); }
     if !(0..=100).contains(&req.referral_reward_pct) { return Err(bad("invalid_referral", "推广奖励比例需在 0–100%")); }
+    if !(1..=10_000).contains(&req.ledger_limit) { return Err(bad("invalid_ledger_limit", "流水显示上限需在 1–10000")); }
+    if !(0..=3650).contains(&req.ledger_retention_days) { return Err(bad("invalid_ledger_retention", "流水保存天数需在 0–3650（0=沿用账单保留天数）")); }
     db(&state, move |c| {
         meta_set(c, "spend_guard_pct", req.spend_guard_pct).map_err(|_| internal("meta"))?;
         meta_set(c, "failure_fee_pct", req.failure_fee_pct).map_err(|_| internal("meta"))?;
@@ -3414,6 +3709,8 @@ async fn admin_ops_save(State(state): State<AppState>, h: HeaderMap, Json(req): 
         meta_set(c, "market_budget_cap", req.market_budget_cap).map_err(|_| internal("meta"))?;
         meta_set(c, "retention_days", req.retention_days).map_err(|_| internal("meta"))?;
         meta_set(c, "referral_reward_pct", req.referral_reward_pct).map_err(|_| internal("meta"))?;
+        meta_set(c, "ledger_limit", req.ledger_limit).map_err(|_| internal("meta"))?;
+        meta_set(c, "ledger_retention_days", req.ledger_retention_days).map_err(|_| internal("meta"))?;
         Ok(())
     }).await?;
     Ok(ok_msg("运营参数已保存"))
@@ -3449,10 +3746,10 @@ async fn admin_users(State(state): State<AppState>, h: HeaderMap, Query(q): Quer
     let offset = (page - 1) * size;
     let total: i64 = rdb(&state, { let s2 = search.clone(); move |c| Ok(c.query_row("SELECT COUNT(*) FROM users WHERE (?1='' OR instr(lower(username),lower(?1))>0 OR instr(lower(email),lower(?1))>0 OR CAST(id AS TEXT)=?1)", params![s2], |r| r.get(0)).unwrap_or(0)) }).await?;
     let data: Vec<serde_json::Value> = rdb(&state, move |c| {
-        let mut stmt = c.prepare("SELECT id,username,email,role,points,must_change,active,created_at,last_active,COALESCE(group_name,'default'),COALESCE(shop_enabled,1),COALESCE(deposit,0),COALESCE(banned_until,0),COALESCE(last_ip,''),COALESCE(referred_by,0),COALESCE((SELECT username FROM users r WHERE r.id=users.referred_by),''),(SELECT COUNT(*) FROM users i WHERE i.referred_by=users.id),(SELECT COALESCE(SUM(delta),0) FROM ledger l WHERE l.user_id=users.id AND l.kind='referral_reward') FROM users WHERE (?1='' OR instr(lower(username),lower(?1))>0 OR instr(lower(email),lower(?1))>0 OR CAST(id AS TEXT)=?1) ORDER BY id DESC LIMIT ?2 OFFSET ?3").map_err(|_| internal("q"))?;
+        let mut stmt = c.prepare("SELECT id,username,email,role,points,must_change,active,created_at,last_active,COALESCE(group_name,'default'),COALESCE(shop_enabled,1),COALESCE(deposit,0),COALESCE(banned_until,0),COALESCE(last_ip,''),COALESCE(referred_by,0),COALESCE((SELECT username FROM users r WHERE r.id=users.referred_by),''),(SELECT COUNT(*) FROM users i WHERE i.referred_by=users.id),(SELECT COALESCE(SUM(delta),0) FROM ledger l WHERE l.user_id=users.id AND l.kind='referral_reward'),COALESCE(vip_level,0) FROM users WHERE (?1='' OR instr(lower(username),lower(?1))>0 OR instr(lower(email),lower(?1))>0 OR CAST(id AS TEXT)=?1) ORDER BY id DESC LIMIT ?2 OFFSET ?3").map_err(|_| internal("q"))?;
         let rows = stmt.query_map(params![search, size, offset], |r| {
             let banned_until: i64 = r.get(12)?;
-            Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"username":r.get::<_,String>(1)?,"email":r.get::<_,String>(2)?,"role":r.get::<_,i64>(3)?,"points":r.get::<_,i64>(4)?,"must_change":r.get::<_,i64>(5)?==1,"active":r.get::<_,i64>(6)?==1,"created_at":r.get::<_,i64>(7)?,"last_active":r.get::<_,i64>(8)?,"group_name":r.get::<_,String>(9)?,"shop_enabled":r.get::<_,i64>(10)?==1,"deposit":r.get::<_,i64>(11)?,"banned_until":banned_until,"banned":banned_until>now(),"last_ip":r.get::<_,String>(13)?,"referred_by":r.get::<_,i64>(14)?,"referrer_name":r.get::<_,String>(15)?,"invited_count":r.get::<_,i64>(16)?,"referral_earned":r.get::<_,i64>(17)?}))
+            Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"username":r.get::<_,String>(1)?,"email":r.get::<_,String>(2)?,"role":r.get::<_,i64>(3)?,"points":r.get::<_,i64>(4)?,"must_change":r.get::<_,i64>(5)?==1,"active":r.get::<_,i64>(6)?==1,"created_at":r.get::<_,i64>(7)?,"last_active":r.get::<_,i64>(8)?,"group_name":r.get::<_,String>(9)?,"shop_enabled":r.get::<_,i64>(10)?==1,"deposit":r.get::<_,i64>(11)?,"banned_until":banned_until,"banned":banned_until>now(),"last_ip":r.get::<_,String>(13)?,"referred_by":r.get::<_,i64>(14)?,"referrer_name":r.get::<_,String>(15)?,"invited_count":r.get::<_,i64>(16)?,"referral_earned":r.get::<_,i64>(17)?,"vip_level":r.get::<_,i64>(18)?}))
         }).map_err(|_| internal("q"))?;
         Ok(rows.filter_map(|x| x.ok()).collect())
     }).await?;
@@ -3797,7 +4094,7 @@ async fn admin_export_config(State(state): State<AppState>, h: HeaderMap) -> R<J
         let mut settings = serde_json::Map::new();
         if let Ok(mut st) = c.prepare("SELECT key,value FROM settings") { if let Ok(rows) = st.query_map([], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?))) { for (k, val) in rows.flatten() { if k == "server_key_enc" || k == "peer_name" || k.starts_with("allow_") || k.starts_with("master_") || k == "server_role" { continue; } settings.insert(k, serde_json::json!(val)); } } }
         let mut meta = serde_json::Map::new();
-        for k in ["default_markup_pct","spend_guard_pct","failure_fee_pct","log_limit","retention_days","default_key_concurrency","default_key_rpm","default_ip_rpm","market_budget_cap","platform_points","referral_reward_pct"] {
+        for k in ["default_markup_pct","spend_guard_pct","failure_fee_pct","log_limit","retention_days","ledger_limit","ledger_retention_days","default_key_concurrency","default_key_rpm","default_ip_rpm","market_budget_cap","platform_points","referral_reward_pct"] {
             if let Ok(val) = c.query_row("SELECT value FROM meta WHERE key=?1", params![k], |r| r.get::<_,String>(0)) { meta.insert(k.to_string(), serde_json::json!(val)); }
         }
         let groups: Vec<serde_json::Value> = c.prepare("SELECT name,ratio,description,enabled FROM groups ORDER BY name").map_err(|_| internal("q"))?.query_map([], |r| Ok(serde_json::json!({"name":r.get::<_,String>(0)?,"ratio":r.get::<_,f64>(1)?,"description":r.get::<_,String>(2)?,"enabled":r.get::<_,i64>(3)?==1}))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
@@ -3923,7 +4220,7 @@ async fn admin_import_config(State(state): State<AppState>, h: HeaderMap, Json(b
         if logo_imported { let _ = set_setting(&tx, "logo_updated", &now().to_string()); }
         // numeric operational meta
         if let Some(obj) = body.get("meta").and_then(|x| x.as_object()) {
-            for k in ["default_markup_pct","spend_guard_pct","failure_fee_pct","log_limit","retention_days","default_key_concurrency","default_key_rpm","default_ip_rpm","market_budget_cap","platform_points","register_bonus","referral_reward_pct"] {
+            for k in ["default_markup_pct","spend_guard_pct","failure_fee_pct","log_limit","retention_days","ledger_limit","ledger_retention_days","default_key_concurrency","default_key_rpm","default_ip_rpm","market_budget_cap","platform_points","register_bonus","referral_reward_pct"] {
                 let val = obj.get(k).and_then(|v| v.as_str().and_then(|s| s.parse::<i64>().ok()).or_else(|| v.as_i64()));
                 if let Some(x) = val {
                     // 显式 0 才是“不限”；导入里的负数/越界值不能变成 fail-open。
@@ -4089,10 +4386,12 @@ async fn admin_edit_user(State(state): State<AppState>, h: HeaderMap, Path(id): 
     let admin = require_admin(&state, &h).await?;
     if req.email.len() > 254 { return Err(bad("invalid_email", "邮箱过长")); }
     if let Some(r) = req.role { if r != ROLE_USER && r != ROLE_ADMIN { return Err(bad("invalid_role", "角色无效")); } }
+    if let Some(v) = req.vip_level { if !(0..=100).contains(&v) { return Err(bad("invalid_vip", "VIP 等级需在 0–100")); } }
     if req.password.len() > 128 { return Err(bad("weak_password", "密码过长")); }
     let email = req.email.trim().to_string();
     db(&state, move |c| {
-        let (username, cur_role): (String, i64) = c.query_row("SELECT username,role FROM users WHERE id=?1", params![id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| notfound("用户不存在"))?;
+        let (username, cur_role, cur_vip): (String, i64, i64) = c.query_row("SELECT username,role,COALESCE(vip_level,0) FROM users WHERE id=?1", params![id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(|_| notfound("用户不存在"))?;
+        let vip_level = req.vip_level.unwrap_or(cur_vip);
         let new_role = req.role.unwrap_or(cur_role);
         if new_role != cur_role {
             if id == admin { return Err(bad("self_role", "不能修改自己的角色")); }
@@ -4110,15 +4409,15 @@ async fn admin_edit_user(State(state): State<AppState>, h: HeaderMap, Path(id): 
             password_ok(&req.password, &username)?;
             let hash = hash_password(&req.password);
             if gname.is_empty() {
-                c.execute("UPDATE users SET email=?1, role=?2, password_hash=?3, must_change=1 WHERE id=?4", params![email, new_role, hash, id]).map_err(|_| internal("update user"))?;
+                c.execute("UPDATE users SET email=?1, role=?2, password_hash=?3, must_change=1, vip_level=?5 WHERE id=?4", params![email, new_role, hash, id, vip_level]).map_err(|_| internal("update user"))?;
             } else {
-                c.execute("UPDATE users SET email=?1, role=?2, password_hash=?3, must_change=1, group_name=?5 WHERE id=?4", params![email, new_role, hash, id, gname]).map_err(|_| internal("update user"))?;
+                c.execute("UPDATE users SET email=?1, role=?2, password_hash=?3, must_change=1, group_name=?5, vip_level=?6 WHERE id=?4", params![email, new_role, hash, id, gname, vip_level]).map_err(|_| internal("update user"))?;
             }
             c.execute("DELETE FROM sessions WHERE user_id=?1", params![id]).map_err(|_| internal("session revoke"))?;
         } else if gname.is_empty() {
-            c.execute("UPDATE users SET email=?1, role=?2 WHERE id=?3", params![email, new_role, id]).map_err(|_| internal("update user"))?;
+            c.execute("UPDATE users SET email=?1, role=?2, vip_level=?4 WHERE id=?3", params![email, new_role, id, vip_level]).map_err(|_| internal("update user"))?;
         } else {
-            c.execute("UPDATE users SET email=?1, role=?2, group_name=?4 WHERE id=?3", params![email, new_role, id, gname]).map_err(|_| internal("update user"))?;
+            c.execute("UPDATE users SET email=?1, role=?2, group_name=?4, vip_level=?5 WHERE id=?3", params![email, new_role, id, gname, vip_level]).map_err(|_| internal("update user"))?;
         }
         Ok(())
     }).await?;
@@ -4145,13 +4444,15 @@ async fn admin_platform(State(state): State<AppState>, h: HeaderMap) -> R<Json<s
         Ok(Json(serde_json::json!({"platform_points":meta_get(c,"platform_points"),"users":users,"active_listings":listings,"purchases":purchases,"total_user_points":total_points,"fee_percent":FEE_PERCENT})))
     }).await
 }
-async fn admin_all_listings(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+async fn admin_all_listings(State(state): State<AppState>, h: HeaderMap, Query(q): Query<ListQuery>) -> R<Json<serde_json::Value>> {
     require_admin(&state, &h).await?;
-    rdb(&state, |c| {
-        let mut stmt = c.prepare("SELECT l.id,l.title,l.price,l.status,l.created_at,u.username FROM listings l JOIN users u ON u.id=l.seller_id ORDER BY l.id DESC").map_err(|_| internal("q"))?;
-        let rows = stmt.query_map([], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"title":r.get::<_,String>(1)?,"price":r.get::<_,i64>(2)?,"status":r.get::<_,String>(3)?,"created_at":r.get::<_,i64>(4)?,"seller":r.get::<_,String>(5)?}))).map_err(|_| internal("q"))?;
+    let search = q.q.unwrap_or_default().trim().to_string();
+    let limit = q.limit.unwrap_or(1000).clamp(1, 10_000);
+    rdb(&state, move |c| {
+        let mut stmt = c.prepare("SELECT l.id,l.title,l.price,l.status,l.created_at,u.username,l.seller_id,l.model,COALESCE(l.usage,0),COALESCE(l.kind,'free') FROM listings l JOIN users u ON u.id=l.seller_id WHERE (?1='' OR instr(lower(l.title),lower(?1))>0 OR instr(lower(u.username),lower(?1))>0 OR instr(lower(l.model),lower(?1))>0 OR instr(lower(l.status),lower(?1))>0 OR CAST(l.id AS TEXT)=?1 OR CAST(l.seller_id AS TEXT)=?1) ORDER BY l.id DESC LIMIT ?2").map_err(|_| internal("q"))?;
+        let rows = stmt.query_map(params![search, limit], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"title":r.get::<_,String>(1)?,"price":r.get::<_,i64>(2)?,"status":r.get::<_,String>(3)?,"created_at":r.get::<_,i64>(4)?,"seller":r.get::<_,String>(5)?,"seller_id":r.get::<_,i64>(6)?,"model":r.get::<_,String>(7)?,"usage":r.get::<_,i64>(8)?,"kind":r.get::<_,String>(9)?}))).map_err(|_| internal("q"))?;
         let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
-        Ok(Json(serde_json::json!({"data":data})))
+        Ok(Json(serde_json::json!({"data":data,"total":data.len(),"limit":limit,"q":search})))
     }).await
 }
 async fn admin_delete_listing(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>) -> R<Json<Msg>> {
@@ -4613,6 +4914,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/api/log/self/stat", get(user_log_stat))
         .route("/api/market/official", get(market_official_list))
         .route("/api/market/free", get(market_free_list).post(market_free_create))
+        .route("/api/market/players", get(market_players))
+        .route("/api/market/players/{id}", get(market_player_detail))
+        .route("/api/market/featured", post(market_set_featured))
+        .route("/api/recharge/methods", get(recharge_methods_public))
+        .route("/api/checkin", get(user_checkin_status).post(user_checkin))
+        .route("/admin/recharge/methods", get(admin_recharge_methods).post(admin_recharge_save))
+        .route("/admin/recharge/methods/{id}", delete(admin_recharge_delete))
+        .route("/admin/checkin", get(admin_checkin_get).post(admin_checkin_save))
         .route("/api/market/price-preview", post(market_price_preview))
         .route("/api/pricing", get(api_pricing))
         .route("/api/market/upstream-models", post(market_upstream_models))
@@ -4911,7 +5220,42 @@ mod tests {
         assert_eq!(seller, 80);
         assert_eq!(charge - seller, 20);
         assert_eq!(FREE_LISTING_DAYS, 30);
-        assert_eq!(FREE_LISTING_CAP, 1000);
+        assert_eq!(FREE_LISTING_CAP, 10_000);
+        assert_eq!(FREE_SELLER_CAP, 1000);
+        assert_eq!(FREE_USER_CAP, 10);
+    }
+    #[test] fn checkin_config_defaults_and_vip_fallback() {
+        let c = Connection::open_in_memory().unwrap();
+        init_db(&c).unwrap();
+        let (enabled, levels) = checkin_config(&c);
+        assert!(!enabled);
+        assert_eq!(levels.len(), 4);
+        assert_eq!(checkin_range(&levels, 2).unwrap(), (100000, 200000, "VIP 2".to_string()));
+        assert_eq!(checkin_range(&levels, 99).unwrap().0, 10000);
+        set_setting(&c, "checkin_config", r#"{"enabled":true,"levels":[{"level":0,"name":"base","min":1,"max":2}]}"#).unwrap();
+        let (enabled, levels) = checkin_config(&c);
+        assert!(enabled);
+        assert_eq!(checkin_range(&levels, 5).unwrap(), (1, 2, "base".to_string()));
+    }
+    #[test] fn player_bundles_rank_and_featured_fallback() {
+        let c = Connection::open_in_memory().unwrap();
+        init_db(&c).unwrap();
+        let t = now();
+        c.execute("INSERT INTO users(id,username,password_hash,role,points,active,created_at,last_active,shop_enabled,featured_listing_id) VALUES(50,'seller_demo','x',0,0,1,?1,?1,1,0)", params![t]).unwrap();
+        c.execute("INSERT INTO listings(id,seller_id,kind,title,base_url,enc_key,model,usage,status,expires_at,created_at) VALUES(501,50,'free','t1','https://e/v1','x','m1',10,'active',?1,?2)", params![t + 86400, t]).unwrap();
+        c.execute("INSERT INTO listings(id,seller_id,kind,title,base_url,enc_key,model,usage,status,expires_at,created_at) VALUES(502,50,'free','t2','https://e/v1','x','m2',50,'active',?1,?2)", params![t + 86400, t]).unwrap();
+        c.execute("INSERT INTO relay_events(listing_id,channel_id,ok,created_at,model,latency_ms,duration_ms,tokens) VALUES(501,0,1,?1,'m1',1,2,10)", params![t - 10]).unwrap();
+        c.execute("INSERT INTO relay_events(listing_id,channel_id,ok,created_at,model,latency_ms,duration_ms,tokens) VALUES(502,0,1,?1,'m2',1,2,20)", params![t - 10]).unwrap();
+        let bundles = player_bundles_json(&c, 10, "", "popular").unwrap();
+        assert_eq!(bundles[0]["seller_id"], 50);
+        assert_eq!(bundles[0]["models"], 2);
+        assert_eq!(bundles[0]["calls"], 2);
+        assert_eq!(bundles[0]["featured_listing_id"], 502);
+        assert_eq!(bundles[0]["featured_model"], "m2");
+        let models = player_models_json(&c, 50, 0, t - 30 * 86400).unwrap();
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0]["model"], "m2");
+        assert_eq!(models[0]["listing_id"], 502);
     }
     #[test] fn retention_60d_and_inactive_30d_cascade() {
         let c = Connection::open_in_memory().unwrap();
