@@ -78,6 +78,15 @@ svg{display:block}
 .icon-btn{width:36px;height:36px;border-radius:9px;border:1px solid var(--border);background:var(--surface);display:grid;place-items:center;color:var(--text2)}
 .icon-btn:hover{background:var(--surface2);color:var(--text)}
 .lang-btn{width:auto;padding:0 11px;font-size:12.5px;font-weight:600;font-family:var(--sans)}
+.tm-wrap{position:relative}
+.tm-panel{position:absolute;right:0;top:calc(100% + 8px);width:248px;padding:12px;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:var(--shadow);z-index:70;display:none}
+.tm-panel.show{display:block}
+.tm-panel .field{margin:0 0 10px}
+.tm-panel .field:last-of-type{margin-bottom:2px}
+.tm-panel .seg{display:flex;gap:4px}
+.tm-panel .seg button{flex:1;padding:7px 6px;font-size:12px}
+.tm-lang{display:none}
+.tm-more,.tm-logout{width:100%;justify-content:flex-start;gap:8px;margin-top:6px}
 .userchip{display:flex;align-items:center;gap:9px;padding:4px 12px 4px 5px;border-radius:99px;border:1px solid var(--border);background:var(--surface)}
 .avatar{width:28px;height:28px;border-radius:50%;background:var(--brand);color:var(--on-brand);display:grid;place-items:center;font-family:var(--sans);font-weight:700;font-size:12px}
 .userchip .nm{font-family:var(--sans);font-size:13px;font-weight:600;line-height:1.2}
@@ -496,6 +505,7 @@ textarea.input{height:auto;padding:10px 12px;resize:vertical}
   .tnav.open{display:flex}
   .tnav a{padding:10px 12px}
   .lang-btn{display:none}
+  .tm-lang{display:block}
   .cmain{padding:18px 16px 46px}
   .brand-name{display:none}
   .shell{flex-direction:column;padding-left:0}
@@ -892,19 +902,24 @@ function renderTop(path){
   if(session)links.push(['/console',T('nav_console')]);
   $('#tnav').innerHTML=links.map(([href,label])=>`<a href="${href}" data-link class="${isActive(path,href)?'active':''}">${label}</a>`).join('');
   const langBtn=`<button class="icon-btn lang-btn" id="langBtn" aria-label="Language">${lang==='zh'?'EN':'中文'}</button>`;
-  const themeBtn=`<button class="icon-btn" id="themeBtn" aria-label="${T('theme_toggle')}" title="${T('theme_toggle')}">${ic(theme==='dark'?'sun':'moon',17)}</button>`;
-  const appBtn=`<button class="icon-btn" id="appBtn" aria-label="${T('appearance')}" title="${T('appearance')}">${ic('palette',17)}</button>`;
+  const topMenu=`<div class="tm-wrap" id="tmWrap"><button class="icon-btn" id="tmBtn" aria-label="${T('appearance')}" title="${T('appearance')}" aria-haspopup="true" aria-expanded="false">${ic('palette',17)}</button><div class="tm-panel" id="tmPanel"><div class="field tm-lang"><span>${lang==='en'?'Language':'语言'}</span><div class="seg" id="tmLang"><button type="button" data-tl="zh" class="${lang==='zh'?'active':''}">中文</button><button type="button" data-tl="en" class="${lang==='en'?'active':''}">EN</button></div></div><div class="field"><span>${T('preset')}</span><div class="seg" id="tmPreset">${['warm','slate','pine'].map(p=>`<button type="button" data-tp="${p}" class="${preset===p?'active':''}">${T('preset_'+p)}</button>`).join('')}</div></div><div class="field"><span>${T('theme_mode')}</span><div class="seg" id="tmTheme"><button type="button" data-tt="light" class="${theme==='light'?'active':''}">Light</button><button type="button" data-tt="dark" class="${theme==='dark'?'active':''}">Dark</button></div></div><button type="button" class="btn btn-ghost btn-sm tm-more" id="tmMore">${ic('palette',14)} ${T('appearance')}</button>${session?`<button type="button" class="btn btn-ghost btn-sm tm-logout" id="tmLogout">${ic('logout',14)} ${T('logout')}</button>`:''}</div></div>`;
   const acts=$('#tacts');
   if(session){
-    acts.innerHTML=langBtn+themeBtn+appBtn+`<div class="userchip"><span class="avatar">${esc((session.username||'?')[0].toUpperCase())}</span><span><span class="nm">${esc(session.username)}</span><br><span class="rl">${session.role===1?T('u_role_admin'):T('u_role_user')}</span></span></div><button class="icon-btn" id="logoutBtn" aria-label="${T('logout')}" title="${T('logout')}">${ic('logout',17)}</button>`;
-    $('#logoutBtn').onclick=async()=>{try{await api('/api/logout',{method:'POST'})}catch{}session=null;saveSession();navigate('/',true)};
+    acts.innerHTML=langBtn+topMenu+`<div class="userchip"><span class="avatar">${esc((session.username||'?')[0].toUpperCase())}</span><span><span class="nm">${esc(session.username)}</span><br><span class="rl">${session.role===1?T('u_role_admin'):T('u_role_user')}</span></span></div>`;
   }else{
-    acts.innerHTML=langBtn+themeBtn+appBtn+`<a class="btn btn-ghost btn-sm" href="/login" data-link>${T('login')}</a><a class="btn btn-primary btn-sm" href="/register" data-link>${T('register')}</a>`;
+    acts.innerHTML=langBtn+topMenu+`<a class="btn btn-ghost btn-sm" href="/login" data-link>${T('login')}</a><a class="btn btn-primary btn-sm" href="/register" data-link>${T('register')}</a>`;
   }
   $('#langBtn').onclick=()=>{lang=lang==='zh'?'en':'zh';localStorage.setItem('gw_lang',lang);render()};
-  $('#themeBtn').onclick=()=>{theme=theme==='dark'?'light':'dark';document.documentElement.dataset.theme=theme;localStorage.setItem('gw_theme',theme);renderTop(path)};
-  $('#appBtn').onclick=openAppearance;
+  const tmBtn=$('#tmBtn'),tmPanel=$('#tmPanel');
+  tmBtn.onclick=e=>{e.stopPropagation();const open=tmPanel.classList.toggle('show');tmBtn.setAttribute('aria-expanded',open?'true':'false')};
+  tmPanel.onclick=e=>e.stopPropagation();
+  $('#tmPreset').querySelectorAll('button').forEach(b=>b.onclick=()=>{preset=b.dataset.tp;document.documentElement.dataset.preset=preset;localStorage.setItem('gw_preset',preset);renderTop(path)});
+  $('#tmTheme').querySelectorAll('button').forEach(b=>b.onclick=()=>{theme=b.dataset.tt;document.documentElement.dataset.theme=theme;localStorage.setItem('gw_theme',theme);renderTop(path)});
+  $('#tmLang').querySelectorAll('button').forEach(b=>b.onclick=()=>{lang=b.dataset.tl;localStorage.setItem('gw_lang',lang);render()});
+  $('#tmMore').onclick=openAppearance;
+  if(session){const lo=$('#tmLogout');if(lo)lo.onclick=async()=>{try{await api('/api/logout',{method:'POST'})}catch{}session=null;saveSession();navigate('/',true)}}
 }
+document.addEventListener('click',()=>{const p=$('#tmPanel');if(p)p.classList.remove('show');const b=$('#tmBtn');if(b)b.setAttribute('aria-expanded','false')});
 
 /* ---------- helpers ---------- */
 let lastFocus=null;
