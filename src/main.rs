@@ -435,6 +435,9 @@ fn meta_get(conn: &Connection, key: &str) -> i64 {
     conn.query_row("SELECT value FROM meta WHERE key=?1", params![key], |r| r.get::<_, String>(0)).ok().and_then(|s| s.parse().ok()).unwrap_or(0)
 }
 // 0 表示不限；未设置时才使用 5 美元的默认上限，不能用 meta_get 的 0 默认值混淆。
+fn player_market_open(conn: &Connection) -> bool {
+    get_setting(conn, "player_market_enabled", "1") != "0"
+}
 fn market_budget_cap(conn: &Connection) -> i64 {
     match conn.query_row("SELECT value FROM meta WHERE key='market_budget_cap'", [], |r| r.get::<_, String>(0))
         .ok().and_then(|s| s.parse::<i64>().ok())
@@ -714,10 +717,10 @@ fn held_amount(c: &Connection, uid: i64) -> i64 {
 async fn me(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
     let uid = require_user(&state, &h).await?;
     rdb(&state, move |c| {
-        let (username, email, role, points, must, gname): (String, String, i64, i64, i64, String) = c.query_row("SELECT username,email,role,points,must_change,COALESCE(group_name,'default') FROM users WHERE id=?1", params![uid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))).map_err(|_| notfound("用户不存在"))?;
+        let (username, email, role, points, must, gname, vip, last_ip): (String, String, i64, i64, i64, String, i64, String) = c.query_row("SELECT username,email,role,points,must_change,COALESCE(group_name,'default'),COALESCE(vip_level,0),COALESCE(last_ip,'') FROM users WHERE id=?1", params![uid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?))).map_err(|_| notfound("用户不存在"))?;
         let gratio: f64 = c.query_row("SELECT ratio FROM groups WHERE name=?1", params![gname], |r| r.get(0)).unwrap_or(1.0);
         let frozen = held_amount(c, uid);
-        Ok(Json(serde_json::json!({"id":uid,"username":username,"email":email,"role":role,"points":points,"frozen":frozen,"total":points+frozen,"must_change":must==1,"group_name":gname,"group_ratio":gratio})))
+        Ok(Json(serde_json::json!({"id":uid,"username":username,"email":email,"role":role,"points":points,"frozen":frozen,"total":points+frozen,"must_change":must==1,"group_name":gname,"group_ratio":gratio,"vip_level":vip,"last_ip":last_ip,"current_ip":client_ip(&h)})))
     }).await
 }
 async fn change_password(State(state): State<AppState>, h: HeaderMap, Json(req): Json<ChangePwReq>) -> R<Json<Msg>> {
@@ -798,6 +801,7 @@ async fn user_create_key(State(state): State<AppState>, h: HeaderMap, Json(req):
             if ok == 0 { return Err(bad("listing_unavailable", "玩家市场上架不存在或已过期")); }
         }
         if seller_id > 0 {
+            if !player_market_open(c) { return Err(bad("player_market_closed", "玩家市场已关闭")); }
             let (shop, n): (i64, i64) = c.query_row("SELECT COALESCE(shop_enabled,1),(SELECT COUNT(*) FROM listings WHERE seller_id=?1 AND kind='free' AND status='active' AND expires_at>?2) FROM users WHERE id=?1", params![seller_id, now()], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| notfound("玩家不存在"))?;
             if shop != 1 || n == 0 { return Err(bad("seller_unavailable", "玩家组合不存在或已关闭")); }
         }
@@ -843,6 +847,7 @@ async fn user_edit_key(State(state): State<AppState>, h: HeaderMap, Path(id): Pa
             if ok == 0 { return Err(bad("listing_unavailable", "玩家市场上架不存在或已过期")); }
         }
         if seller_id > 0 {
+            if !player_market_open(c) { return Err(bad("player_market_closed", "玩家市场已关闭")); }
             let (shop, n): (i64, i64) = c.query_row("SELECT COALESCE(shop_enabled,1),(SELECT COUNT(*) FROM listings WHERE seller_id=?1 AND kind='free' AND status='active' AND expires_at>?2) FROM users WHERE id=?1", params![seller_id, now()], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| notfound("玩家不存在"))?;
             if shop != 1 || n == 0 { return Err(bad("seller_unavailable", "玩家组合不存在或已关闭")); }
         }
@@ -1186,6 +1191,7 @@ async fn market_upstream_models(State(state): State<AppState>, h: HeaderMap, Jso
 
 async fn market_official_list(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
     rdb(&state, |c| {
+        if !player_market_open(c) { return Err(bad("player_market_closed", "玩家市场已关闭")); }
         let cut = now() - 86400;
         let mut stmt = c.prepare("SELECT l.id,l.title,l.base_url,l.models,l.usage,l.created_at,u.username,COALESCE(h.ok,0),COALESCE(h.n,0) FROM listings l JOIN users u ON u.id=l.seller_id LEFT JOIN (SELECT listing_id,SUM(ok) ok,COUNT(*) n FROM relay_events WHERE created_at>=?1 GROUP BY listing_id) h ON h.listing_id=l.id WHERE l.kind='official' AND l.status='active' ORDER BY l.usage DESC, l.id DESC").map_err(|_| internal("q"))?;
         let rows = stmt.query_map(params![cut], |r| {
@@ -1226,6 +1232,7 @@ async fn market_players(State(state): State<AppState>, Query(q): Query<PlayerLis
     let search = q.q.unwrap_or_default().trim().to_string();
     let sort = q.sort.unwrap_or_else(|| "popular".to_string());
     rdb(&state, move |c| {
+        if !player_market_open(c) { return Err(bad("player_market_closed", "玩家市场已关闭")); }
         let data = player_bundles_json(c, limit, &search, &sort).map_err(|_| internal("q"))?;
         let active: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1", params![now()], |r| r.get(0)).unwrap_or(0);
         let sellers: i64 = c.query_row("SELECT COUNT(DISTINCT seller_id) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1", params![now()], |r| r.get(0)).unwrap_or(0);
@@ -1235,6 +1242,7 @@ async fn market_players(State(state): State<AppState>, Query(q): Query<PlayerLis
 async fn market_player_detail(State(state): State<AppState>, Path(id): Path<i64>) -> R<Json<serde_json::Value>> {
     let cutoff = now() - 86400;
     rdb(&state, move |c| {
+        if !player_market_open(c) { return Err(bad("player_market_closed", "玩家市场已关闭")); }
         let (username, shop, deposit, featured_raw): (String, i64, i64, i64) = c.query_row("SELECT username,COALESCE(shop_enabled,1),COALESCE(deposit,0),COALESCE(featured_listing_id,0) FROM users WHERE id=?1", params![id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(|_| notfound("玩家不存在"))?;
         let models = player_models_json(c, id, 0, cutoff).map_err(|_| internal("q"))?;
         if models.is_empty() { return Err(notfound("该玩家暂无可用的组合模型")); }
@@ -1256,6 +1264,7 @@ async fn market_set_featured(State(state): State<AppState>, h: HeaderMap, Json(r
     let uid = require_user(&state, &h).await?;
     let lid = req.listing_id;
     db(&state, move |c| {
+        if !player_market_open(c) { return Err(bad("player_market_closed", "玩家市场已关闭")); }
         if lid > 0 {
             let n: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE id=?1 AND seller_id=?2 AND kind='free' AND status='active' AND expires_at>?3", params![lid, uid, now()], |r| r.get(0)).unwrap_or(0);
             if n == 0 { return Err(notfound("只能把自己的有效上架设为代表模型")); }
@@ -1267,6 +1276,10 @@ async fn market_set_featured(State(state): State<AppState>, h: HeaderMap, Json(r
 }
 async fn market_free_create(State(state): State<AppState>, h: HeaderMap, Json(req): Json<FreeListingReq>) -> R<Json<serde_json::Value>> {
     let uid = require_user(&state, &h).await?;
+    {
+        let open = rdb(&state, |c| Ok(player_market_open(c))).await?;
+        if !open { return Err(bad("player_market_closed", "玩家市场已关闭")); }
+    }
     if !(req.base_url.starts_with("https://") || req.base_url.starts_with("http://")) { return Err(bad("invalid_url", "API 地址需为 http(s)")); }
     if req.key.trim().is_empty() { return Err(bad("invalid_key", "请填写 API Key")); }
     ensure_public_upstream(&req.base_url).await?;
@@ -2542,16 +2555,17 @@ fn player_bundles_json(c: &Connection, limit: i64, q: &str, sort: &str) -> rusql
 async fn public_plaza(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
     let cutoff = now() - 30 * 86400;
     rdb(&state, move |c| {
+        let market_open = player_market_open(c);
         let mut data = official_models_json(c, cutoff).map_err(|_| internal("q"))?;
-        let mut players = player_models_json(c, 0, 0, cutoff).map_err(|_| internal("q"))?;
+        let mut players = if market_open { player_models_json(c, 0, 0, cutoff).map_err(|_| internal("q"))? } else { Vec::new() };
         data.append(&mut players);
         shuffle_json(&mut data);
-        let bundles = player_bundles_json(c, 1000, "", "popular").map_err(|_| internal("q"))?;
+        let bundles = if market_open { player_bundles_json(c, 1000, "", "popular").map_err(|_| internal("q"))? } else { Vec::new() };
         let mut vs = c.prepare("SELECT DISTINCT provider FROM models WHERE enabled=1 AND provider<>'' ORDER BY provider").map_err(|_| internal("q"))?;
         let vendors: Vec<String> = vs.query_map([], |r| r.get::<_,String>(0)).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
         let mut gs = c.prepare("SELECT name, COALESCE(description,'') FROM groups WHERE enabled=1 ORDER BY name").map_err(|_| internal("q"))?;
         let groups: Vec<serde_json::Value> = gs.query_map([], |r| Ok(serde_json::json!({"name":r.get::<_,String>(0)?,"description":r.get::<_,String>(1)?}))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
-        Ok(Json(serde_json::json!({"object":"list","data":data,"players":bundles,"vendors":vendors,"groups":groups})))
+        Ok(Json(serde_json::json!({"object":"list","data":data,"players":bundles,"vendors":vendors,"groups":groups,"player_market_enabled":market_open})))
     }).await
 }
 async fn admin_models(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
@@ -3677,13 +3691,13 @@ async fn admin_ops(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_
         let ledger: i64 = c.query_row("SELECT COUNT(*) FROM ledger", [], |r| r.get(0)).unwrap_or(0);
         Ok(Json(serde_json::json!({
             "spend_guard_pct":get("spend_guard_pct",50),"failure_fee_pct":get("failure_fee_pct",20),"default_markup_pct":get("default_markup_pct",20),"log_limit":get("log_limit",200000),
-            "default_key_concurrency":get("default_key_concurrency",0),"default_key_rpm":get("default_key_rpm",0),"default_ip_rpm":get("default_ip_rpm",0),"market_budget_cap":get("market_budget_cap",5000000),"retention_days":get("retention_days",60),"referral_reward_pct":get("referral_reward_pct",5),"ledger_limit":get("ledger_limit",100),"ledger_retention_days":get("ledger_retention_days",0),
+            "default_key_concurrency":get("default_key_concurrency",0),"default_key_rpm":get("default_key_rpm",0),"default_ip_rpm":get("default_ip_rpm",0),"market_budget_cap":get("market_budget_cap",5000000),"retention_days":get("retention_days",60),"referral_reward_pct":get("referral_reward_pct",5),"ledger_limit":get("ledger_limit",100),"ledger_retention_days":get("ledger_retention_days",0),"player_market_enabled":get_setting(c,"player_market_enabled","1")!="0",
             "counts":{"bills":bills,"events":events,"ledger":ledger}
         })))
     }).await
 }
 fn dflt_ledger_limit() -> i64 { 100 }
-#[derive(Deserialize)] struct OpsReq { #[serde(default)] spend_guard_pct: i64, #[serde(default)] failure_fee_pct: i64, #[serde(default)] default_markup_pct: i64, #[serde(default)] log_limit: i64, #[serde(default)] default_key_concurrency: i64, #[serde(default)] default_key_rpm: i64, #[serde(default)] default_ip_rpm: i64, #[serde(default = "dflt_market_budget_cap")] market_budget_cap: i64, #[serde(default)] retention_days: i64, #[serde(default)] referral_reward_pct: i64, #[serde(default = "dflt_ledger_limit")] ledger_limit: i64, #[serde(default)] ledger_retention_days: i64 }
+#[derive(Deserialize)] struct OpsReq { #[serde(default)] spend_guard_pct: i64, #[serde(default)] failure_fee_pct: i64, #[serde(default)] default_markup_pct: i64, #[serde(default)] log_limit: i64, #[serde(default)] default_key_concurrency: i64, #[serde(default)] default_key_rpm: i64, #[serde(default)] default_ip_rpm: i64, #[serde(default = "dflt_market_budget_cap")] market_budget_cap: i64, #[serde(default)] retention_days: i64, #[serde(default)] referral_reward_pct: i64, #[serde(default = "dflt_ledger_limit")] ledger_limit: i64, #[serde(default)] ledger_retention_days: i64, #[serde(default = "dflt_true")] player_market_enabled: bool }
 async fn admin_ops_save(State(state): State<AppState>, h: HeaderMap, Json(req): Json<OpsReq>) -> R<Json<Msg>> {
     require_admin(&state, &h).await?;
     if !(0..=500).contains(&req.spend_guard_pct) { return Err(bad("invalid_guard", "安全边界需在 0–500%")); }
@@ -3711,6 +3725,7 @@ async fn admin_ops_save(State(state): State<AppState>, h: HeaderMap, Json(req): 
         meta_set(c, "referral_reward_pct", req.referral_reward_pct).map_err(|_| internal("meta"))?;
         meta_set(c, "ledger_limit", req.ledger_limit).map_err(|_| internal("meta"))?;
         meta_set(c, "ledger_retention_days", req.ledger_retention_days).map_err(|_| internal("meta"))?;
+        set_setting(c, "player_market_enabled", if req.player_market_enabled { "1" } else { "0" }).map_err(|_| internal("settings"))?;
         Ok(())
     }).await?;
     Ok(ok_msg("运营参数已保存"))
@@ -5223,6 +5238,15 @@ mod tests {
         assert_eq!(FREE_LISTING_CAP, 10_000);
         assert_eq!(FREE_SELLER_CAP, 1000);
         assert_eq!(FREE_USER_CAP, 10);
+    }
+    #[test] fn player_market_open_defaults_and_toggle() {
+        let c = Connection::open_in_memory().unwrap();
+        init_db(&c).unwrap();
+        assert!(player_market_open(&c));
+        set_setting(&c, "player_market_enabled", "0").unwrap();
+        assert!(!player_market_open(&c));
+        set_setting(&c, "player_market_enabled", "1").unwrap();
+        assert!(player_market_open(&c));
     }
     #[test] fn checkin_config_defaults_and_vip_fallback() {
         let c = Connection::open_in_memory().unwrap();
