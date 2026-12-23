@@ -557,7 +557,7 @@ async fn new_session(state: &AppState, uid: i64) -> String {
 #[derive(Deserialize)] struct RegisterReq { username: String, password: String, #[serde(default)] email: String, #[serde(default)] captcha_id: String, #[serde(default)] captcha_code: String, #[serde(default)] agree_terms: bool, #[serde(default)] invite_code: String }
 #[derive(Deserialize)] struct ChangePwReq { old_password: String, new_password: String }
 #[derive(Deserialize)] struct KeyReq { name: String, #[serde(default)] expired_at: i64, #[serde(default)] quota_limit: i64, #[serde(default)] model_limits: String, #[serde(default)] group_name: String, #[serde(default)] listing_id: i64, #[serde(default)] seller_id: i64, #[serde(default)] max_concurrency: i64, #[serde(default)] rpm_limit: i64 }
-#[derive(Deserialize)] struct KeyEditReq { name: String, #[serde(default)] expired_at: i64, #[serde(default)] quota_limit: i64, #[serde(default)] model_limits: String, #[serde(default)] group_name: String, #[serde(default)] listing_id: i64, #[serde(default)] seller_id: i64, #[serde(default)] max_concurrency: i64, #[serde(default)] rpm_limit: i64 }
+#[derive(Deserialize)] struct KeyEditReq { name: String, expired_at: Option<i64>, quota_limit: Option<i64>, model_limits: Option<String>, group_name: Option<String>, listing_id: Option<i64>, seller_id: Option<i64>, max_concurrency: Option<i64>, rpm_limit: Option<i64> }
 #[derive(Deserialize)] struct ActiveReq { active: bool }
 #[derive(Deserialize)] struct ChannelBatchReq { ids: Vec<i64>, enabled: bool }
 #[derive(Deserialize)] struct EnabledReq { enabled: bool }
@@ -822,30 +822,38 @@ async fn user_reveal_key(State(state): State<AppState>, h: HeaderMap, Path(id): 
 async fn user_edit_key(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>, Json(req): Json<KeyEditReq>) -> R<Json<Msg>> {
     let uid = require_user(&state, &h).await?;
     if req.name.trim().is_empty() || req.name.len() > 120 { return Err(bad("invalid_key", "令牌名称无效")); }
-    if req.quota_limit < 0 { return Err(bad("invalid_quota", "额度不能为负")); }
-    if req.expired_at < 0 { return Err(bad("invalid_expiry", "过期时间无效")); }
-    let limits = norm_limits(&req.model_limits);
+    if let Some(q) = req.quota_limit { if q < 0 { return Err(bad("invalid_quota", "额度不能为负")); } }
+    if let Some(e) = req.expired_at { if e < 0 { return Err(bad("invalid_expiry", "过期时间无效")); } }
+    if let Some(mc) = req.max_concurrency { if mc < 0 { return Err(bad("invalid_limit", "并发/RPM 不能为负")); } }
+    if let Some(rpm) = req.rpm_limit { if rpm < 0 { return Err(bad("invalid_limit", "并发/RPM 不能为负")); } }
     let name = req.name.trim().to_string();
-    let (expired_at, mut quota_limit) = (req.expired_at, req.quota_limit);
-    let listing_id = req.listing_id;
-    let seller_id = req.seller_id;
-    if listing_id > 0 && seller_id > 0 { return Err(bad("invalid_scope", "令牌只能绑定一个玩家组合或单个上架，不能同时绑定")); }
-    let group_name = req.group_name.trim().to_string();
-    if req.max_concurrency < 0 || req.rpm_limit < 0 { return Err(bad("invalid_limit", "并发/RPM 不能为负")); }
-    let (kmaxc, krpm) = (req.max_concurrency, req.rpm_limit);
-    if listing_id > 0 || seller_id > 0 {
-        let cap = rdb(&state, |c| Ok(market_budget_cap(c))).await.unwrap_or(5_000_000);
-        if cap > 0 && (quota_limit == 0 || quota_limit > cap) { quota_limit = cap; }
-    }
+    let limits_req = req.model_limits.as_deref().map(norm_limits);
+    let group_req = req.group_name.as_deref().map(|s| s.trim().to_string());
+    let listing_req = req.listing_id;
+    let seller_req = req.seller_id;
+    if matches!((listing_req, seller_req), (Some(l), Some(s)) if l > 0 && s > 0) { return Err(bad("invalid_scope", "令牌只能绑定一个玩家组合或单个上架，不能同时绑定")); }
     db(&state, move |c| {
-        let exists: i64 = c.query_row("SELECT COUNT(*) FROM api_keys WHERE id=?1 AND user_id=?2", params![id, uid], |r| r.get(0)).unwrap_or(0);
-        if exists == 0 { return Err(notfound("令牌不存在")); }
+        let row = c.query_row("SELECT expired_at,quota_limit,model_limits,COALESCE(listing_id,0),COALESCE(seller_id,0),COALESCE(max_concurrency,0),COALESCE(rpm_limit,0),COALESCE(group_name,'default') FROM api_keys WHERE id=?1 AND user_id=?2", params![id, uid], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,i64>(6)?, r.get::<_,String>(7)?))).map_err(|_| notfound("令牌不存在"))?;
+        let (ex_exp, ex_quota, ex_limits, ex_listing, ex_seller, ex_maxc, ex_rpm, ex_group) = row;
+        let expired_at = req.expired_at.unwrap_or(ex_exp);
+        let mut quota_limit = req.quota_limit.unwrap_or(ex_quota);
+        let limits = limits_req.unwrap_or(ex_limits);
+        let listing_id = listing_req.unwrap_or(ex_listing);
+        let seller_id = seller_req.unwrap_or(ex_seller);
+        let kmaxc = req.max_concurrency.unwrap_or(ex_maxc);
+        let krpm = req.rpm_limit.unwrap_or(ex_rpm);
+        let group_name = group_req.unwrap_or(ex_group);
+        if listing_id > 0 && seller_id > 0 { return Err(bad("invalid_scope", "令牌只能绑定一个玩家组合或单个上架，不能同时绑定")); }
+        if listing_id > 0 || seller_id > 0 {
+            let cap = market_budget_cap(c);
+            if cap > 0 && (quota_limit == 0 || quota_limit > cap) { quota_limit = cap; }
+        }
         if !group_name.is_empty() {
             let gn: i64 = c.query_row("SELECT COUNT(*) FROM groups WHERE name=?1", params![group_name], |r| r.get(0)).unwrap_or(0);
             if gn == 0 { return Err(bad("unknown_group", "分组不存在")); }
         }
         if listing_id > 0 {
-            let ok: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE id=?1 AND kind='free' AND status='active' AND expires_at>?2", params![listing_id, now()], |r| r.get(0)).unwrap_or(0);
+            let ok: i64 = c.query_row("SELECT COUNT(*) FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.id=?1 AND l.kind='free' AND l.status='active' AND l.expires_at>?2 AND COALESCE(u.shop_enabled,1)=1", params![listing_id, now()], |r| r.get(0)).unwrap_or(0);
             if ok == 0 { return Err(bad("listing_unavailable", "玩家市场上架不存在或已过期")); }
         }
         if seller_id > 0 {
@@ -1206,8 +1214,9 @@ async fn market_official_list(State(state): State<AppState>) -> R<Json<serde_jso
 }
 async fn market_free_list(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
     rdb(&state, |c| {
+        if !player_market_open(c) { return Err(bad("player_market_closed", "玩家市场已关闭")); }
         let cut = now() - 86400;
-        let mut stmt = c.prepare("SELECT l.id,l.title,l.base_url,l.model,l.usage,l.expires_at,l.created_at,u.username,COALESCE(l.input_price,0),COALESCE(l.output_price,0),COALESCE(h.ok,0),COALESCE(h.n,0),COALESCE(l.cache_read_price,0),COALESCE(l.billing_mode,'token'),COALESCE(l.per_call_price,0),COALESCE(l.offpeak_input_price,0),COALESCE(l.offpeak_output_price,0),COALESCE(l.offpeak_start,0),COALESCE(l.offpeak_end,0),COALESCE(l.likes,0),COALESCE(l.dislikes,0),COALESCE(u.shop_enabled,1),COALESCE(u.deposit,0),COALESCE(l.discount,0),l.seller_id FROM listings l JOIN users u ON u.id=l.seller_id LEFT JOIN (SELECT listing_id,SUM(ok) ok,COUNT(*) n FROM relay_events WHERE created_at>=?1 GROUP BY listing_id) h ON h.listing_id=l.id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?2 ORDER BY l.usage DESC, l.id DESC LIMIT ?3").map_err(|_| internal("q"))?;
+        let mut stmt = c.prepare("SELECT l.id,l.title,l.base_url,l.model,l.usage,l.expires_at,l.created_at,u.username,COALESCE(l.input_price,0),COALESCE(l.output_price,0),COALESCE(h.ok,0),COALESCE(h.n,0),COALESCE(l.cache_read_price,0),COALESCE(l.billing_mode,'token'),COALESCE(l.per_call_price,0),COALESCE(l.offpeak_input_price,0),COALESCE(l.offpeak_output_price,0),COALESCE(l.offpeak_start,0),COALESCE(l.offpeak_end,0),COALESCE(l.likes,0),COALESCE(l.dislikes,0),COALESCE(u.shop_enabled,1),COALESCE(u.deposit,0),COALESCE(l.discount,0),l.seller_id FROM listings l JOIN users u ON u.id=l.seller_id LEFT JOIN (SELECT listing_id,SUM(ok) ok,COUNT(*) n FROM relay_events WHERE created_at>=?1 GROUP BY listing_id) h ON h.listing_id=l.id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?2 AND COALESCE(u.shop_enabled,1)=1 ORDER BY l.usage DESC, l.id DESC LIMIT ?3").map_err(|_| internal("q"))?;
         let rows = stmt.query_map(params![cut, now(), FREE_LISTING_CAP], |r| {
             let ok: i64 = r.get(10)?; let n: i64 = r.get(11)?;
             let id: i64 = r.get(0)?; let created: i64 = r.get(6)?;
@@ -1224,8 +1233,8 @@ async fn market_free_list(State(state): State<AppState>) -> R<Json<serde_json::V
             }))
         }).map_err(|_| internal("q"))?;
         let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
-        let active: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1", params![now()], |r| r.get(0)).unwrap_or(0);
-        let sellers: i64 = c.query_row("SELECT COUNT(DISTINCT seller_id) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1", params![now()], |r| r.get(0)).unwrap_or(0);
+        let active: i64 = c.query_row("SELECT COUNT(*) FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?1 AND COALESCE(u.shop_enabled,1)=1", params![now()], |r| r.get(0)).unwrap_or(0);
+        let sellers: i64 = c.query_row("SELECT COUNT(DISTINCT l.seller_id) FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?1 AND COALESCE(u.shop_enabled,1)=1", params![now()], |r| r.get(0)).unwrap_or(0);
         Ok(Json(serde_json::json!({"data":data,"total":data.len(),"active":active,"sellers":sellers,"cap":FREE_LISTING_CAP,"seller_cap":FREE_SELLER_CAP,"user_cap":FREE_USER_CAP,"days":FREE_LISTING_DAYS,"min_points":FREE_PUBLISH_MIN_POINTS,"budget_cap":market_budget_cap(c),"metered":true})))
     }).await
 }
@@ -1236,8 +1245,8 @@ async fn market_players(State(state): State<AppState>, Query(q): Query<PlayerLis
     rdb(&state, move |c| {
         if !player_market_open(c) { return Err(bad("player_market_closed", "玩家市场已关闭")); }
         let data = player_bundles_json(c, limit, &search, &sort).map_err(|_| internal("q"))?;
-        let active: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1", params![now()], |r| r.get(0)).unwrap_or(0);
-        let sellers: i64 = c.query_row("SELECT COUNT(DISTINCT seller_id) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1", params![now()], |r| r.get(0)).unwrap_or(0);
+        let active: i64 = c.query_row("SELECT COUNT(*) FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?1 AND COALESCE(u.shop_enabled,1)=1", params![now()], |r| r.get(0)).unwrap_or(0);
+        let sellers: i64 = c.query_row("SELECT COUNT(DISTINCT l.seller_id) FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?1 AND COALESCE(u.shop_enabled,1)=1", params![now()], |r| r.get(0)).unwrap_or(0);
         Ok(Json(serde_json::json!({"data":data,"total":data.len(),"limit":limit,"active":active,"sellers":sellers,"cap":FREE_LISTING_CAP,"seller_cap":FREE_SELLER_CAP,"user_cap":FREE_USER_CAP,"days":FREE_LISTING_DAYS,"min_points":FREE_PUBLISH_MIN_POINTS,"budget_cap":market_budget_cap(c)})))
     }).await
 }
@@ -1246,11 +1255,12 @@ async fn market_player_detail(State(state): State<AppState>, Path(id): Path<i64>
     rdb(&state, move |c| {
         if !player_market_open(c) { return Err(bad("player_market_closed", "玩家市场已关闭")); }
         let (username, shop, deposit, featured_raw): (String, i64, i64, i64) = c.query_row("SELECT username,COALESCE(shop_enabled,1),COALESCE(deposit,0),COALESCE(featured_listing_id,0) FROM users WHERE id=?1", params![id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(|_| notfound("玩家不存在"))?;
+        if shop != 1 { return Err(notfound("该玩家暂不可用")); }
         let models = player_models_json(c, id, 0, cutoff).map_err(|_| internal("q"))?;
         if models.is_empty() { return Err(notfound("该玩家暂无可用的组合模型")); }
         let featured_id = if featured_raw > 0 && models.iter().any(|m| m.get("listing_id").and_then(|x| x.as_i64()) == Some(featured_raw)) { featured_raw } else { models.first().and_then(|m| m.get("listing_id")).and_then(|x| x.as_i64()).unwrap_or(0) };
         let featured_model = models.iter().find(|m| m.get("listing_id").and_then(|x| x.as_i64()) == Some(featured_id)).and_then(|m| m.get("model")).and_then(|x| x.as_str()).unwrap_or("").to_string();
-        let (calls, tokens): (i64, i64) = c.query_row("SELECT (SELECT COUNT(*) FROM relay_events e JOIN listings l ON l.id=e.listing_id WHERE l.seller_id=?1),(SELECT COALESCE(SUM(usage),0) FROM listings WHERE seller_id=?1 AND kind='free')", params![id], |r| Ok((r.get(0)?, r.get(1)?))).unwrap_or((0, 0));
+        let (calls, tokens): (i64, i64) = c.query_row("SELECT (SELECT COUNT(*) FROM relay_events e JOIN listings l ON l.id=e.listing_id WHERE l.seller_id=?1 AND e.created_at>=?2),(SELECT COALESCE(SUM(usage),0) FROM listings WHERE seller_id=?1 AND kind='free')", params![id, now() - 30 * 86400], |r| Ok((r.get(0)?, r.get(1)?))).unwrap_or((0, 0));
         let c24: i64 = c.query_row("SELECT COUNT(*) FROM relay_events e JOIN listings l ON l.id=e.listing_id WHERE l.seller_id=?1 AND e.created_at>=?2", params![id, now() - 86400], |r| r.get(0)).unwrap_or(0);
         let models_count = models.len();
         Ok(Json(serde_json::json!({
@@ -1310,12 +1320,12 @@ async fn market_free_create(State(state): State<AppState>, h: HeaderMap, Json(re
         let (points, shop): (i64, i64) = c.query_row("SELECT points, COALESCE(shop_enabled,1) FROM users WHERE id=?1", params![uid], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| notfound("用户"))?;
         if shop != 1 { return Err(err(StatusCode::FORBIDDEN, "shop_disabled", "玩家商店权限已关闭，请联系管理员")); }
         if points < FREE_PUBLISH_MIN_POINTS { return Err(bad("publish_condition", "发布玩家市场需账户余额 ≥ $1")); }
-        let active: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1", params![now()], |r| r.get(0)).unwrap_or(0);
+        let active: i64 = c.query_row("SELECT COUNT(*) FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?1 AND COALESCE(u.shop_enabled,1)=1", params![now()], |r| r.get(0)).unwrap_or(0);
         if active >= FREE_LISTING_CAP { return Err(conflict("市场上架已达全站上限，请稍后再试")); }
         let mine: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE seller_id=?1 AND kind='free' AND status='active' AND expires_at>?2", params![uid, now()], |r| r.get(0)).unwrap_or(0);
         if mine >= FREE_USER_CAP { return Err(conflict(format!("每位玩家最多上架 {} 个模型", FREE_USER_CAP))); }
         if mine == 0 {
-            let sellers: i64 = c.query_row("SELECT COUNT(DISTINCT seller_id) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1", params![now()], |r| r.get(0)).unwrap_or(0);
+            let sellers: i64 = c.query_row("SELECT COUNT(DISTINCT l.seller_id) FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?1 AND COALESCE(u.shop_enabled,1)=1", params![now()], |r| r.get(0)).unwrap_or(0);
             if sellers >= FREE_SELLER_CAP { return Err(conflict(format!("玩家市场上架玩家已达上限 {} 位", FREE_SELLER_CAP))); }
         }
         let exp = now() + FREE_LISTING_DAYS * 86400;
@@ -2109,7 +2119,7 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
             None => {
                 // A model can be sold by a community listing without being in the official catalog.
                 let mq2 = model.clone();
-                let listed: i64 = rdb(&state, move |c| Ok(c.query_row("SELECT COUNT(*) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1 AND model=?2", params![now(), mq2], |r| r.get(0)).unwrap_or(0))).await?;
+                let listed: i64 = rdb(&state, move |c| Ok(c.query_row("SELECT COUNT(*) FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?1 AND l.model=?2 AND COALESCE(u.shop_enabled,1)=1", params![now(), mq2], |r| r.get(0)).unwrap_or(0))).await?;
                 if listed == 0 { return Err(notfound("模型不可用：模型不在目录中")); }
                 (1, "[]".to_string())
             }
@@ -2125,7 +2135,7 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
     let inflight = acquire_limits(&state, key_id, kmaxc, krpm, &ip).await?;
     if kseller > 0 {
         let (seller, mq) = (kseller, model.clone());
-        let lrow = rdb(&state, move |c| Ok(c.query_row("SELECT id,seller_id,model,base_url,enc_key,kind,status,expires_at FROM listings WHERE seller_id=?1 AND kind='free' AND status='active' AND expires_at>?2 AND model=?3 ORDER BY usage DESC, id DESC LIMIT 1", params![seller, now(), mq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,String>(3)?, r.get::<_,String>(4)?, r.get::<_,String>(5)?, r.get::<_,String>(6)?, r.get::<_,i64>(7)?))).ok())).await?;
+        let lrow = rdb(&state, move |c| Ok(c.query_row("SELECT l.id,l.seller_id,l.model,l.base_url,l.enc_key,l.kind,l.status,l.expires_at FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.seller_id=?1 AND l.kind='free' AND l.status='active' AND l.expires_at>?2 AND l.model=?3 AND COALESCE(u.shop_enabled,1)=1 ORDER BY l.usage DESC, l.id DESC LIMIT 1", params![seller, now(), mq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,String>(3)?, r.get::<_,String>(4)?, r.get::<_,String>(5)?, r.get::<_,String>(6)?, r.get::<_,i64>(7)?))).ok())).await?;
         let (lid, seller, lmodel, lurl, lek, lkind, lstatus, lexp) = lrow.ok_or_else(|| err(StatusCode::FORBIDDEN, "model_not_in_bundle", "该玩家组合中没有这个模型"))?;
         if lkind != "free" || lstatus != "active" || lexp <= now() { return Err(err(StatusCode::FORBIDDEN, "listing_unavailable", "玩家组合中的上架已过期或下架")); }
         if model != lmodel { return Err(err(StatusCode::FORBIDDEN, "model_mismatch", format!("该玩家组合中的模型为 {}", lmodel))); }
@@ -2140,7 +2150,7 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
     }
     if klisting > 0 {
         let lq = klisting;
-        let lrow = rdb(&state, move |c| Ok(c.query_row("SELECT id,seller_id,model,base_url,enc_key,kind,status,expires_at FROM listings WHERE id=?1", params![lq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,String>(3)?, r.get::<_,String>(4)?, r.get::<_,String>(5)?, r.get::<_,String>(6)?, r.get::<_,i64>(7)?))).ok())).await?;
+        let lrow = rdb(&state, move |c| Ok(c.query_row("SELECT l.id,l.seller_id,l.model,l.base_url,l.enc_key,l.kind,l.status,l.expires_at FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.id=?1 AND COALESCE(u.shop_enabled,1)=1", params![lq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,String>(3)?, r.get::<_,String>(4)?, r.get::<_,String>(5)?, r.get::<_,String>(6)?, r.get::<_,i64>(7)?))).ok())).await?;
         let (lid, seller, lmodel, lurl, lek, lkind, lstatus, lexp) = lrow.ok_or_else(|| err(StatusCode::FORBIDDEN, "listing_unavailable", "令牌绑定的玩家上架不可用"))?;
         if lkind != "free" || lstatus != "active" || lexp <= now() { return Err(err(StatusCode::FORBIDDEN, "listing_unavailable", "令牌绑定的玩家上架已过期或下架")); }
         if model != lmodel { return Err(err(StatusCode::FORBIDDEN, "model_mismatch", format!("该令牌绑定上架模型为 {}", lmodel))); }
@@ -2168,7 +2178,7 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
             let list: Vec<String> = serde_json::from_str(&ms).unwrap_or_default();
             if list.iter().any(|m| m == &model_for_route) { return Ok(Some((bu, ek, Some((lid, 0i64)), 0))); }
         }
-        let free: Option<(String, String, i64, i64)> = c.query_row("SELECT base_url,enc_key,id,seller_id FROM listings WHERE kind='free' AND status='active' AND expires_at>?1 AND model=?2 ORDER BY usage DESC LIMIT 1", params![now(), model_for_route], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).ok();
+        let free: Option<(String, String, i64, i64)> = c.query_row("SELECT l.base_url,l.enc_key,l.id,l.seller_id FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?1 AND l.model=?2 AND COALESCE(u.shop_enabled,1)=1 ORDER BY l.usage DESC LIMIT 1", params![now(), model_for_route], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).ok();
         Ok(free.map(|(bu, ek, lid, seller)| (bu, ek, Some((lid, seller)), 0)))
     }).await?;
     let (base_url, enc_key, listing, channel_id) = route.ok_or_else(|| notfound("模型不可用：无官方渠道或市场上架"))?;
@@ -2218,7 +2228,7 @@ async fn route_model(state: &AppState, model: &str, klisting: i64, kseller: i64,
     let cipher = state.cipher.clone();
     if kseller > 0 {
         let (seller, mq) = (kseller, model.to_string());
-        let lrow = rdb(state, move |c| Ok(c.query_row("SELECT id,seller_id,model,base_url,enc_key,kind,status,expires_at FROM listings WHERE seller_id=?1 AND kind='free' AND status='active' AND expires_at>?2 AND model=?3 ORDER BY usage DESC, id DESC LIMIT 1", params![seller, now(), mq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,String>(3)?, r.get::<_,String>(4)?, r.get::<_,String>(5)?, r.get::<_,String>(6)?, r.get::<_,i64>(7)?))).ok())).await?;
+        let lrow = rdb(state, move |c| Ok(c.query_row("SELECT l.id,l.seller_id,l.model,l.base_url,l.enc_key,l.kind,l.status,l.expires_at FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.seller_id=?1 AND l.kind='free' AND l.status='active' AND l.expires_at>?2 AND l.model=?3 AND COALESCE(u.shop_enabled,1)=1 ORDER BY l.usage DESC, l.id DESC LIMIT 1", params![seller, now(), mq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,String>(3)?, r.get::<_,String>(4)?, r.get::<_,String>(5)?, r.get::<_,String>(6)?, r.get::<_,i64>(7)?))).ok())).await?;
         let (lid, seller, lmodel, lurl, lek, lkind, lstatus, lexp) = lrow.ok_or_else(|| err(StatusCode::FORBIDDEN, "model_not_in_bundle", "该玩家组合中没有这个模型"))?;
         if lkind != "free" || lstatus != "active" || lexp <= now() { return Err(err(StatusCode::FORBIDDEN, "listing_unavailable", "玩家组合中的上架已过期或下架")); }
         if model != lmodel { return Err(err(StatusCode::FORBIDDEN, "model_mismatch", format!("该玩家组合中的模型为 {}", lmodel))); }
@@ -2227,7 +2237,7 @@ async fn route_model(state: &AppState, model: &str, klisting: i64, kseller: i64,
     }
     if klisting > 0 {
         let lq = klisting;
-        let lrow = rdb(state, move |c| Ok(c.query_row("SELECT id,seller_id,model,base_url,enc_key,kind,status,expires_at FROM listings WHERE id=?1", params![lq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,String>(3)?, r.get::<_,String>(4)?, r.get::<_,String>(5)?, r.get::<_,String>(6)?, r.get::<_,i64>(7)?))).ok())).await?;
+        let lrow = rdb(state, move |c| Ok(c.query_row("SELECT l.id,l.seller_id,l.model,l.base_url,l.enc_key,l.kind,l.status,l.expires_at FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.id=?1 AND COALESCE(u.shop_enabled,1)=1", params![lq], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,String>(2)?, r.get::<_,String>(3)?, r.get::<_,String>(4)?, r.get::<_,String>(5)?, r.get::<_,String>(6)?, r.get::<_,i64>(7)?))).ok())).await?;
         let (lid, seller, lmodel, lurl, lek, lkind, lstatus, lexp) = lrow.ok_or_else(|| err(StatusCode::FORBIDDEN, "listing_unavailable", "令牌绑定的玩家上架不可用"))?;
         if lkind != "free" || lstatus != "active" || lexp <= now() { return Err(err(StatusCode::FORBIDDEN, "listing_unavailable", "令牌绑定的玩家上架已过期或下架")); }
         if model != lmodel { return Err(err(StatusCode::FORBIDDEN, "model_mismatch", format!("该令牌绑定上架模型为 {}", lmodel))); }
@@ -2240,7 +2250,7 @@ async fn route_model(state: &AppState, model: &str, klisting: i64, kseller: i64,
         Some(v) => v,
         None => {
             let mq2 = model.to_string();
-            let listed: i64 = rdb(state, move |c| Ok(c.query_row("SELECT COUNT(*) FROM listings WHERE kind='free' AND status='active' AND expires_at>?1 AND model=?2", params![now(), mq2], |r| r.get(0)).unwrap_or(0))).await?;
+            let listed: i64 = rdb(state, move |c| Ok(c.query_row("SELECT COUNT(*) FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?1 AND l.model=?2 AND COALESCE(u.shop_enabled,1)=1", params![now(), mq2], |r| r.get(0)).unwrap_or(0))).await?;
             if listed == 0 { return Err(notfound("模型不可用：模型不在目录中")); }
             (1, "[]".to_string())
         }
@@ -2262,7 +2272,7 @@ async fn route_model(state: &AppState, model: &str, klisting: i64, kseller: i64,
             let list: Vec<String> = serde_json::from_str(&ms).unwrap_or_default();
             if list.iter().any(|m| m == &model_for_route) { return Ok(Some((bu, ek, Some((lid, 0i64)), 0))); }
         }
-        let free: Option<(String, String, i64, i64)> = c.query_row("SELECT base_url,enc_key,id,seller_id FROM listings WHERE kind='free' AND status='active' AND expires_at>?1 AND model=?2 ORDER BY usage DESC LIMIT 1", params![now(), model_for_route], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).ok();
+        let free: Option<(String, String, i64, i64)> = c.query_row("SELECT l.base_url,l.enc_key,l.id,l.seller_id FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?1 AND l.model=?2 AND COALESCE(u.shop_enabled,1)=1 ORDER BY l.usage DESC LIMIT 1", params![now(), model_for_route], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).ok();
         Ok(free.map(|(bu, ek, lid, seller)| (bu, ek, Some((lid, seller)), 0)))
     }).await?;
     route.ok_or_else(|| notfound("模型不可用：无官方渠道或市场上架"))
@@ -2486,7 +2496,7 @@ fn shuffle_json(v: &mut [serde_json::Value]) {
 }
 fn player_models_json(c: &Connection, seller_id: i64, listing_id: i64, cutoff: i64) -> rusqlite::Result<Vec<serde_json::Value>> {
     let t = now();
-    let mut stmt = c.prepare("SELECT l.id,l.model,l.title,u.id,u.username,COALESCE(l.input_price,0),COALESCE(l.output_price,0),COALESCE(l.cache_read_price,0),COALESCE(l.billing_mode,'token'),COALESCE(l.per_call_price,0),COALESCE(l.offpeak_input_price,0),COALESCE(l.offpeak_output_price,0),COALESCE(l.offpeak_start,0),COALESCE(l.offpeak_end,0),COALESCE(l.usage,0),(SELECT COALESCE(SUM(e.tokens),0) FROM relay_events e WHERE e.listing_id=l.id AND e.created_at>=?1),(SELECT COUNT(*) FROM relay_events e WHERE e.listing_id=l.id AND e.created_at>=?1),COALESCE(l.discount,0) FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?2 AND (?3=0 OR l.seller_id=?3) AND (?4=0 OR l.id=?4) ORDER BY l.usage DESC, l.id DESC LIMIT 1000")?;
+    let mut stmt = c.prepare("SELECT l.id,l.model,l.title,u.id,u.username,COALESCE(l.input_price,0),COALESCE(l.output_price,0),COALESCE(l.cache_read_price,0),COALESCE(l.billing_mode,'token'),COALESCE(l.per_call_price,0),COALESCE(l.offpeak_input_price,0),COALESCE(l.offpeak_output_price,0),COALESCE(l.offpeak_start,0),COALESCE(l.offpeak_end,0),COALESCE(l.usage,0),(SELECT COALESCE(SUM(e.tokens),0) FROM relay_events e WHERE e.listing_id=l.id AND e.created_at>=?1),(SELECT COUNT(*) FROM relay_events e WHERE e.listing_id=l.id AND e.created_at>=?1),COALESCE(l.discount,0) FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?2 AND COALESCE(u.shop_enabled,1)=1 AND (?3=0 OR l.seller_id=?3) AND (?4=0 OR l.id=?4) ORDER BY l.usage DESC, l.id DESC LIMIT 1000")?;
     let rows = stmt.query_map(params![cutoff, t, seller_id, listing_id], |r| {
         let model: String = r.get(1)?;
         let username: String = r.get(4)?;
@@ -2509,11 +2519,16 @@ async fn public_models(State(state): State<AppState>, h: HeaderMap) -> R<Json<se
     let secret = bearer(&h);
     if let Some(secret) = secret {
         let token = secret.clone();
-        let is_session = rdb(&state, move |c| Ok(c.query_row("SELECT COUNT(*) FROM sessions WHERE token=?1", params![token], |r| r.get::<_,i64>(0)).unwrap_or(0) > 0)).await?;
+        let is_session = rdb(&state, move |c| Ok(c.query_row("SELECT COUNT(*) FROM sessions WHERE token=?1 AND expires_at>?2", params![token, now()], |r| r.get::<_,i64>(0)).unwrap_or(0) > 0)).await?;
         if !is_session {
             let hash = sha256_hex(secret.as_bytes());
-            let scope = rdb(&state, move |c| Ok(c.query_row("SELECT COALESCE(seller_id,0),COALESCE(listing_id,0) FROM api_keys WHERE hash=?1", params![hash], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?))).ok())).await?;
-            if let Some((seller_id, listing_id)) = scope {
+            let scope = rdb(&state, move |c| Ok(c.query_row("SELECT COALESCE(k.seller_id,0),COALESCE(k.listing_id,0),k.active,k.expired_at,k.quota_limit,k.quota_used,u.active,COALESCE(u.banned_until,0) FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.hash=?1", params![hash], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,i64>(6)?, r.get::<_,i64>(7)?))).ok())).await?;
+            if let Some((seller_id, listing_id, kactive, kexp, kquota, kused, uactive, ubanned)) = scope {
+                if kactive != 1 { return Err(err(StatusCode::FORBIDDEN, "token_disabled", "令牌已暂停")); }
+                if kexp > 0 && kexp <= now() { return Err(unauth("令牌已过期")); }
+                if kquota > 0 && kused >= kquota { return Err(err(StatusCode::FORBIDDEN, "token_exhausted", "令牌额度已用尽")); }
+                if uactive != 1 { return Err(err(StatusCode::FORBIDDEN, "account_disabled", "账户已停用")); }
+                if ubanned > now() { return Err(err(StatusCode::FORBIDDEN, "account_banned", "账号已被封禁")); }
                 if seller_id > 0 || listing_id > 0 {
                     let data = rdb(&state, move |c| Ok(player_models_json(c, seller_id, listing_id, cutoff).map_err(|_| internal("q"))?)).await?;
                     return Ok(Json(serde_json::json!({"object":"list","data":data,"vendors":[]})));
@@ -2537,9 +2552,9 @@ fn player_bundles_json(c: &Connection, limit: i64, q: &str, sort: &str) -> rusql
         "new" => "u.id DESC",
         _ => "COALESCE(calls.calls,0) DESC, agg.tokens DESC, u.id ASC",
     };
-    let sql = format!("WITH active AS (SELECT l.* FROM listings l WHERE l.kind='free' AND l.status='active' AND l.expires_at>?1), agg AS (SELECT seller_id, COUNT(*) models, COALESCE(SUM(usage),0) tokens FROM active GROUP BY seller_id), calls AS (SELECT a.seller_id, COUNT(*) calls, COALESCE(SUM(e.ok),0) oks, COALESCE(SUM(e.tokens),0) tok FROM relay_events e JOIN active a ON a.id=e.listing_id GROUP BY a.seller_id), calls24 AS (SELECT a.seller_id, COUNT(*) calls, COALESCE(SUM(e.ok),0) oks FROM relay_events e JOIN active a ON a.id=e.listing_id WHERE e.created_at>=?2 GROUP BY a.seller_id) SELECT u.id,u.username,COALESCE(u.shop_enabled,1),COALESCE(u.deposit,0),COALESCE(u.featured_listing_id,0),agg.models,agg.tokens,COALESCE(calls.calls,0),COALESCE(calls.oks,0),COALESCE(calls24.calls,0),COALESCE(calls24.oks,0),COALESCE((SELECT a.id FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.id FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),0),COALESCE((SELECT a.model FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.model FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),''),COALESCE((SELECT a.title FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.title FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),''),COALESCE((SELECT a.input_price FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.input_price FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),0),COALESCE((SELECT a.output_price FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.output_price FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),0),COALESCE((SELECT a.billing_mode FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.billing_mode FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),'token'),COALESCE((SELECT a.per_call_price FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.per_call_price FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),0),COALESCE((SELECT a.discount FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.discount FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),0) FROM users u JOIN agg ON agg.seller_id=u.id LEFT JOIN calls ON calls.seller_id=u.id LEFT JOIN calls24 ON calls24.seller_id=u.id WHERE (?3='' OR CAST(u.id AS TEXT)=?3) ORDER BY {} LIMIT ?4", order);
+    let sql = format!("WITH active AS (SELECT l.* FROM listings l WHERE l.kind='free' AND l.status='active' AND l.expires_at>?1), agg AS (SELECT seller_id, COUNT(*) models, COALESCE(SUM(usage),0) tokens FROM active GROUP BY seller_id), calls AS (SELECT a.seller_id, COUNT(*) calls, COALESCE(SUM(e.ok),0) oks, COALESCE(SUM(e.tokens),0) tok FROM relay_events e JOIN active a ON a.id=e.listing_id WHERE e.created_at>=?5 GROUP BY a.seller_id), calls24 AS (SELECT a.seller_id, COUNT(*) calls, COALESCE(SUM(e.ok),0) oks FROM relay_events e JOIN active a ON a.id=e.listing_id WHERE e.created_at>=?2 GROUP BY a.seller_id) SELECT u.id,u.username,COALESCE(u.shop_enabled,1),COALESCE(u.deposit,0),COALESCE(u.featured_listing_id,0),agg.models,agg.tokens,COALESCE(calls.calls,0),COALESCE(calls.oks,0),COALESCE(calls24.calls,0),COALESCE(calls24.oks,0),COALESCE((SELECT a.id FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.id FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),0),COALESCE((SELECT a.model FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.model FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),''),COALESCE((SELECT a.title FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.title FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),''),COALESCE((SELECT a.input_price FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.input_price FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),0),COALESCE((SELECT a.output_price FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.output_price FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),0),COALESCE((SELECT a.billing_mode FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.billing_mode FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),'token'),COALESCE((SELECT a.per_call_price FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.per_call_price FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),0),COALESCE((SELECT a.discount FROM active a WHERE a.id=u.featured_listing_id),(SELECT a.discount FROM active a WHERE a.seller_id=u.id ORDER BY a.usage DESC,a.id DESC LIMIT 1),0) FROM users u JOIN agg ON agg.seller_id=u.id LEFT JOIN calls ON calls.seller_id=u.id LEFT JOIN calls24 ON calls24.seller_id=u.id WHERE COALESCE(u.shop_enabled,1)=1 AND (?3='' OR CAST(u.id AS TEXT)=?3) ORDER BY {} LIMIT ?4", order);
     let mut stmt = c.prepare(&sql)?;
-    let rows = stmt.query_map(params![t, t - 86400, q, limit], |r| {
+    let rows = stmt.query_map(params![t, t - 86400, q, limit, t - 30 * 86400], |r| {
         let username: String = r.get(1)?;
         let calls: i64 = r.get(7)?;
         let c24: i64 = r.get(9)?;
@@ -3746,14 +3761,17 @@ async fn admin_ops_save(State(state): State<AppState>, h: HeaderMap, Json(req): 
 #[derive(Deserialize)] struct LogClearReq { #[serde(default)] scope: String }
 async fn admin_logs_clear(State(state): State<AppState>, h: HeaderMap, Json(req): Json<LogClearReq>) -> R<Json<serde_json::Value>> {
     require_admin(&state, &h).await?;
-    let scope = if req.scope.is_empty() { "all".to_string() } else { req.scope };
+    let scope = req.scope.trim().to_string();
+    if !["all", "events", "bills", "ledger", "price_audit"].contains(&scope.as_str()) {
+        return Err(bad("invalid_scope", "清空范围无效（all / events / bills / ledger / price_audit）"));
+    }
     let res = db(&state, move |c| {
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
         let mut n = 0i64;
         if scope == "events" || scope == "all" { n += tx.execute("DELETE FROM relay_events", []).map_err(|_| internal("clear"))? as i64; }
         if scope == "bills" || scope == "all" { n += tx.execute("DELETE FROM bills", []).map_err(|_| internal("clear"))? as i64; }
         if scope == "all" || scope == "price_audit" { n += tx.execute("DELETE FROM price_audit", []).map_err(|_| internal("clear"))? as i64; }
-        if scope == "all" { n += tx.execute("DELETE FROM ledger", []).map_err(|_| internal("clear"))? as i64; }
+        if scope == "ledger" || scope == "all" { n += tx.execute("DELETE FROM ledger", []).map_err(|_| internal("clear"))? as i64; }
         tx.commit().map_err(|_| internal("commit"))?;
         Ok(n)
     }).await?;
