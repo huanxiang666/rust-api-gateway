@@ -246,6 +246,7 @@ fn init_db(conn: &Connection) -> rusqlite::Result<()> {
         CREATE INDEX IF NOT EXISTS idx_bills_user ON bills(user_id, id);
         CREATE INDEX IF NOT EXISTS idx_bills_time ON bills(created_at);
         CREATE INDEX IF NOT EXISTS idx_listings_kind ON listings(kind, status, usage);
+        CREATE INDEX IF NOT EXISTS idx_listings_seller ON listings(seller_id, kind, status, expires_at);
         CREATE INDEX IF NOT EXISTS idx_bills_model_time ON bills(model, created_at);
         CREATE INDEX IF NOT EXISTS idx_keys_hash_u ON api_keys(hash);
         CREATE INDEX IF NOT EXISTS idx_holds_user ON holds(user_id);
@@ -587,12 +588,13 @@ fn discount_ok(d: i64) -> bool { (0..=100).contains(&d) }
 #[derive(Deserialize)] struct TransferReq { to_username: String, amount: i64, note: String }
 #[derive(Deserialize)] struct PointsReq { delta: i64, note: String }
 #[derive(Deserialize)] struct ListingReq { title: String, base_url: String, key: String, #[serde(default)] models: String, #[serde(default)] price: i64 }
-#[derive(Deserialize)] struct AdminUserReq { username: String, email: String, password: String, points: i64, #[serde(default)] group_name: String }
+#[derive(Deserialize)] struct AdminUserReq { username: String, email: String, password: String, points: i64, #[serde(default)] group_name: String, vip_level: Option<i64> }
 #[derive(Deserialize)] struct GroupReq { name: String, ratio: f64, #[serde(default)] description: String, #[serde(default = "dflt_true")] enabled: bool }
 #[derive(Clone, Serialize, Deserialize)] struct ModelTier { name: String, #[serde(default)] max_context: Option<i64>, #[serde(default)] input_price: i64, #[serde(default)] output_price: i64, #[serde(default)] cache_read_price: i64, #[serde(default)] cache_write_price: i64, #[serde(default)] cache_write_12h_price: i64 }
 #[derive(Deserialize)] struct BillReq { user_id: i64, model: String, input_tokens: i64, output_tokens: i64, amount: i64, currency: String }
 #[derive(Deserialize)] struct ListQuery { limit: Option<i64>, days: Option<i64>, offset: Option<i64>, model: Option<String>, q: Option<String> }
 #[derive(Deserialize)] struct LedgerQuery { limit: Option<i64>, offset: Option<i64>, q: Option<String>, kind: Option<String> }
+#[derive(Deserialize)] struct PriceAuditQuery { limit: Option<i64>, q: Option<String> }
 #[derive(Deserialize)] struct PlayerListQuery { limit: Option<i64>, q: Option<String>, sort: Option<String> }
 #[derive(Deserialize)] struct FeaturedReq { listing_id: i64 }
 #[derive(Deserialize)] struct RechargeMethodReq { #[serde(default)] id: i64, name: String, #[serde(default)] kind: String, #[serde(default)] url: String, #[serde(default)] description: String, #[serde(default = "dflt_true")] enabled: bool, #[serde(default)] sort: i64 }
@@ -2633,13 +2635,17 @@ fn audit_price(conn: &Connection, actor: i64, channel: i64, model: &str, source:
     conn.execute("INSERT INTO price_audit(actor,channel_id,model,source,old_input,new_input,old_output,new_output,ratio,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)", params![actor, channel, model, source, oi, ni, oo, no, ratio, now()]).map_err(|_| internal("audit"))?;
     Ok(())
 }
-async fn admin_price_audit(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+async fn admin_price_audit(State(state): State<AppState>, h: HeaderMap, Query(q): Query<PriceAuditQuery>) -> R<Json<serde_json::Value>> {
     require_admin(&state, &h).await?;
-    rdb(&state, |c| {
-        let mut st = c.prepare("SELECT id,actor,channel_id,model,source,old_input,new_input,old_output,new_output,ratio,created_at FROM price_audit ORDER BY id DESC LIMIT 50").map_err(|_| internal("q"))?;
-        let rows = st.query_map([], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"actor":r.get::<_,i64>(1)?,"channel_id":r.get::<_,i64>(2)?,"model":r.get::<_,String>(3)?,"source":r.get::<_,String>(4)?,"old_input":r.get::<_,i64>(5)?,"new_input":r.get::<_,i64>(6)?,"old_output":r.get::<_,i64>(7)?,"new_output":r.get::<_,i64>(8)?,"ratio":r.get::<_,f64>(9)?,"created_at":r.get::<_,i64>(10)?}))).map_err(|_| internal("q"))?;
+    let search = q.q.unwrap_or_default().trim().to_string();
+    let limit = q.limit.unwrap_or(50).clamp(1, 500);
+    rdb(&state, move |c| {
+        let filter = "(?1='' OR instr(lower(model),lower(?1))>0 OR instr(lower(source),lower(?1))>0 OR CAST(actor AS TEXT)=?1 OR CAST(channel_id AS TEXT)=?1)";
+        let total: i64 = c.query_row(&format!("SELECT COUNT(*) FROM price_audit WHERE {filter}"), params![search], |r| r.get(0)).unwrap_or(0);
+        let mut st = c.prepare(&format!("SELECT id,actor,channel_id,model,source,old_input,new_input,old_output,new_output,ratio,created_at FROM price_audit WHERE {filter} ORDER BY id DESC LIMIT ?2")).map_err(|_| internal("q"))?;
+        let rows = st.query_map(params![search, limit], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"actor":r.get::<_,i64>(1)?,"channel_id":r.get::<_,i64>(2)?,"model":r.get::<_,String>(3)?,"source":r.get::<_,String>(4)?,"old_input":r.get::<_,i64>(5)?,"new_input":r.get::<_,i64>(6)?,"old_output":r.get::<_,i64>(7)?,"new_output":r.get::<_,i64>(8)?,"ratio":r.get::<_,f64>(9)?,"created_at":r.get::<_,i64>(10)?}))).map_err(|_| internal("q"))?;
         let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
-        Ok(Json(serde_json::json!({"data":data})))
+        Ok(Json(serde_json::json!({"data":data,"total":total,"limit":limit,"q":search})))
     }).await
 }
 fn detect_vendor(model: &str) -> &'static str {
@@ -3746,6 +3752,7 @@ async fn admin_logs_clear(State(state): State<AppState>, h: HeaderMap, Json(req)
         let mut n = 0i64;
         if scope == "events" || scope == "all" { n += tx.execute("DELETE FROM relay_events", []).map_err(|_| internal("clear"))? as i64; }
         if scope == "bills" || scope == "all" { n += tx.execute("DELETE FROM bills", []).map_err(|_| internal("clear"))? as i64; }
+        if scope == "all" || scope == "price_audit" { n += tx.execute("DELETE FROM price_audit", []).map_err(|_| internal("clear"))? as i64; }
         if scope == "all" { n += tx.execute("DELETE FROM ledger", []).map_err(|_| internal("clear"))? as i64; }
         tx.commit().map_err(|_| internal("commit"))?;
         Ok(n)
@@ -4372,7 +4379,8 @@ async fn admin_create_user(State(state): State<AppState>, h: HeaderMap, Json(req
     require_admin(&state, &h).await?;
     username_ok(&req.username)?;
     password_ok(&req.password, &req.username)?;
-    let (username, email, pw, points) = (req.username.trim().to_string(), req.email, req.password, req.points);
+    if let Some(v) = req.vip_level { if !(0..=100).contains(&v) { return Err(bad("invalid_vip", "VIP 等级需在 0–100")); } }
+    let (username, email, pw, points, vip_level) = (req.username.trim().to_string(), req.email, req.password, req.points, req.vip_level.unwrap_or(0));
     let gname = if req.group_name.trim().is_empty() { "default".to_string() } else { req.group_name.trim().to_string() };
     db(&state, move |c| {
         let exists: i64 = c.query_row("SELECT COUNT(*) FROM users WHERE username=?1 COLLATE NOCASE", params![username], |r| r.get(0)).unwrap_or(0);
@@ -4380,7 +4388,7 @@ async fn admin_create_user(State(state): State<AppState>, h: HeaderMap, Json(req
         let gn: i64 = c.query_row("SELECT COUNT(*) FROM groups WHERE name=?1", params![gname], |r| r.get(0)).unwrap_or(0);
         if gn == 0 { return Err(bad("unknown_group", "分组不存在")); }
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
-        tx.execute("INSERT INTO users(username,email,password_hash,role,points,must_change,active,created_at,last_active,group_name) VALUES(?1,?2,?3,0,0,0,1,?4,?4,?5)", params![username, email, hash_password(&pw), now(), gname]).map_err(|e| {
+        tx.execute("INSERT INTO users(username,email,password_hash,role,points,must_change,active,created_at,last_active,group_name,vip_level) VALUES(?1,?2,?3,0,0,0,1,?4,?4,?5,?6)", params![username, email, hash_password(&pw), now(), gname, vip_level]).map_err(|e| {
             if e.to_string().contains("UNIQUE") { err(StatusCode::CONFLICT, "user_exists", "用户名已被占用，请更换") } else { internal("create") }
         })?;
         let uid = tx.last_insert_rowid();
@@ -4469,7 +4477,7 @@ async fn admin_platform(State(state): State<AppState>, h: HeaderMap) -> R<Json<s
 async fn admin_all_listings(State(state): State<AppState>, h: HeaderMap, Query(q): Query<ListQuery>) -> R<Json<serde_json::Value>> {
     require_admin(&state, &h).await?;
     let search = q.q.unwrap_or_default().trim().to_string();
-    let limit = q.limit.unwrap_or(1000).clamp(1, 10_000);
+    let limit = q.limit.unwrap_or(100).clamp(1, 10_000);
     rdb(&state, move |c| {
         let mut stmt = c.prepare("SELECT l.id,l.title,l.price,l.status,l.created_at,u.username,l.seller_id,l.model,COALESCE(l.usage,0),COALESCE(l.kind,'free') FROM listings l JOIN users u ON u.id=l.seller_id WHERE (?1='' OR instr(lower(l.title),lower(?1))>0 OR instr(lower(u.username),lower(?1))>0 OR instr(lower(l.model),lower(?1))>0 OR instr(lower(l.status),lower(?1))>0 OR CAST(l.id AS TEXT)=?1 OR CAST(l.seller_id AS TEXT)=?1) ORDER BY l.id DESC LIMIT ?2").map_err(|_| internal("q"))?;
         let rows = stmt.query_map(params![search, limit], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"title":r.get::<_,String>(1)?,"price":r.get::<_,i64>(2)?,"status":r.get::<_,String>(3)?,"created_at":r.get::<_,i64>(4)?,"seller":r.get::<_,String>(5)?,"seller_id":r.get::<_,i64>(6)?,"model":r.get::<_,String>(7)?,"usage":r.get::<_,i64>(8)?,"kind":r.get::<_,String>(9)?}))).map_err(|_| internal("q"))?;
