@@ -3211,36 +3211,44 @@ async fn admin_sync_channel_prices(State(state): State<AppState>, h: HeaderMap, 
     let gcount = groups.len();
     let (updated, skipped, changes) = db(&state, move |c| {
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
-        if !dry_run {
-            for (gname, gratio, desc) in &groups {
-                tx.execute("INSERT INTO groups(name,ratio,description,enabled) VALUES(?1,?2,?3,1) ON CONFLICT(name) DO UPDATE SET ratio=?2, description=COALESCE(NULLIF(?3,''), description)", params![gname, gratio, desc]).map_err(|_| internal("sync group"))?;
-            }
-        }
+        let bmap: std::collections::HashMap<String, Vec<String>> = {
+            let mut st = tx.prepare("SELECT upstream_model, model_id FROM model_bindings WHERE channel_id=?1").map_err(|_| internal("q"))?;
+            let it = st.query_map(params![id], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?))).map_err(|_| internal("q"))?;
+            let mut m: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+            for (up, mid) in it.filter_map(|x| x.ok()) { m.entry(up).or_default().push(mid); }
+            m
+        };
         let scale = |v: i64| -> i64 { if v > 0 { ((v as f64) * ratio).round().max(1.0) as i64 } else { 0 } };
         let mut updated = 0usize; let mut skipped = 0usize; let mut changes: Vec<serde_json::Value> = Vec::new();
+        let has_bindings = !bmap.is_empty();
         for p in &prices {
-            let row = c.query_row("SELECT input_price,output_price,cache_read_price,cache_write_price,cache_write_12h_price,per_call_price,COALESCE(billing_mode,'token') FROM models WHERE id=?1", params![p.name], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,String>(6)?))).ok();
-            let (oip, oop, ocr, ocw, oc12, opc, obm) = match row { Some(v) => v, None => { skipped += 1; continue; } };
-            let nip = if p.input > 0 { scale(p.input) } else { oip };
-            let nop = if p.output > 0 { scale(p.output) } else { oop };
-            let ncr = if p.cache_read > 0 { scale(p.cache_read) } else { ocr };
-            let ncw = if p.cache_write > 0 { scale(p.cache_write) } else { ocw };
-            let nc12 = if p.cache_write_12h > 0 { scale(p.cache_write_12h) } else { oc12 };
-            let npc = if p.per_call > 0 { scale(p.per_call) } else { opc };
-            let nbm = if p.billing_mode == "per_call" && npc > 0 { "per_call".to_string() } else if nip > 0 || nop > 0 { "token".to_string() } else { obm.clone() };
-            if nip == 0 && nop == 0 && npc == 0 { skipped += 1; continue; }
-            if nip == oip && nop == oop && ncr == ocr && ncw == ocw && nc12 == oc12 && npc == opc && nbm == obm {
-                if !dry_run { if let Some(d) = disc { tx.execute("UPDATE models SET discount=?1 WHERE id=?2", params![d, p.name]).map_err(|_| internal("sync discount"))?; } }
-                continue;
-            }
-            changes.push(serde_json::json!({"model":p.name,"input":[oip,nip],"output":[oop,nop],"cache_read":[ocr,ncr],"cache_write":[ocw,ncw],"cache_write_12h":[oc12,nc12],"per_call":[opc,npc],"billing_mode":[obm,nbm]}));
-            if !dry_run {
-                let tiers: Vec<serde_json::Value> = p.tiers.iter().map(|t| serde_json::json!({"name":t.name,"max_context":t.max_context,"input_price":scale(t.input_price),"output_price":scale(t.output_price),"cache_read_price":scale(t.cache_read_price),"cache_write_price":scale(t.cache_write_price),"cache_write_12h_price":scale(t.cache_write_12h_price)})).collect();
-                let tj = serde_json::to_string(&tiers).unwrap_or_else(|_| "[]".into());
-                tx.execute("UPDATE models SET input_price=?1, output_price=?2, cache_read_price=?3, cache_write_price=?4, cache_write_12h_price=?5, per_call_price=?6, billing_mode=?7, tiers=?8, currency='USD', minor_digits=0 WHERE id=?9", params![nip, nop, ncr, ncw, nc12, npc, nbm, tj, p.name]).map_err(|_| internal("update price"))?;
-                audit_price(&tx, admin, id, &p.name, "sync", oip, nip, oop, nop, ratio)?;
-                if let Some(d) = disc { tx.execute("UPDATE models SET discount=?1 WHERE id=?2", params![d, p.name]).map_err(|_| internal("sync discount"))?; }
-                updated += 1;
+            // 有绑定表的渠道只同步本渠道绑定的公开模型；未绑定的上游模型一律跳过，避免跨分区改价
+            let targets: Vec<String> = if has_bindings { bmap.get(&p.name).cloned().unwrap_or_default() } else { vec![p.name.clone()] };
+            if targets.is_empty() { skipped += 1; continue; }
+            for mid in &targets {
+                let row = c.query_row("SELECT input_price,output_price,cache_read_price,cache_write_price,cache_write_12h_price,per_call_price,COALESCE(billing_mode,'token') FROM models WHERE id=?1", params![mid], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,String>(6)?))).ok();
+                let (oip, oop, ocr, ocw, oc12, opc, obm) = match row { Some(v) => v, None => { skipped += 1; continue; } };
+                let nip = if p.input > 0 { scale(p.input) } else { oip };
+                let nop = if p.output > 0 { scale(p.output) } else { oop };
+                let ncr = if p.cache_read > 0 { scale(p.cache_read) } else { ocr };
+                let ncw = if p.cache_write > 0 { scale(p.cache_write) } else { ocw };
+                let nc12 = if p.cache_write_12h > 0 { scale(p.cache_write_12h) } else { oc12 };
+                let npc = if p.per_call > 0 { scale(p.per_call) } else { opc };
+                let nbm = if p.billing_mode == "per_call" && npc > 0 { "per_call".to_string() } else if nip > 0 || nop > 0 { "token".to_string() } else { obm.clone() };
+                if nip == 0 && nop == 0 && npc == 0 { skipped += 1; continue; }
+                if nip == oip && nop == oop && ncr == ocr && ncw == ocw && nc12 == oc12 && npc == opc && nbm == obm {
+                    if !dry_run { if let Some(d) = disc { tx.execute("UPDATE models SET discount=?1 WHERE id=?2", params![d, mid]).map_err(|_| internal("sync discount"))?; } }
+                    continue;
+                }
+                changes.push(serde_json::json!({"model":mid,"upstream":p.name,"input":[oip,nip],"output":[oop,nop],"cache_read":[ocr,ncr],"cache_write":[ocw,ncw],"cache_write_12h":[oc12,nc12],"per_call":[opc,npc],"billing_mode":[obm,nbm]}));
+                if !dry_run {
+                    let tiers: Vec<serde_json::Value> = p.tiers.iter().map(|t| serde_json::json!({"name":t.name,"max_context":t.max_context,"input_price":scale(t.input_price),"output_price":scale(t.output_price),"cache_read_price":scale(t.cache_read_price),"cache_write_price":scale(t.cache_write_price),"cache_write_12h_price":scale(t.cache_write_12h_price)})).collect();
+                    let tj = serde_json::to_string(&tiers).unwrap_or_else(|_| "[]".into());
+                    tx.execute("UPDATE models SET input_price=?1, output_price=?2, cache_read_price=?3, cache_write_price=?4, cache_write_12h_price=?5, per_call_price=?6, billing_mode=?7, tiers=?8, currency='USD', minor_digits=0 WHERE id=?9", params![nip, nop, ncr, ncw, nc12, npc, nbm, tj, mid]).map_err(|_| internal("update price"))?;
+                    audit_price(&tx, admin, id, mid, "sync", oip, nip, oop, nop, ratio)?;
+                    if let Some(d) = disc { tx.execute("UPDATE models SET discount=?1 WHERE id=?2", params![d, mid]).map_err(|_| internal("sync discount"))?; }
+                    updated += 1;
+                }
             }
         }
         if !dry_run { tx.commit().map_err(|_| internal("commit"))?; }
@@ -3411,12 +3419,12 @@ async fn admin_channel_import(State(state): State<AppState>, h: HeaderMap, Path(
             let pub_id = pub_id.trim().to_string();
             if !model_name_ok(&pub_id) { unpriced.push(format!("{} (模型名无效)", mid)); continue; }
             kept.insert((pub_id.clone(), mid.clone()));
-            let (ip, op, cr, pc, bm, tj, gj) = match pmap.get(mid) {
+            let (ip, op, cr, cw, cw12, pc, bm, tj, gj) = match pmap.get(mid) {
                 Some(p) => {
                     let tiers: Vec<serde_json::Value> = p.tiers.iter().map(|t| serde_json::json!({"name":t.name,"max_context":t.max_context,"input_price":scale(t.input_price),"output_price":scale(t.output_price),"cache_read_price":scale(t.cache_read_price),"cache_write_price":scale(t.cache_write_price),"cache_write_12h_price":scale(t.cache_write_12h_price)})).collect();
-                    (scale(p.input), scale(p.output), scale(p.cache_read), scale(p.per_call), p.billing_mode.clone(), serde_json::to_string(&tiers).unwrap_or_else(|_| "[]".into()), serde_json::to_string(&p.enable_groups).unwrap_or_else(|_| "[]".into()))
+                    (scale(p.input), scale(p.output), scale(p.cache_read), scale(p.cache_write), scale(p.cache_write_12h), scale(p.per_call), p.billing_mode.clone(), serde_json::to_string(&tiers).unwrap_or_else(|_| "[]".into()), serde_json::to_string(&p.enable_groups).unwrap_or_else(|_| "[]".into()))
                 }
-                None => (0, 0, 0, 0, "token".to_string(), "[]".to_string(), "[]".to_string()),
+                None => (0, 0, 0, 0, 0, 0, "token".to_string(), "[]".to_string(), "[]".to_string()),
             };
             let groups_json = if req_groups.is_empty() { gj } else { serde_json::to_string(&req_groups).unwrap_or_else(|_| "[]".into()) };
             if ip <= 0 && op <= 0 && pc <= 0 { unpriced.push(mid.clone()); }
@@ -3426,7 +3434,7 @@ async fn admin_channel_import(State(state): State<AppState>, h: HeaderMap, Path(
             let prov = if vp != "Other" { vp } else { provider.clone() };
             if exists {
                 if req_update_prices {
-                    tx.execute("UPDATE models SET provider=CASE WHEN provider='' THEN ?1 ELSE provider END, input_price=?2, output_price=?3, cache_read_price=?4, per_call_price=?5, billing_mode=?6, tiers=?7, enable_groups=?8, category=CASE WHEN ?9='' THEN category ELSE ?9 END, currency='USD', minor_digits=0, enabled=CASE WHEN ?10=1 THEN 1 ELSE enabled END WHERE id=?11", params![prov, ip, op, cr, pc, bm, tj, groups_json, cat, req_enable as i64, pub_id]).map_err(|_| internal("update model"))?;
+                    tx.execute("UPDATE models SET provider=CASE WHEN provider='' THEN ?1 ELSE provider END, input_price=?2, output_price=?3, cache_read_price=?4, cache_write_price=?5, cache_write_12h_price=?6, per_call_price=?7, billing_mode=?8, tiers=?9, enable_groups=?10, category=CASE WHEN ?11='' THEN category ELSE ?11 END, currency='USD', minor_digits=0, enabled=CASE WHEN ?12=1 THEN 1 ELSE enabled END WHERE id=?13", params![prov, ip, op, cr, cw, cw12, pc, bm, tj, groups_json, cat, req_enable as i64, pub_id]).map_err(|_| internal("update model"))?;
                 } else if req_enable || !cat.is_empty() {
                     tx.execute("UPDATE models SET provider=CASE WHEN provider='' THEN ?1 ELSE provider END, category=CASE WHEN ?2='' THEN category ELSE ?2 END, enabled=CASE WHEN ?3=1 THEN 1 ELSE enabled END WHERE id=?4", params![prov, cat, req_enable as i64, pub_id]).map_err(|_| internal("update model"))?;
                 } else {
@@ -3434,7 +3442,7 @@ async fn admin_channel_import(State(state): State<AppState>, h: HeaderMap, Path(
                 }
                 updated += 1;
             } else {
-                tx.execute("INSERT INTO models(id,name,description,provider,input_price,output_price,currency,minor_digits,enabled,cache_read_price,tiers,enable_groups,billing_mode,per_call_price,category,discount) VALUES(?1,?1,'',?2,?3,?4,'USD',0,?5,?6,?7,?8,?9,?10,?11,0)", params![pub_id, prov, ip, op, req_enable as i64, cr, tj, groups_json, bm, pc, if cat.is_empty() { "通用".to_string() } else { cat.clone() }]).map_err(|_| internal("insert model"))?;
+                tx.execute("INSERT INTO models(id,name,description,provider,input_price,output_price,currency,minor_digits,enabled,cache_read_price,cache_write_price,cache_write_12h_price,tiers,enable_groups,billing_mode,per_call_price,category,discount) VALUES(?1,?1,'',?2,?3,?4,'USD',0,?5,?6,?7,?8,?9,?10,?11,?12,?13,0)", params![pub_id, prov, ip, op, req_enable as i64, cr, cw, cw12, tj, groups_json, bm, pc, if cat.is_empty() { "通用".to_string() } else { cat.clone() }]).map_err(|_| internal("insert model"))?;
                 imported += 1;
             }
             tx.execute("INSERT INTO model_bindings(model_id,channel_id,upstream_model,enabled,priority,created_at) VALUES(?1,?2,?3,1,?4,?5) ON CONFLICT(model_id,channel_id) DO UPDATE SET upstream_model=?3, enabled=1, priority=?4, missing_since=0", params![pub_id, id, mid, req_priority, now()]).map_err(|_| internal("bind model"))?;
@@ -3873,25 +3881,37 @@ async fn apply_plan_prices(state: &AppState, channel_id: i64, ratio: f64, filter
     let ratio = if ratio.is_finite() && ratio > 0.0 { ratio } else { 1.0 };
     let n = db(state, move |c| {
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
+        let bmap: std::collections::HashMap<String, Vec<String>> = {
+            let mut st = tx.prepare("SELECT upstream_model, model_id FROM model_bindings WHERE channel_id=?1").map_err(|_| internal("q"))?;
+            let it = st.query_map(params![channel_id], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?))).map_err(|_| internal("q"))?;
+            let mut m: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+            for (up, mid) in it.filter_map(|x| x.ok()) { m.entry(up).or_default().push(mid); }
+            m
+        };
         let scale = |v: i64| -> i64 { if v > 0 { ((v as f64) * ratio).round().max(1.0) as i64 } else { 0 } };
         let mut n = 0usize;
+        let has_bindings = !bmap.is_empty();
         for p in &prices {
-            if !f.is_empty() && p.name != f { continue; }
-            let row = c.query_row("SELECT input_price,output_price,cache_read_price,cache_write_price,cache_write_12h_price,per_call_price,COALESCE(billing_mode,'token') FROM models WHERE id=?1", params![p.name], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,String>(6)?))).ok();
-            let (oip, oop, ocr, ocw, oc12, opc, obm) = match row { Some(v) => v, None => continue };
-            let nip = if p.input > 0 { scale(p.input) } else { oip };
-            let nop = if p.output > 0 { scale(p.output) } else { oop };
-            let ncr = if p.cache_read > 0 { scale(p.cache_read) } else { ocr };
-            let ncw = if p.cache_write > 0 { scale(p.cache_write) } else { ocw };
-            let nc12 = if p.cache_write_12h > 0 { scale(p.cache_write_12h) } else { oc12 };
-            let npc = if p.per_call > 0 { scale(p.per_call) } else { opc };
-            if nip == 0 && nop == 0 && npc == 0 { continue; }
-            let nbm = if p.billing_mode == "per_call" && npc > 0 { "per_call".to_string() } else if nip > 0 || nop > 0 { "token".to_string() } else { obm };
-            let tiers: Vec<serde_json::Value> = p.tiers.iter().map(|t| serde_json::json!({"name":t.name,"max_context":t.max_context,"input_price":scale(t.input_price),"output_price":scale(t.output_price),"cache_read_price":scale(t.cache_read_price),"cache_write_price":scale(t.cache_write_price),"cache_write_12h_price":scale(t.cache_write_12h_price)})).collect();
-            let tj = serde_json::to_string(&tiers).unwrap_or_else(|_| "[]".into());
-            tx.execute("UPDATE models SET input_price=?1, output_price=?2, cache_read_price=?3, cache_write_price=?4, cache_write_12h_price=?5, per_call_price=?6, billing_mode=?7, tiers=?8, currency='USD', minor_digits=0 WHERE id=?9", params![nip, nop, ncr, ncw, nc12, npc, nbm, tj, p.name]).map_err(|_| internal("plan price"))?;
-            audit_price(&tx, 0, channel_id, &p.name, "plan", oip, nip, oop, nop, ratio)?;
-            n += 1;
+            let targets: Vec<String> = if has_bindings { bmap.get(&p.name).cloned().unwrap_or_default() } else { vec![p.name.clone()] };
+            if targets.is_empty() { continue; }
+            if !f.is_empty() && p.name != f && !targets.iter().any(|t| t == &f) { continue; }
+            for mid in &targets {
+                let row = c.query_row("SELECT input_price,output_price,cache_read_price,cache_write_price,cache_write_12h_price,per_call_price,COALESCE(billing_mode,'token') FROM models WHERE id=?1", params![mid], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,String>(6)?))).ok();
+                let (oip, oop, ocr, ocw, oc12, opc, obm) = match row { Some(v) => v, None => continue };
+                let nip = if p.input > 0 { scale(p.input) } else { oip };
+                let nop = if p.output > 0 { scale(p.output) } else { oop };
+                let ncr = if p.cache_read > 0 { scale(p.cache_read) } else { ocr };
+                let ncw = if p.cache_write > 0 { scale(p.cache_write) } else { ocw };
+                let nc12 = if p.cache_write_12h > 0 { scale(p.cache_write_12h) } else { oc12 };
+                let npc = if p.per_call > 0 { scale(p.per_call) } else { opc };
+                if nip == 0 && nop == 0 && npc == 0 { continue; }
+                let nbm = if p.billing_mode == "per_call" && npc > 0 { "per_call".to_string() } else if nip > 0 || nop > 0 { "token".to_string() } else { obm };
+                let tiers: Vec<serde_json::Value> = p.tiers.iter().map(|t| serde_json::json!({"name":t.name,"max_context":t.max_context,"input_price":scale(t.input_price),"output_price":scale(t.output_price),"cache_read_price":scale(t.cache_read_price),"cache_write_price":scale(t.cache_write_price),"cache_write_12h_price":scale(t.cache_write_12h_price)})).collect();
+                let tj = serde_json::to_string(&tiers).unwrap_or_else(|_| "[]".into());
+                tx.execute("UPDATE models SET input_price=?1, output_price=?2, cache_read_price=?3, cache_write_price=?4, cache_write_12h_price=?5, per_call_price=?6, billing_mode=?7, tiers=?8, currency='USD', minor_digits=0 WHERE id=?9", params![nip, nop, ncr, ncw, nc12, npc, nbm, tj, mid]).map_err(|_| internal("plan price"))?;
+                audit_price(&tx, 0, channel_id, mid, "plan", oip, nip, oop, nop, ratio)?;
+                n += 1;
+            }
         }
         tx.commit().map_err(|_| internal("commit"))?;
         Ok(n)
@@ -4345,13 +4365,14 @@ async fn admin_export_config(State(state): State<AppState>, h: HeaderMap) -> R<J
         let announcements: Vec<serde_json::Value> = c.prepare("SELECT title,content,level,pinned,enabled,created_at FROM announcements ORDER BY id").map_err(|_| internal("q"))?.query_map([], |r| Ok(serde_json::json!({"title":r.get::<_,String>(0)?,"content":r.get::<_,String>(1)?,"level":r.get::<_,String>(2)?,"pinned":r.get::<_,i64>(3)?==1,"enabled":r.get::<_,i64>(4)?==1,"created_at":r.get::<_,i64>(5)?}))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
         let plans: Vec<serde_json::Value> = c.prepare("SELECT p.channel_id,COALESCE(ch.name,''),p.model,p.ratio,p.interval_minutes,p.enabled FROM price_sync_plans p LEFT JOIN channels ch ON ch.id=p.channel_id ORDER BY p.id").map_err(|_| internal("q"))?.query_map([], |r| Ok(serde_json::json!({"channel_id":r.get::<_,i64>(0)?,"channel_name":r.get::<_,String>(1)?,"model":r.get::<_,String>(2)?,"ratio":r.get::<_,f64>(3)?,"interval_minutes":r.get::<_,i64>(4)?,"enabled":r.get::<_,i64>(5)?==1}))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
         let channels = export_channel_rows(c, &cipher);
+        let model_bindings: Vec<serde_json::Value> = c.prepare("SELECT b.model_id, COALESCE(ch.name,''), b.upstream_model, b.enabled, b.priority FROM model_bindings b LEFT JOIN channels ch ON ch.id=b.channel_id ORDER BY b.model_id, ch.name").map_err(|_| internal("q"))?.query_map([], |r| Ok(serde_json::json!({"model_id":r.get::<_,String>(0)?,"channel_name":r.get::<_,String>(1)?,"upstream_model":r.get::<_,String>(2)?,"enabled":r.get::<_,i64>(3)?==1,"priority":r.get::<_,i64>(4)?}))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
         let mut peers: Vec<serde_json::Value> = Vec::new();
         if let Ok(mut st) = c.prepare("SELECT name,base_url,enc_secret,enabled,created_at FROM peers ORDER BY name") {
             if let Ok(rows) = st.query_map([], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?, r.get::<_,String>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?))) {
                 for (name, base_url, enc_secret, enabled, created_at) in rows.flatten() { peers.push(serde_json::json!({"name":name,"base_url":base_url,"secret":decrypt(&cipher, &enc_secret).unwrap_or_default(),"enabled":enabled==1,"created_at":created_at})); }
             }
         }
-        Ok(serde_json::json!({"kind":"rust-gateway-config","version":1,"exported_at":now(),"settings":settings,"meta":meta,"groups":groups,"models":models,"channels":channels,"announcements":announcements,"price_sync_plans":plans,"peers":peers}))
+        Ok(serde_json::json!({"kind":"rust-gateway-config","version":1,"exported_at":now(),"settings":settings,"meta":meta,"groups":groups,"models":models,"channels":channels,"model_bindings":model_bindings,"announcements":announcements,"price_sync_plans":plans,"peers":peers}))
     }).await?;
     Ok(Json(v))
 }
@@ -4530,6 +4551,24 @@ async fn admin_import_config(State(state): State<AppState>, h: HeaderMap, Json(b
         if let Some(arr) = body.get("channels").and_then(|x| x.as_array()).take() {
             n_channels += import_channels_tx(&tx, &cipher, arr)?;
         }
+        // model -> channel bindings (source channels); channel matched by name, model must exist
+        let mut n_bindings = 0usize;
+        if let Some(arr) = body.get("model_bindings").and_then(|x| x.as_array()) {
+            for b in arr {
+                let mid = b.get("model_id").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                let cname = b.get("channel_name").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                let up = b.get("upstream_model").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                if mid.is_empty() || cname.is_empty() || up.is_empty() || mid.len() > 128 || up.len() > 128 { continue; }
+                let cid: Option<i64> = tx.query_row("SELECT id FROM channels WHERE name=?1 LIMIT 1", params![cname], |r| r.get(0)).ok();
+                let cid = match cid { Some(v) => v, None => continue };
+                let has_model: i64 = tx.query_row("SELECT COUNT(*) FROM models WHERE id=?1", params![mid], |r| r.get(0)).unwrap_or(0);
+                if has_model == 0 { continue; }
+                let enabled = b.get("enabled").and_then(|x| x.as_bool()).unwrap_or(true) as i64;
+                let prio = b.get("priority").and_then(|x| x.as_i64()).unwrap_or(0).clamp(-100000, 100000);
+                tx.execute("INSERT INTO model_bindings(model_id,channel_id,upstream_model,enabled,priority,missing_since,created_at) VALUES(?1,?2,?3,?4,?5,0,?6) ON CONFLICT(model_id,channel_id) DO UPDATE SET upstream_model=?3, enabled=?4, priority=?5, missing_since=0", params![mid, cid, up, enabled, prio, now()]).map_err(|_| internal("import binding"))?;
+                n_bindings += 1;
+            }
+        }
         // announcements (skip exact duplicates by title + created_at)
         if let Some(arr) = body.get("announcements").and_then(|x| x.as_array()) {
             for a in arr {
@@ -4578,7 +4617,7 @@ async fn admin_import_config(State(state): State<AppState>, h: HeaderMap, Json(b
             }
         }
         tx.commit().map_err(|_| internal("commit"))?;
-        Ok(serde_json::json!({"ok":true,"settings":n_settings,"meta":n_meta,"groups":n_groups,"models":n_models,"channels":n_channels,"announcements":n_ann,"plans":n_plans,"peers":n_peers}))
+        Ok(serde_json::json!({"ok":true,"settings":n_settings,"meta":n_meta,"groups":n_groups,"models":n_models,"channels":n_channels,"bindings":n_bindings,"announcements":n_ann,"plans":n_plans,"peers":n_peers}))
     }).await?;
     Ok(Json(out))
 }
