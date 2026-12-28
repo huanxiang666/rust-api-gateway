@@ -540,6 +540,13 @@ fn free_bonus_of(c: &Connection, uid: i64, window_start: i64) -> i64 {
 }
 fn free_quota_effective(c: &Connection, uid: i64, window_start: i64) -> i64 { free_plan_quota(c).saturating_add(free_bonus_of(c, uid, window_start)) }
 fn free_plan_models(c: &Connection) -> Vec<String> { serde_json::from_str::<Vec<String>>(&get_setting(c, "free_plan_models", "[]")).unwrap_or_default() }
+fn free_plan_aliases(c: &Connection) -> std::collections::HashMap<String, String> {
+    serde_json::from_str::<std::collections::HashMap<String, String>>(&get_setting(c, "free_plan_aliases", "{}")).unwrap_or_default()
+}
+// 匿名模型别名：对外 id/name 用别名，调用时再由别名解析回真实模型
+fn resolve_free_alias(c: &Connection, name: &str) -> Option<String> {
+    free_plan_aliases(c).into_iter().find(|(_, a)| a == name).map(|(real, _)| real)
+}
 fn free_window_start(hours: i64, t: i64) -> i64 { let w = hours.max(1) * 3600; t - t.rem_euclid(w) }
 fn mask_name(s: &str) -> String {
     let chars: Vec<char> = s.chars().collect();
@@ -2202,8 +2209,18 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
         let _ = db(&state, move |c| { c.execute("UPDATE users SET last_ip=?1 WHERE id=?2", params![ipc, uid]).map_err(|_| internal("last ip"))?; Ok(()) }).await;
     }
     let mut req: serde_json::Value = serde_json::from_slice(&body).map_err(|_| bad("bad_json", "请求体非 JSON"))?;
-    let model = req.get("model").and_then(|m| m.as_str()).unwrap_or("").to_string();
+    let mut model = req.get("model").and_then(|m| m.as_str()).unwrap_or("").to_string();
     if model.is_empty() { return Err(bad("missing_model", "缺少 model 字段")); }
+    // 匿名模型：请求里用别名，内部解析回真实模型
+    {
+        let mq = model.clone();
+        if let Some(real) = rdb(&state, move |c| Ok(resolve_free_alias(c, &mq))).await? {
+            if real != model {
+                if let Some(obj) = req.as_object_mut() { obj.insert("model".into(), serde_json::json!(real.clone())); }
+                model = real;
+            }
+        }
+    }
     if !model_limits.is_empty() {
         let allowed: Vec<&str> = model_limits.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
         if !allowed.iter().any(|m| *m == model) { return Err(err(StatusCode::FORBIDDEN, "model_not_allowed", "该令牌不允许调用此模型")); }
@@ -2398,8 +2415,14 @@ async fn proxy_generic(State(state): State<AppState>, req: axum::extract::Reques
     let query = uri.query().unwrap_or("").to_string();
     if method == axum::http::Method::GET && path == "/v1beta/models" {
         let data = rdb(&state, |c| {
+            let aliases = free_plan_aliases(c);
             let mut st = c.prepare("SELECT id,name FROM models WHERE enabled=1 ORDER BY id").map_err(|_| internal("q"))?;
-            let rows = st.query_map([], |r| Ok(serde_json::json!({"name":format!("models/{}", r.get::<_,String>(0)?), "displayName":r.get::<_,String>(1)?}))).map_err(|_| internal("q"))?;
+            let rows = st.query_map([], |r| {
+                let id: String = r.get(0)?;
+                let name: String = r.get(1)?;
+                let (id, name) = match aliases.get(&id) { Some(a) => (a.clone(), a.clone()), None => (id, name) };
+                Ok(serde_json::json!({"name":format!("models/{}", id), "displayName":name}))
+            }).map_err(|_| internal("q"))?;
             Ok(rows.filter_map(|x| x.ok()).collect::<Vec<_>>())
         }).await?;
         return Ok(Json(serde_json::json!({"models":data})).into_response());
@@ -2446,6 +2469,30 @@ async fn proxy_generic(State(state): State<AppState>, req: axum::extract::Reques
     }
     if query.split('&').any(|kv| kv == "stream=true" || kv == "stream=1") { stream = true; }
     if model.is_empty() { return Err(bad("missing_model", "缺少 model 字段或模型路径")); }
+    // 匿名模型：路径或请求体里的别名解析回真实模型
+    let mut path = path;
+    let mut body = body;
+    {
+        let mq = model.clone();
+        if let Some(real) = rdb(&state, move |c| Ok(resolve_free_alias(c, &mq))).await? {
+            if real != model {
+                if path.starts_with("/v1beta/models/") {
+                    let rest = path.trim_start_matches("/v1beta/models/");
+                    let suffix = rest.find(':').map(|i| rest[i..].to_string()).unwrap_or_default();
+                    path = format!("/v1beta/models/{}{}", real, suffix);
+                }
+                if ct_lower.contains("json") || body.first() == Some(&b'{') {
+                    if let Ok(mut v) = serde_json::from_slice::<serde_json::Value>(&body) {
+                        if v.get("model").is_some() {
+                            v["model"] = serde_json::Value::String(real.clone());
+                            if let Ok(nb) = serde_json::to_vec(&v) { body = axum::body::Bytes::from(nb); }
+                        }
+                    }
+                }
+                model = real;
+            }
+        }
+    }
     if !model_limits.is_empty() {
         let allowed: Vec<&str> = model_limits.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
         if !allowed.iter().any(|m| *m == model) { return Err(err(StatusCode::FORBIDDEN, "model_not_allowed", "该令牌不允许调用此模型")); }
@@ -2618,8 +2665,13 @@ fn official_models_json(c: &rusqlite::Connection, cutoff: i64) -> rusqlite::Resu
         let tiers: Vec<ModelTier> = serde_json::from_str::<Vec<ModelTier>>(&tj).unwrap_or_default().into_iter().map(|mut t| { t.input_price=apply_discount(t.input_price,disc); t.output_price=apply_discount(t.output_price,disc); t.cache_read_price=apply_discount(t.cache_read_price,disc); t.cache_write_price=apply_discount(t.cache_write_price,disc); t.cache_write_12h_price=apply_discount(t.cache_write_12h_price,disc); t }).collect();
         let (ut, ur) = umap.get(&id).copied().unwrap_or((0, 0));
         let channels = chmap.get(&id).cloned().unwrap_or_default();
+        let alias = free_plan_aliases(c).get(&id).cloned();
+        let (id, name, provider, desc, channels): (String, String, String, String, Vec<String>) = match alias {
+            Some(a) => (a.clone(), a, "匿名".to_string(), String::new(), Vec::new()),
+            None => (id, r.get::<_,String>(1)?, r.get::<_,String>(3)?, r.get::<_,String>(2)?, channels),
+        };
         Ok(serde_json::json!({
-            "id":id,"name":r.get::<_,String>(1)?,"description":r.get::<_,String>(2)?,"provider":r.get::<_,String>(3)?,
+            "id":id,"name":name,"description":desc,"provider":provider,
             "input_price_per_million":apply_discount(r.get::<_,i64>(4)?,disc),"output_price_per_million":apply_discount(r.get::<_,i64>(5)?,disc),"currency":r.get::<_,String>(6)?,"currency_minor_digits":r.get::<_,i64>(7)?,
             "cache_read_price":apply_discount(r.get::<_,i64>(8)?,disc),"cache_write_price":apply_discount(r.get::<_,i64>(9)?,disc),
             "offpeak_input_price":apply_discount(r.get::<_,i64>(10)?,disc),"offpeak_output_price":apply_discount(r.get::<_,i64>(11)?,disc),"offpeak_start":r.get::<_,i64>(12)?,"offpeak_end":r.get::<_,i64>(13)?,
@@ -2722,10 +2774,17 @@ async fn free_plan_public(State(state): State<AppState>, h: HeaderMap) -> R<Json
         let hours = free_plan_window_hours(c);
         let quota = free_plan_quota(c);
         let ids = free_plan_models(c);
+        let aliases = free_plan_aliases(c);
         let mut models = Vec::new();
         for id in &ids {
             if let Ok((name, desc, input, output, cache, pc, bm)) = c.query_row("SELECT name,COALESCE(description,''),input_price,output_price,cache_read_price,per_call_price,COALESCE(billing_mode,'token') FROM models WHERE id=?1 AND enabled=1", params![id], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,String>(6)?))) {
-                models.push(serde_json::json!({"id":id,"name":name,"description":desc,"input_price":input,"output_price":output,"cache_read_price":cache,"per_call_price":pc,"billing_mode":bm}));
+                // 匿名模型：对外只暴露别名（可调用），不暴露真实模型名/描述
+                let alias = aliases.get(id).cloned();
+                let (pub_id, pub_name, pub_desc) = match &alias {
+                    Some(a) => (a.clone(), a.clone(), String::new()),
+                    None => (id.clone(), name, desc),
+                };
+                models.push(serde_json::json!({"id":pub_id,"name":pub_name,"description":pub_desc,"alias":alias.is_some(),"input_price":input,"output_price":output,"cache_read_price":cache,"per_call_price":pc,"billing_mode":bm}));
             }
         }
         let ws = free_window_start(hours, now());
@@ -2735,21 +2794,46 @@ async fn free_plan_public(State(state): State<AppState>, h: HeaderMap) -> R<Json
         Ok(Json(serde_json::json!({"enabled":enabled,"window_hours":hours,"quota":quota,"bonus":bonus,"quota_effective":effective,"used":used,"remaining":(effective-used).max(0),"reset_at":ws+hours*3600,"models":models})))
     }).await
 }
-#[derive(Deserialize)] struct FreePlanReq { #[serde(default)] enabled: bool, #[serde(default)] window_hours: i64, #[serde(default)] quota: i64, #[serde(default)] models: Vec<String> }
+#[derive(Deserialize)] struct FreePlanReq { #[serde(default)] enabled: bool, #[serde(default)] window_hours: i64, #[serde(default)] quota: i64, #[serde(default)] models: Vec<String>, #[serde(default)] aliases: std::collections::HashMap<String, String> }
 async fn admin_free_plan_get(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
     require_admin(&state, &h).await?;
-    rdb(&state, |c| Ok(Json(serde_json::json!({"enabled":free_plan_enabled(c),"window_hours":free_plan_window_hours(c),"quota":free_plan_quota(c),"models":free_plan_models(c)})))).await
+    rdb(&state, |c| Ok(Json(serde_json::json!({"enabled":free_plan_enabled(c),"window_hours":free_plan_window_hours(c),"quota":free_plan_quota(c),"models":free_plan_models(c),"aliases":free_plan_aliases(c)})))).await
 }
 async fn admin_free_plan_save(State(state): State<AppState>, h: HeaderMap, Json(req): Json<FreePlanReq>) -> R<Json<Msg>> {
     require_admin(&state, &h).await?;
     if !(1..=720).contains(&req.window_hours) { return Err(bad("invalid_window", "窗口小时需在 1–720 之间")); }
     if !(0..=1_000_000_000_000).contains(&req.quota) { return Err(bad("invalid_quota", "额度无效")); }
+    // 别名校验：合法模型名、唯一、不与真实模型 id 冲突
+    let mut aliases: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for (mid, a) in &req.aliases {
+        let a = a.trim().to_string();
+        if a.is_empty() { continue; }
+        if !req.models.iter().any(|m| m == mid) { continue; }
+        if !model_name_ok(&a) { return Err(bad("invalid_alias", "匿名名称仅允许英文字母、数字与 . _ - : / @ +")); }
+        if !seen.insert(a.clone()) { return Err(bad("duplicate_alias", "匿名名称重复")); }
+        aliases.insert(mid.clone(), a);
+    }
+    {
+        let al = aliases.clone();
+        let hit_cnt: i64 = rdb(&state, move |c| {
+            let mut n = 0i64;
+            for (mid, a) in &al {
+                let hit: i64 = c.query_row("SELECT COUNT(*) FROM models WHERE id=?1 AND id<>?2", params![a, mid], |r| r.get(0)).unwrap_or(0);
+                n += hit;
+            }
+            Ok(n)
+        }).await?;
+        if hit_cnt > 0 { return Err(conflict("匿名名称与已有模型 ID 冲突，请换一个")); }
+    }
     let models = serde_json::to_string(&req.models).unwrap_or_else(|_| "[]".into());
+    let aliases_json = serde_json::to_string(&aliases).unwrap_or_else(|_| "{}".into());
     db(&state, move |c| {
         set_setting(c, "free_plan_enabled", if req.enabled { "1" } else { "0" }).map_err(|_| internal("set"))?;
         set_setting(c, "free_plan_window_hours", &req.window_hours.to_string()).map_err(|_| internal("set"))?;
         set_setting(c, "free_plan_quota", &req.quota.to_string()).map_err(|_| internal("set"))?;
         set_setting(c, "free_plan_models", &models).map_err(|_| internal("set"))?;
+        set_setting(c, "free_plan_aliases", &aliases_json).map_err(|_| internal("set"))?;
         Ok(())
     }).await?;
     Ok(ok_msg("免费额度已保存"))
