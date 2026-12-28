@@ -18,7 +18,7 @@ const ROLE_USER: i64 = 0;
 const ROLE_ADMIN: i64 = 1;
 const SESSION_TTL: Duration = Duration::from_secs(7 * 24 * 3600);
 const CAPTCHA_TTL: Duration = Duration::from_secs(300);
-const FEE_PERCENT: i64 = 10; // 平台加价百分比（活动 10%）：用户侧加价，商家按标价全额结算
+const FEE_PERCENT: i64 = 15; // 玩家市场平台加价默认 15%（用户侧加价，商家按标价全额结算），可用 meta marketplace_fee_pct 覆盖
 const FREE_LISTING_DAYS: i64 = 30;
 const FREE_LISTING_CAP: i64 = 10_000;
 const FREE_SELLER_CAP: i64 = 1000;
@@ -272,6 +272,7 @@ fn init_db(conn: &Connection) -> rusqlite::Result<()> {
         CREATE TABLE IF NOT EXISTS channels(id INTEGER PRIMARY KEY, name TEXT, provider TEXT, base_url TEXT, enc_key TEXT, models TEXT DEFAULT '[]', enabled INTEGER DEFAULT 1, created_at INTEGER, priority INTEGER DEFAULT 0, weight INTEGER DEFAULT 1, tag TEXT DEFAULT '');
         CREATE TABLE IF NOT EXISTS models(id TEXT PRIMARY KEY, name TEXT, description TEXT DEFAULT '', provider TEXT DEFAULT '', input_price INTEGER DEFAULT 0, output_price INTEGER DEFAULT 0, currency TEXT DEFAULT 'USD', minor_digits INTEGER DEFAULT 0, enabled INTEGER DEFAULT 1, cache_read_price INTEGER DEFAULT 0, cache_write_price INTEGER DEFAULT 0, offpeak_input_price INTEGER DEFAULT 0, offpeak_output_price INTEGER DEFAULT 0, offpeak_start INTEGER DEFAULT 0, offpeak_end INTEGER DEFAULT 0, cache_write_12h_price INTEGER DEFAULT 0, enable_groups TEXT DEFAULT '[]', tiers TEXT DEFAULT '[]', billing_mode TEXT DEFAULT 'token', per_call_price INTEGER DEFAULT 0, category TEXT DEFAULT '通用');
         CREATE TABLE IF NOT EXISTS free_usage(user_id INTEGER NOT NULL, window_start INTEGER NOT NULL, used INTEGER DEFAULT 0, PRIMARY KEY(user_id, window_start));
+        CREATE TABLE IF NOT EXISTS free_bonus(user_id INTEGER NOT NULL, window_start INTEGER NOT NULL, amount INTEGER DEFAULT 0, PRIMARY KEY(user_id, window_start));
         CREATE TABLE IF NOT EXISTS model_bindings(id INTEGER PRIMARY KEY, model_id TEXT NOT NULL, channel_id INTEGER NOT NULL, upstream_model TEXT NOT NULL, enabled INTEGER DEFAULT 1, priority INTEGER DEFAULT 0, missing_since INTEGER DEFAULT 0, created_at INTEGER DEFAULT 0, UNIQUE(model_id, channel_id));
         CREATE INDEX IF NOT EXISTS idx_bindings_model ON model_bindings(model_id);
         CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY, user_id INTEGER, delta INTEGER, balance_after INTEGER, kind TEXT, note TEXT DEFAULT '', ref INTEGER DEFAULT 0, created_at INTEGER);
@@ -501,6 +502,7 @@ fn record_relay(state: AppState, listing_id: i64, channel_id: i64, model: String
         }).await;
     });
 }
+fn marketplace_fee_pct(conn: &Connection) -> i64 { conn.query_row("SELECT value FROM meta WHERE key='marketplace_fee_pct'", [], |r| r.get::<_, String>(0)).ok().and_then(|s| s.parse::<i64>().ok()).unwrap_or(FEE_PERCENT).clamp(0, 100) }
 fn meta_get(conn: &Connection, key: &str) -> i64 {
     conn.query_row("SELECT value FROM meta WHERE key=?1", params![key], |r| r.get::<_, String>(0)).ok().and_then(|s| s.parse().ok()).unwrap_or(0)
 }
@@ -519,8 +521,8 @@ fn market_budget_cap(conn: &Connection) -> i64 {
 fn meta_set(conn: &Connection, key: &str, val: i64) -> rusqlite::Result<()> {
     conn.execute("INSERT INTO meta(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2", params![key, val.to_string()])?; Ok(())
 }
-fn referral_pct(conn: &Connection) -> i64 {
-    conn.query_row("SELECT value FROM meta WHERE key='referral_reward_pct'", [], |r| r.get::<_, String>(0)).ok().and_then(|s| s.parse::<i64>().ok()).unwrap_or(5).clamp(0, 100)
+fn referral_bp(conn: &Connection) -> i64 {
+    conn.query_row("SELECT value FROM meta WHERE key='referral_reward_bp'", [], |r| r.get::<_, String>(0)).ok().and_then(|s| s.parse::<i64>().ok()).unwrap_or(150).clamp(0, 10_000)
 }
 fn get_setting(conn: &Connection, key: &str, default: &str) -> String {
     conn.query_row("SELECT value FROM settings WHERE key=?1", params![key], |r| r.get::<_, String>(0)).unwrap_or_else(|_| default.to_string())
@@ -532,6 +534,11 @@ fn set_setting(conn: &Connection, key: &str, value: &str) -> rusqlite::Result<()
 fn free_plan_enabled(c: &Connection) -> bool { get_setting(c, "free_plan_enabled", "0") == "1" }
 fn free_plan_window_hours(c: &Connection) -> i64 { get_setting(c, "free_plan_window_hours", "5").parse().unwrap_or(5).clamp(1, 720) }
 fn free_plan_quota(c: &Connection) -> i64 { get_setting(c, "free_plan_quota", "0").parse().unwrap_or(0).max(0) }
+// 每用户每窗口的免费额度 = 全站基础额度 + 签到赠送的免费额度
+fn free_bonus_of(c: &Connection, uid: i64, window_start: i64) -> i64 {
+    c.query_row("SELECT COALESCE(amount,0) FROM free_bonus WHERE user_id=?1 AND window_start=?2", params![uid, window_start], |r| r.get(0)).unwrap_or(0)
+}
+fn free_quota_effective(c: &Connection, uid: i64, window_start: i64) -> i64 { free_plan_quota(c).saturating_add(free_bonus_of(c, uid, window_start)) }
 fn free_plan_models(c: &Connection) -> Vec<String> { serde_json::from_str::<Vec<String>>(&get_setting(c, "free_plan_models", "[]")).unwrap_or_default() }
 fn free_window_start(hours: i64, t: i64) -> i64 { let w = hours.max(1) * 3600; t - t.rem_euclid(w) }
 fn mask_name(s: &str) -> String {
@@ -544,22 +551,13 @@ fn mask_name(s: &str) -> String {
         _ => format!("{}***{}", chars[0], chars[chars.len()-1]),
     }
 }
-const CHECKIN_DEFAULT_JSON: &str = r#"{"enabled":false,"levels":[{"level":0,"name":"普通","min":10000,"max":50000},{"level":1,"name":"VIP 1","min":50000,"max":100000},{"level":2,"name":"VIP 2","min":100000,"max":200000},{"level":3,"name":"VIP 3","min":200000,"max":500000}]}"#;
-fn checkin_config(conn: &Connection) -> (bool, Vec<CheckinLevel>) {
+const CHECKIN_DEFAULT_JSON: &str = r#"{"enabled":false,"bonus":0}"#;
+fn checkin_config(conn: &Connection) -> (bool, i64) {
     let raw = get_setting(conn, "checkin_config", CHECKIN_DEFAULT_JSON);
-    let parsed = serde_json::from_str::<serde_json::Value>(&raw).unwrap_or_else(|_| serde_json::from_str(CHECKIN_DEFAULT_JSON).unwrap_or(serde_json::Value::Null));
+    let parsed = serde_json::from_str::<serde_json::Value>(&raw).unwrap_or(serde_json::Value::Null);
     let enabled = parsed.get("enabled").and_then(|v| v.as_bool()).unwrap_or(false);
-    let levels = parsed.get("levels").and_then(|v| v.as_array()).map(|arr| arr.iter().filter_map(|x| {
-        let level = x.get("level").and_then(|v| v.as_i64())?;
-        let name = x.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-        let min = x.get("min").and_then(|v| v.as_i64()).unwrap_or(0).max(0);
-        let max = x.get("max").and_then(|v| v.as_i64()).unwrap_or(min).max(min);
-        Some(CheckinLevel { level, name, min, max })
-    }).collect()).unwrap_or_default();
-    (enabled, levels)
-}
-fn checkin_range(levels: &[CheckinLevel], vip: i64) -> Option<(i64, i64, String)> {
-    levels.iter().find(|l| l.level == vip).or_else(|| levels.iter().find(|l| l.level == 0)).map(|l| (l.min, l.max, l.name.clone()))
+    let bonus = parsed.get("bonus").and_then(|v| v.as_i64()).unwrap_or(0).max(0);
+    (enabled, bonus)
 }
 fn parse_api_urls(raw: &str) -> Vec<String> {
     serde_json::from_str::<Vec<String>>(raw).unwrap_or_else(|_| raw.lines().map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect())
@@ -672,8 +670,7 @@ fn discount_ok(d: i64) -> bool { (0..=100).contains(&d) }
 #[derive(Deserialize)] struct PlayerListQuery { limit: Option<i64>, q: Option<String>, sort: Option<String> }
 #[derive(Deserialize)] struct FeaturedReq { listing_id: i64 }
 #[derive(Deserialize)] struct RechargeMethodReq { #[serde(default)] id: i64, name: String, #[serde(default)] kind: String, #[serde(default)] url: String, #[serde(default)] description: String, #[serde(default = "dflt_true")] enabled: bool, #[serde(default)] sort: i64 }
-#[derive(Serialize, Deserialize, Clone)] struct CheckinLevel { level: i64, #[serde(default)] name: String, min: i64, max: i64 }
-#[derive(Deserialize)] struct CheckinConfigReq { #[serde(default)] enabled: bool, #[serde(default)] levels: Vec<CheckinLevel> }
+#[derive(Deserialize)] struct CheckinConfigReq { #[serde(default)] enabled: bool, #[serde(default)] bonus: i64 }
 #[derive(Deserialize)] struct RangeQuery { start_timestamp: Option<i64>, end_timestamp: Option<i64> }
 #[derive(Serialize)] struct SessionResp { token: String, id: i64, username: String, role: i64, must_change: bool }
 #[derive(Serialize)] struct Msg { ok: bool, message: String }
@@ -995,8 +992,8 @@ async fn user_referral(State(state): State<AppState>, h: HeaderMap) -> R<Json<se
         let (referrer_id, referrer_name): (i64, String) = c.query_row("SELECT COALESCE(referred_by,0), COALESCE((SELECT username FROM users r WHERE r.id=users.referred_by),'') FROM users WHERE id=?1", params![uid], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| notfound("用户不存在"))?;
         let invited: i64 = c.query_row("SELECT COUNT(*) FROM users WHERE referred_by=?1", params![uid], |r| r.get(0)).unwrap_or(0);
         let earned: i64 = c.query_row("SELECT COALESCE(SUM(delta),0) FROM ledger WHERE user_id=?1 AND kind='referral_reward'", params![uid], |r| r.get(0)).unwrap_or(0);
-        let pct = referral_pct(c);
-        Ok(Json(serde_json::json!({"code":uid,"reward_pct":pct,"invited_count":invited,"reward_total":earned,"referrer_id":referrer_id,"referrer_name":referrer_name})))
+        let bp = referral_bp(c);
+        Ok(Json(serde_json::json!({"code":uid,"reward_pct":bp as f64 / 100.0,"reward_bp":bp,"invited_count":invited,"reward_total":earned,"referrer_id":referrer_id,"referrer_name":referrer_name})))
     }).await
 }
 async fn user_transfer(State(state): State<AppState>, h: HeaderMap, Json(req): Json<TransferReq>) -> R<Json<Msg>> {
@@ -1024,14 +1021,14 @@ async fn admin_adjust_points(State(state): State<AppState>, h: HeaderMap, Path(i
         let kind = if delta > 0 { "admin_grant" } else { "admin_deduct" };
         add_ledger(&tx, id, delta, kind, &note, 0)?;
         if delta > 0 && referred_by > 0 && referred_by != id {
-            let pct = referral_pct(&tx);
-            if pct > 0 {
-                let reward = delta.saturating_mul(pct) / 100;
+            let bp = referral_bp(&tx);
+            if bp > 0 {
+                let reward = delta.saturating_mul(bp) / 10_000;
                 if reward > 0 {
                     let inviter: Option<(String, i64, i64)> = tx.query_row("SELECT username,active,COALESCE(banned_until,0) FROM users WHERE id=?1", params![referred_by], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).ok();
                     if let Some((_inv_name, active, banned)) = inviter {
                         if active == 1 && banned <= now() {
-                            let memo = format!("推广奖励：{} 充值 ${:.2} 的 {}%", username, delta as f64 / 1_000_000.0, pct);
+                            let memo = format!("推广奖励：{} 充值 ${:.2} 的 {:.2}%", username, delta as f64 / 1_000_000.0, bp as f64 / 100.0);
                             add_ledger(&tx, referred_by, reward, "referral_reward", &memo, id)?;
                         }
                     }
@@ -1115,14 +1112,14 @@ async fn user_cdk_redeem(State(state): State<AppState>, h: HeaderMap, Json(req):
         add_ledger(&tx, uid, amount, "cdk_recharge", "CDK 充值", id)?;
         let (username, referred_by): (String, i64) = tx.query_row("SELECT username,COALESCE(referred_by,0) FROM users WHERE id=?1", params![uid], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| notfound("用户不存在"))?;
         if referred_by > 0 && referred_by != uid {
-            let pct = referral_pct(&tx);
-            if pct > 0 {
-                let reward = amount.saturating_mul(pct) / 100;
+            let bp = referral_bp(&tx);
+            if bp > 0 {
+                let reward = amount.saturating_mul(bp) / 10_000;
                 if reward > 0 {
                     let inviter: Option<(String, i64, i64)> = tx.query_row("SELECT username,active,COALESCE(banned_until,0) FROM users WHERE id=?1", params![referred_by], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).ok();
                     if let Some((_inv_name, active, banned)) = inviter {
                         if active == 1 && banned <= now() {
-                            let memo = format!("推广奖励：{} 充值 ${:.2} 的 {}%", username, amount as f64 / 1_000_000.0, pct);
+                            let memo = format!("推广奖励：{} 充值 ${:.2} 的 {:.2}%", username, amount as f64 / 1_000_000.0, bp as f64 / 100.0);
                             add_ledger(&tx, referred_by, reward, "referral_reward", &memo, uid)?;
                         }
                     }
@@ -1185,67 +1182,54 @@ async fn user_checkin_status(State(state): State<AppState>, h: HeaderMap) -> R<J
     let uid = require_user(&state, &h).await?;
     rdb(&state, move |c| {
         let (points, vip): (i64, i64) = c.query_row("SELECT points,COALESCE(vip_level,0) FROM users WHERE id=?1", params![uid], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| notfound("用户不存在"))?;
-        let (enabled, levels) = checkin_config(c);
-        let (min, max, name) = checkin_range(&levels, vip).unwrap_or((0, 0, String::new()));
+        let (enabled, bonus) = checkin_config(c);
         let day = now() / 86400;
         let row: Option<(i64, i64)> = c.query_row("SELECT amount,created_at FROM checkin_logs WHERE user_id=?1 AND day=?2", params![uid, day], |r| Ok((r.get(0)?, r.get(1)?))).ok();
+        let ws = free_window_start(free_plan_window_hours(c), now());
+        let bonus_now = free_bonus_of(c, uid, ws);
         Ok(Json(serde_json::json!({
-            "enabled":enabled,"vip_level":vip,"vip_name":name,"min":min,"max":max,"points":points,
-            "checked_in":row.is_some(),"last_amount":row.map(|x| x.0).unwrap_or(0),"last_at":row.map(|x| x.1).unwrap_or(0),
-            "levels":levels
+            "enabled":enabled,"vip_level":vip,"points":points,"bonus":bonus,"free_bonus":bonus_now,
+            "window_hours":free_plan_window_hours(c),"reset_at":ws + free_plan_window_hours(c) * 3600,
+            "checked_in":row.is_some(),"last_amount":row.map(|x| x.0).unwrap_or(0),"last_at":row.map(|x| x.1).unwrap_or(0)
         })))
     }).await
 }
 async fn user_checkin(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
     let uid = require_user(&state, &h).await?;
     let out = db(&state, move |c| {
-        let (points, vip): (i64, i64) = c.query_row("SELECT points,COALESCE(vip_level,0) FROM users WHERE id=?1", params![uid], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| notfound("用户不存在"))?;
-        let (enabled, levels) = checkin_config(c);
+        let points: i64 = c.query_row("SELECT points FROM users WHERE id=?1", params![uid], |r| r.get(0)).map_err(|_| notfound("用户不存在"))?;
+        let (enabled, bonus) = checkin_config(c);
         if !enabled { return Err(bad("checkin_disabled", "签到功能暂未开启")); }
-        let (min, max, _name) = checkin_range(&levels, vip).ok_or_else(|| bad("checkin_no_level", "当前 VIP 等级未配置签到额度"))?;
-        if max < min || max <= 0 { return Err(bad("checkin_bad_range", "签到额度配置无效")); }
+        if bonus <= 0 { return Err(bad("checkin_no_bonus", "签到赠送额度未配置")); }
         let day = now() / 86400;
         let exists: i64 = c.query_row("SELECT COUNT(*) FROM checkin_logs WHERE user_id=?1 AND day=?2", params![uid, day], |r| r.get(0)).unwrap_or(0);
         if exists > 0 { return Err(conflict("今日已签到，明天再来")); }
-        let r = rand_bytes(8);
-        let x = u64::from_le_bytes([r[0],r[1],r[2],r[3],r[4],r[5],r[6],r[7]]);
-        let span = (max - min + 1).max(1) as u64;
-        let amount = min + (x % span) as i64;
+        let ws = free_window_start(free_plan_window_hours(c), now());
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
-        let n = tx.execute("INSERT OR IGNORE INTO checkin_logs(user_id,day,amount,vip_level,created_at) VALUES(?1,?2,?3,?4,?5)", params![uid, day, amount, vip, now()]).map_err(|_| internal("checkin log"))?;
+        let n = tx.execute("INSERT OR IGNORE INTO checkin_logs(user_id,day,amount,vip_level,created_at) VALUES(?1,?2,?3,0,?4)", params![uid, day, bonus, now()]).map_err(|_| internal("checkin log"))?;
         if n == 0 { return Err(conflict("今日已签到，明天再来")); }
-        add_ledger(&tx, uid, amount, "checkin", &format!("每日签到 · {} 级", vip), 0)?;
+        tx.execute("INSERT INTO free_bonus(user_id,window_start,amount) VALUES(?1,?2,?3) ON CONFLICT(user_id,window_start) DO UPDATE SET amount=amount+?3", params![uid, ws, bonus]).map_err(|_| internal("checkin bonus"))?;
         tx.commit().map_err(|_| internal("commit"))?;
-        let bal: i64 = c.query_row("SELECT points FROM users WHERE id=?1", params![uid], |r| r.get(0)).unwrap_or(points);
-        Ok(serde_json::json!({"ok":true,"amount":amount,"points":bal,"vip_level":vip,"message":"签到成功"}))
+        let total = free_bonus_of(c, uid, ws);
+        Ok(serde_json::json!({"ok":true,"amount":bonus,"points":points,"free_bonus":total,"message":"签到成功，已赠送免费额度"}))
     }).await?;
     Ok(Json(out))
 }
 async fn admin_checkin_get(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
     require_admin(&state, &h).await?;
     rdb(&state, |c| {
-        let (enabled, levels) = checkin_config(c);
-        Ok(Json(serde_json::json!({"enabled":enabled,"levels":levels})))
+        let (enabled, bonus) = checkin_config(c);
+        Ok(Json(serde_json::json!({"enabled":enabled,"bonus":bonus})))
     }).await
 }
 async fn admin_checkin_save(State(state): State<AppState>, h: HeaderMap, Json(req): Json<CheckinConfigReq>) -> R<Json<Msg>> {
     require_admin(&state, &h).await?;
-    if req.levels.len() > 20 { return Err(bad("invalid_levels", "VIP 等级最多 20 个")); }
-    let mut seen = std::collections::HashSet::new();
-    let mut levels = Vec::new();
-    for l in req.levels {
-        if l.level < 0 || l.level > 100 { return Err(bad("invalid_level", "VIP 等级需在 0–100")); }
-        if !seen.insert(l.level) { return Err(bad("duplicate_level", "VIP 等级重复")); }
-        if l.name.len() > 40 { return Err(bad("invalid_name", "等级名称过长")); }
-        if l.min < 0 || l.min > 100_000_000 || l.max < l.min || l.max > 100_000_000 { return Err(bad("invalid_range", "签到额度需在 0–100 美元且上限不低于下限")); }
-        levels.push(CheckinLevel { level: l.level, name: l.name.trim().to_string(), min: l.min, max: l.max });
-    }
-    if req.enabled && levels.is_empty() { return Err(bad("invalid_levels", "开启签到时至少配置一个 VIP 等级")); }
-    levels.sort_by_key(|l| l.level);
-    let cfg = serde_json::json!({"enabled":req.enabled,"levels":levels});
+    if req.bonus < 0 || req.bonus > 100_000_000 { return Err(bad("invalid_bonus", "签到赠送额度需在 0–100 美元")); }
+    if req.enabled && req.bonus <= 0 { return Err(bad("invalid_bonus", "开启签到时需设置大于 0 的赠送额度")); }
+    let cfg = serde_json::json!({"enabled":req.enabled,"bonus":req.bonus});
     let raw = serde_json::to_string(&cfg).map_err(|_| internal("json"))?;
     db(&state, move |c| { set_setting(c, "checkin_config", &raw).map_err(|_| internal("save checkin"))?; Ok(()) }).await?;
-    Ok(ok_msg("签到与 VIP 配置已保存"))
+    Ok(ok_msg("签到配置已保存"))
 }
 
 // ---------- marketplace: official (buyout) + free (relay channels) ----------
@@ -1288,12 +1272,13 @@ async fn market_official_list(State(state): State<AppState>) -> R<Json<serde_jso
             Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"title":r.get::<_,String>(1)?,"base_url":r.get::<_,String>(2)?,"models":r.get::<_,String>(3)?,"usage":r.get::<_,i64>(4)?,"created_at":r.get::<_,i64>(5)?,"seller":r.get::<_,String>(6)?,"requests_24h":n,"success_rate":if n>0{Some(ok as f64/n as f64)}else{None}}))
         }).map_err(|_| internal("q"))?;
         let data: Vec<_> = rows.filter_map(|x| x.ok()).collect();
-        Ok(Json(serde_json::json!({"data":data,"total":data.len(),"fee_percent":FEE_PERCENT,"metered":true})))
+        Ok(Json(serde_json::json!({"data":data,"total":data.len(),"fee_percent":marketplace_fee_pct(c),"metered":true})))
     }).await
 }
 async fn market_free_list(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
     rdb(&state, |c| {
         if !player_market_open(c) { return Err(bad("player_market_closed", "玩家市场已关闭")); }
+        let fee = marketplace_fee_pct(c);
         let cut = now() - 86400;
         let mut stmt = c.prepare("SELECT l.id,l.title,l.base_url,l.model,l.usage,l.expires_at,l.created_at,u.username,COALESCE(l.input_price,0),COALESCE(l.output_price,0),COALESCE(h.ok,0),COALESCE(h.n,0),COALESCE(l.cache_read_price,0),COALESCE(l.billing_mode,'token'),COALESCE(l.per_call_price,0),COALESCE(l.offpeak_input_price,0),COALESCE(l.offpeak_output_price,0),COALESCE(l.offpeak_start,0),COALESCE(l.offpeak_end,0),COALESCE(l.likes,0),COALESCE(l.dislikes,0),COALESCE(u.shop_enabled,1),COALESCE(u.deposit,0),COALESCE(l.discount,0),l.seller_id FROM listings l JOIN users u ON u.id=l.seller_id LEFT JOIN (SELECT listing_id,SUM(ok) ok,COUNT(*) n FROM relay_events WHERE created_at>=?1 GROUP BY listing_id) h ON h.listing_id=l.id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?2 AND COALESCE(u.shop_enabled,1)=1 ORDER BY l.usage DESC, l.id DESC LIMIT ?3").map_err(|_| internal("q"))?;
         let rows = stmt.query_map(params![cut, now(), FREE_LISTING_CAP], |r| {
@@ -1302,12 +1287,14 @@ async fn market_free_list(State(state): State<AppState>) -> R<Json<serde_json::V
             let likes: i64 = r.get(19)?; let dislikes: i64 = r.get(20)?; let disc: i64 = r.get(23)?;
             let username: String = r.get(7)?;
             let good = if likes + dislikes > 0 { Some(likes as f64 / (likes + dislikes) as f64) } else { None };
+            // 展示给猎户的始终是平台加价后的到手价（= 商家标价 × (100+fee)/100），商家结算仍按标价全额。
+            let pw = |v: i64| -> i64 { if v > 0 { ((apply_discount(v, disc) as f64) * (100 + fee) as f64 / 100.0).round() as i64 } else { 0 } };
             Ok(serde_json::json!({
                 "id":id,"code":format!("F{}-{}", created, id),"title":r.get::<_,String>(1)?,"base_url":r.get::<_,String>(2)?,"model":r.get::<_,String>(3)?,
                 "usage":r.get::<_,i64>(4)?,"expires_at":r.get::<_,i64>(5)?,"created_at":created,"seller":mask_name(&username),"seller_id":r.get::<_,i64>(24)?,
-                "input_price":apply_discount(r.get::<_,i64>(8)?,disc),"output_price":apply_discount(r.get::<_,i64>(9)?,disc),"requests_24h":n,"success_rate":if n>0{Some(ok as f64/n as f64)}else{None},
-                "cache_read_price":apply_discount(r.get::<_,i64>(12)?,disc),"billing_mode":r.get::<_,String>(13)?,"per_call_price":apply_discount(r.get::<_,i64>(14)?,disc),
-                "offpeak_input_price":apply_discount(r.get::<_,i64>(15)?,disc),"offpeak_output_price":apply_discount(r.get::<_,i64>(16)?,disc),"offpeak_start":r.get::<_,i64>(17)?,"offpeak_end":r.get::<_,i64>(18)?,
+                "input_price":pw(r.get::<_,i64>(8)?),"output_price":pw(r.get::<_,i64>(9)?),"requests_24h":n,"success_rate":if n>0{Some(ok as f64/n as f64)}else{None},
+                "cache_read_price":pw(r.get::<_,i64>(12)?),"billing_mode":r.get::<_,String>(13)?,"per_call_price":pw(r.get::<_,i64>(14)?),
+                "offpeak_input_price":pw(r.get::<_,i64>(15)?),"offpeak_output_price":pw(r.get::<_,i64>(16)?),"offpeak_start":r.get::<_,i64>(17)?,"offpeak_end":r.get::<_,i64>(18)?,
                 "likes":likes,"dislikes":dislikes,"good_rate":good,"shop_enabled":r.get::<_,i64>(21)?==1,"deposit":r.get::<_,i64>(22)?,"discount":r.get::<_,i64>(23)?
             }))
         }).map_err(|_| internal("q"))?;
@@ -1714,7 +1701,7 @@ async fn free_plan_covers(state: &AppState, uid: i64, model: &str) -> bool {
         if !free_plan_models(c).iter().any(|m| m == &mq) { return Ok(false); }
         let ws = free_window_start(free_plan_window_hours(c), now());
         let used: i64 = c.query_row("SELECT COALESCE(used,0) FROM free_usage WHERE user_id=?1 AND window_start=?2", params![uid, ws], |r| r.get(0)).unwrap_or(0);
-        Ok(used < free_plan_quota(c))
+        Ok(used < free_quota_effective(c, uid, ws))
     }).await.unwrap_or(false)
 }
 async fn estimate_hold(state: &AppState, model: &str, listing: Option<(i64, i64)>, prompt: u64, max_tokens: u64) -> i64 {
@@ -1743,10 +1730,10 @@ async fn estimate_hold(state: &AppState, model: &str, listing: Option<(i64, i64)
                 }
             }
         }
-        Ok((per_call, ip, op, cpr, cpw, cp12, off_in, off_out, off_start, off_end, discount))
-    }).await.unwrap_or((0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100));
-    let (per_call, ip, op, cpr, cpw, cp12, off_in, off_out, _os, _oe, discount) = vals;
-    let upl = |v: i64| if lq.is_some() { v.saturating_mul(100 + FEE_PERCENT) / 100 } else { v };
+        Ok((per_call, ip, op, cpr, cpw, cp12, off_in, off_out, off_start, off_end, discount, marketplace_fee_pct(c)))
+    }).await.unwrap_or((0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, FEE_PERCENT));
+    let (per_call, ip, op, cpr, cpw, cp12, off_in, off_out, _os, _oe, discount, fee_pct) = vals;
+    let upl = |v: i64| if lq.is_some() { v.saturating_mul(100 + fee_pct) / 100 } else { v };
     if per_call > 0 { return upl(apply_discount(per_call, discount).max(1)); }
     let ps = PriceSet { input: ip, output: op, cache_read: cpr, cache_write: cpw, cache_write_12h: cp12, off_in, off_out, off_start: 0, off_end: 0 };
     let u = Usage { prompt, completion: max_tokens, cached: 0, cache_write: 0, cache_write_12h: 0 };
@@ -1812,16 +1799,17 @@ async fn settle_usage(state: AppState, uid: i64, key_id: i64, model: String, lis
         let bal: i64 = c.query_row("SELECT points FROM users WHERE id=?1", params![uid], |r| r.get(0)).unwrap_or(0);
         // 免费额度计划：命中列表且窗口内仍有余量时，本次不扣余额，只累计免费额度用量。
         let mut free_charged = false;
-        if listing.is_none() && uid > 0 && free_plan_enabled(c) && free_plan_quota(c) > 0 && free_plan_models(c).iter().any(|m| m == &model) {
+        if listing.is_none() && uid > 0 && free_plan_enabled(c) && free_plan_models(c).iter().any(|m| m == &model) {
             let ws = free_window_start(free_plan_window_hours(c), now());
             let used: i64 = c.query_row("SELECT COALESCE(used,0) FROM free_usage WHERE user_id=?1 AND window_start=?2", params![uid, ws], |r| r.get(0)).unwrap_or(0);
-            if used < free_plan_quota(c) {
+            if used < free_quota_effective(c, uid, ws) {
                 free_charged = true;
                 let _ = c.execute("INSERT INTO free_usage(user_id,window_start,used) VALUES(?1,?2,?3) ON CONFLICT(user_id,window_start) DO UPDATE SET used=used+?3", params![uid, ws, cost.max(0)]);
             }
         }
-        // 玩家市场：用户侧按 (100 + FEE_PERCENT)% 结算，商家按标价全额到手；官方模型不加价。
-        let marked = if listing.is_some() { cost.saturating_mul(100 + FEE_PERCENT) / 100 } else { cost };
+        // 玩家市场：用户侧按 (100 + 平台加价)% 结算，商家按标价全额到手；官方模型不加价。默认 15%，可由 meta marketplace_fee_pct 覆盖。
+        let fee_pct = marketplace_fee_pct(c);
+        let marked = if listing.is_some() { cost.saturating_mul(100 + fee_pct) / 100 } else { cost };
         // The hold is only a reservation, never a cap on the real cost: release it and charge
         // the actual metered amount, bounded by the balance the user will have after release.
         let charge = if free_charged { 0 } else { marked.min(bal.saturating_add(hold).max(0)) };
@@ -1834,7 +1822,7 @@ async fn settle_usage(state: AppState, uid: i64, key_id: i64, model: String, lis
         tx.execute("UPDATE api_keys SET quota_used=quota_used+?1, last_used_at=?2 WHERE id=?3", params![charge, now(), key_id]).map_err(|_| internal("key usage"))?;
         if let Some((lid, seller)) = listing {
             let seller_alive: i64 = if seller > 0 { c.query_row("SELECT COUNT(*) FROM users WHERE id=?1", params![seller], |r| r.get(0)).unwrap_or(0) } else { 0 };
-            let seller_gets = if seller_alive > 0 { charge * 100 / (100 + FEE_PERCENT) } else { 0 };
+            let seller_gets = if seller_alive > 0 { charge * 100 / (100 + fee_pct) } else { 0 };
             if seller_gets > 0 { add_ledger(&tx, seller, seller_gets, "sale", &format!("中转售出 {}", model), lid)?; }
             let plat = meta_get(&tx, "platform_points") + (charge - seller_gets);
             meta_set(&tx, "platform_points", plat).map_err(|_| internal("meta"))?;
@@ -2644,18 +2632,20 @@ fn official_models_json(c: &rusqlite::Connection, cutoff: i64) -> rusqlite::Resu
 }
 fn player_models_json(c: &Connection, seller_id: i64, listing_id: i64, cutoff: i64) -> rusqlite::Result<Vec<serde_json::Value>> {
     let t = now();
+    let fee = marketplace_fee_pct(c);
     let mut stmt = c.prepare("SELECT l.id,l.model,l.title,u.id,u.username,COALESCE(l.input_price,0),COALESCE(l.output_price,0),COALESCE(l.cache_read_price,0),COALESCE(l.billing_mode,'token'),COALESCE(l.per_call_price,0),COALESCE(l.offpeak_input_price,0),COALESCE(l.offpeak_output_price,0),COALESCE(l.offpeak_start,0),COALESCE(l.offpeak_end,0),COALESCE(l.usage,0),(SELECT COALESCE(SUM(e.tokens),0) FROM relay_events e WHERE e.listing_id=l.id AND e.created_at>=?1),(SELECT COUNT(*) FROM relay_events e WHERE e.listing_id=l.id AND e.created_at>=?1),COALESCE(l.discount,0) FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.kind='free' AND l.status='active' AND l.expires_at>?2 AND COALESCE(u.shop_enabled,1)=1 AND (?3=0 OR l.seller_id=?3) AND (?4=0 OR l.id=?4) ORDER BY l.usage DESC, l.id DESC LIMIT 1000")?;
     let rows = stmt.query_map(params![cutoff, t, seller_id, listing_id], |r| {
         let model: String = r.get(1)?;
         let username: String = r.get(4)?;
         let disc: i64 = r.get(17)?;
+        let pw = |v: i64| -> i64 { if v > 0 { ((apply_discount(v, disc) as f64) * (100 + fee) as f64 / 100.0).round() as i64 } else { 0 } };
         Ok(serde_json::json!({
             "id":model,"model":model,"name":model,"description":r.get::<_,String>(2)?,"provider":mask_name(&username),
-            "input_price_per_million":apply_discount(r.get::<_,i64>(5)?,disc),"output_price_per_million":apply_discount(r.get::<_,i64>(6)?,disc),"currency":"USD","currency_minor_digits":0,
-            "cache_read_price":apply_discount(r.get::<_,i64>(7)?,disc),"cache_write_price":0,
-            "offpeak_input_price":apply_discount(r.get::<_,i64>(10)?,disc),"offpeak_output_price":apply_discount(r.get::<_,i64>(11)?,disc),"offpeak_start":r.get::<_,i64>(12)?,"offpeak_end":r.get::<_,i64>(13)?,
+            "input_price_per_million":pw(r.get::<_,i64>(5)?),"output_price_per_million":pw(r.get::<_,i64>(6)?),"currency":"USD","currency_minor_digits":0,
+            "cache_read_price":pw(r.get::<_,i64>(7)?),"cache_write_price":0,
+            "offpeak_input_price":pw(r.get::<_,i64>(10)?),"offpeak_output_price":pw(r.get::<_,i64>(11)?),"offpeak_start":r.get::<_,i64>(12)?,"offpeak_end":r.get::<_,i64>(13)?,
             "cache_write_12h_price":0,"enable_groups":[],"tiers":[],
-            "billing_mode":r.get::<_,String>(8)?,"per_call_price":apply_discount(r.get::<_,i64>(9)?,disc),"category":"玩家","discount":disc,
+            "billing_mode":r.get::<_,String>(8)?,"per_call_price":pw(r.get::<_,i64>(9)?),"category":"玩家","discount":disc,
             "source":"player","seller":mask_name(&username),"seller_id":r.get::<_,i64>(3)?,"title":r.get::<_,String>(2)?,"listing_id":r.get::<_,i64>(0)?,
             "usage_30d":r.get::<_,i64>(15)?,"requests_30d":r.get::<_,i64>(16)?,"channels":[mask_name(&username)]
         }))
@@ -2711,12 +2701,13 @@ fn player_bundles_json(c: &Connection, limit: i64, q: &str, sort: &str) -> rusql
         let fp = r.get::<_, i64>(14)?;
         let fo = r.get::<_, i64>(15)?;
         let fpc = r.get::<_, i64>(17)?;
+        let pw = |v: i64| -> i64 { if v > 0 { ((apply_discount(v, disc) as f64) * (100 + marketplace_fee_pct(c)) as f64 / 100.0).round() as i64 } else { 0 } };
         Ok(serde_json::json!({
             "seller_id":r.get::<_,i64>(0)?,"seller":mask_name(&username),"seller_masked":mask_name(&username),
             "shop_enabled":r.get::<_,i64>(2)?==1,"deposit":r.get::<_,i64>(3)?,
             "featured_listing_id":r.get::<_,i64>(11)?,"featured_model":r.get::<_,String>(12)?,
             "featured_title":r.get::<_,String>(13)?,
-            "featured":{"listing_id":r.get::<_,i64>(11)?,"model":r.get::<_,String>(12)?,"title":r.get::<_,String>(13)?,"input_price":apply_discount(fp,disc),"output_price":apply_discount(fo,disc),"billing_mode":r.get::<_,String>(16)?,"per_call_price":apply_discount(fpc,disc)},
+            "featured":{"listing_id":r.get::<_,i64>(11)?,"model":r.get::<_,String>(12)?,"title":r.get::<_,String>(13)?,"input_price":pw(fp),"output_price":pw(fo),"billing_mode":r.get::<_,String>(16)?,"per_call_price":pw(fpc)},
             "models":r.get::<_,i64>(5)?,"tokens":r.get::<_,i64>(6)?,"usage":r.get::<_,i64>(6)?,
             "calls":calls,"success_calls":r.get::<_,i64>(8)?,"calls_24h":c24,
             "success_rate":if c24>0{Some(ok24 as f64/c24 as f64)}else{None}
@@ -2739,7 +2730,9 @@ async fn free_plan_public(State(state): State<AppState>, h: HeaderMap) -> R<Json
         }
         let ws = free_window_start(hours, now());
         let used: i64 = if uid > 0 { c.query_row("SELECT COALESCE(used,0) FROM free_usage WHERE user_id=?1 AND window_start=?2", params![uid, ws], |r| r.get(0)).unwrap_or(0) } else { 0 };
-        Ok(Json(serde_json::json!({"enabled":enabled,"window_hours":hours,"quota":quota,"used":used,"remaining":(quota-used).max(0),"reset_at":ws+hours*3600,"models":models})))
+        let bonus: i64 = if uid > 0 { free_bonus_of(c, uid, ws) } else { 0 };
+        let effective = quota.saturating_add(bonus);
+        Ok(Json(serde_json::json!({"enabled":enabled,"window_hours":hours,"quota":quota,"bonus":bonus,"quota_effective":effective,"used":used,"remaining":(effective-used).max(0),"reset_at":ws+hours*3600,"models":models})))
     }).await
 }
 #[derive(Deserialize)] struct FreePlanReq { #[serde(default)] enabled: bool, #[serde(default)] window_hours: i64, #[serde(default)] quota: i64, #[serde(default)] models: Vec<String> }
@@ -3639,7 +3632,7 @@ async fn admin_group_delete(State(state): State<AppState>, h: HeaderMap, Path(na
 }
 
 // ---------- site settings / metrics / model batch ----------
-#[derive(Deserialize)] struct ModelBatchReq { ids: Vec<String>, action: String, #[serde(default)] discount: Option<i64> }
+#[derive(Deserialize)] struct ModelBatchReq { ids: Vec<String>, action: String, #[serde(default)] discount: Option<i64>, #[serde(default)] ratio: Option<f64>, #[serde(default)] description: Option<String> }
 #[derive(Deserialize)] struct SiteReq { #[serde(default)] site_name: String, #[serde(default)] hero_title: String, #[serde(default)] hero_subtitle: String, #[serde(default)] seo_title: String, #[serde(default)] seo_description: String, #[serde(default)] seo_keywords: String, #[serde(default)] terms: String, #[serde(default)] api_base_urls: Vec<String>, #[serde(default)] site_name_en: String, #[serde(default)] hero_title_en: String, #[serde(default)] hero_subtitle_en: String, #[serde(default)] seo_title_en: String, #[serde(default)] seo_description_en: String, #[serde(default)] terms_en: String, #[serde(default)] download_links: String, #[serde(default)] download_links_en: String, #[serde(default)] season_theme: String, #[serde(default)] contact_info: String }
 #[derive(Deserialize)] struct LogoReq { #[serde(default)] data_url: String }
 
@@ -3647,11 +3640,21 @@ async fn admin_models_batch(State(state): State<AppState>, h: HeaderMap, Json(re
     require_admin(&state, &h).await?;
     if req.ids.is_empty() || req.ids.len() > 500 { return Err(bad("invalid_ids", "模型列表为空或过多")); }
     let action = req.action.clone();
-    if !["enable","disable","delete","discount"].contains(&action.as_str()) { return Err(bad("invalid_action", "未知批量操作")); }
+    if !["enable","disable","delete","discount","markup","description"].contains(&action.as_str()) { return Err(bad("invalid_action", "未知批量操作")); }
     let batch_discount = req.discount;
+    let batch_ratio = req.ratio;
+    let batch_desc = req.description.clone();
     if action == "discount" {
         let d = batch_discount.ok_or_else(|| bad("invalid_discount", "缺少减免比例"))?;
         if !discount_ok(d) { return Err(bad("invalid_discount", "减免需为 0–100")); }
+    }
+    if action == "markup" {
+        let r = batch_ratio.unwrap_or(0.0);
+        if !r.is_finite() || r <= 0.0 || r > 100.0 { return Err(bad("invalid_ratio", "统一倍率需在 0–100 之间")); }
+    }
+    if action == "description" {
+        let d = batch_desc.clone().unwrap_or_default();
+        if d.len() > 500 { return Err(bad("invalid_description", "模型描述过长")); }
     }
     let (done, skipped) = db(&state, move |c| {
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
@@ -3668,6 +3671,16 @@ async fn admin_models_batch(State(state): State<AppState>, h: HeaderMap, Json(re
                 "disable" => { tx.execute("UPDATE models SET enabled=0 WHERE id=?1", params![id]).map_err(|_| internal("batch"))?; done += 1; }
                 "discount" => {
                     tx.execute("UPDATE models SET discount=?1 WHERE id=?2", params![batch_discount.unwrap_or(0), id]).map_err(|_| internal("batch discount"))?; done += 1;
+                }
+                "markup" => {
+                    let r = batch_ratio.unwrap_or(1.0);
+                    let scale = |v: i64| -> i64 { if v > 0 { ((v as f64) * r).round().max(1.0) as i64 } else { 0 } };
+                    let row: (i64, i64, i64, i64, i64, i64, i64, i64) = tx.query_row("SELECT input_price,output_price,cache_read_price,cache_write_price,cache_write_12h_price,offpeak_input_price,offpeak_output_price,per_call_price FROM models WHERE id=?1", params![id], |x| Ok((x.get(0)?, x.get(1)?, x.get(2)?, x.get(3)?, x.get(4)?, x.get(5)?, x.get(6)?, x.get(7)?))).unwrap_or((0, 0, 0, 0, 0, 0, 0, 0));
+                    let (ip, op, cr, cw, cw12, oi, oo, pc) = (scale(row.0), scale(row.1), scale(row.2), scale(row.3), scale(row.4), scale(row.5), scale(row.6), scale(row.7));
+                    tx.execute("UPDATE models SET input_price=?1,output_price=?2,cache_read_price=?3,cache_write_price=?4,cache_write_12h_price=?5,offpeak_input_price=?6,offpeak_output_price=?7,per_call_price=?8 WHERE id=?9", params![ip, op, cr, cw, cw12, oi, oo, pc, id]).map_err(|_| internal("batch markup"))?; done += 1;
+                }
+                "description" => {
+                    tx.execute("UPDATE models SET description=?1 WHERE id=?2", params![batch_desc.clone().unwrap_or_default(), id]).map_err(|_| internal("batch description"))?; done += 1;
                 }
                 _ => {
                     let t = now();
@@ -3747,7 +3760,7 @@ async fn site_public(State(state): State<AppState>) -> R<Json<serde_json::Value>
             "api_base_urls": parse_api_urls(&get_setting(c,"api_base_urls","")),
             "season_theme": get_setting(c,"season_theme","auto"),
             "contact_info": get_setting(c,"contact_info",""),
-            "referral_reward_pct": referral_pct(c)
+            "referral_reward_pct": referral_bp(c) as f64 / 100.0
         })))
     }).await
 }
@@ -4012,13 +4025,14 @@ async fn admin_ops(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_
         let ledger: i64 = c.query_row("SELECT COUNT(*) FROM ledger", [], |r| r.get(0)).unwrap_or(0);
         Ok(Json(serde_json::json!({
             "spend_guard_pct":get("spend_guard_pct",50),"failure_fee_pct":get("failure_fee_pct",20),"default_markup_pct":get("default_markup_pct",20),"log_limit":get("log_limit",200000),
-            "default_key_concurrency":get("default_key_concurrency",0),"default_key_rpm":get("default_key_rpm",0),"default_ip_rpm":get("default_ip_rpm",0),"market_budget_cap":get("market_budget_cap",5000000),"retention_days":get("retention_days",60),"referral_reward_pct":get("referral_reward_pct",5),"ledger_limit":get("ledger_limit",100),"ledger_retention_days":get("ledger_retention_days",0),"player_market_enabled":get_setting(c,"player_market_enabled","1")!="0",
+            "default_key_concurrency":get("default_key_concurrency",0),"default_key_rpm":get("default_key_rpm",0),"default_ip_rpm":get("default_ip_rpm",0),"market_budget_cap":get("market_budget_cap",5000000),"retention_days":get("retention_days",60),"referral_reward_pct":referral_bp(c) as f64 / 100.0,"referral_reward_bp":referral_bp(c),"marketplace_fee_pct":marketplace_fee_pct(c),"ledger_limit":get("ledger_limit",100),"ledger_retention_days":get("ledger_retention_days",0),"player_market_enabled":get_setting(c,"player_market_enabled","1")!="0",
             "counts":{"bills":bills,"events":events,"ledger":ledger}
         })))
     }).await
 }
 fn dflt_ledger_limit() -> i64 { 100 }
-#[derive(Deserialize)] struct OpsReq { #[serde(default)] spend_guard_pct: i64, #[serde(default)] failure_fee_pct: i64, #[serde(default)] default_markup_pct: i64, #[serde(default)] log_limit: i64, #[serde(default)] default_key_concurrency: i64, #[serde(default)] default_key_rpm: i64, #[serde(default)] default_ip_rpm: i64, #[serde(default = "dflt_market_budget_cap")] market_budget_cap: i64, #[serde(default)] retention_days: i64, #[serde(default)] referral_reward_pct: i64, #[serde(default = "dflt_ledger_limit")] ledger_limit: i64, #[serde(default)] ledger_retention_days: i64, #[serde(default = "dflt_true")] player_market_enabled: bool }
+#[derive(Deserialize)] struct OpsReq { #[serde(default)] spend_guard_pct: i64, #[serde(default)] failure_fee_pct: i64, #[serde(default)] default_markup_pct: i64, #[serde(default)] log_limit: i64, #[serde(default)] default_key_concurrency: i64, #[serde(default)] default_key_rpm: i64, #[serde(default)] default_ip_rpm: i64, #[serde(default = "dflt_market_budget_cap")] market_budget_cap: i64, #[serde(default)] retention_days: i64, #[serde(default)] referral_reward_pct: f64, #[serde(default = "dflt_ledger_limit")] ledger_limit: i64, #[serde(default)] ledger_retention_days: i64, #[serde(default = "dflt_true")] player_market_enabled: bool, #[serde(default)] marketplace_fee_pct: Option<i64> }
+fn dflt_fee_pct() -> i64 { FEE_PERCENT }
 async fn admin_ops_save(State(state): State<AppState>, h: HeaderMap, Json(req): Json<OpsReq>) -> R<Json<Msg>> {
     require_admin(&state, &h).await?;
     if !(0..=500).contains(&req.spend_guard_pct) { return Err(bad("invalid_guard", "安全边界需在 0–500%")); }
@@ -4030,7 +4044,8 @@ async fn admin_ops_save(State(state): State<AppState>, h: HeaderMap, Json(req): 
     if !(0..=1_000_000).contains(&req.default_ip_rpm) { return Err(bad("invalid_ip_rpm", "IP RPM 需在 0–1,000,000（0=不限）")); }
     if !(0..=100_000_000).contains(&req.market_budget_cap) { return Err(bad("invalid_budget_cap", "玩家市场预算上限需在 0–100 美元（0=不限）")); }
     if !(0..=3650).contains(&req.retention_days) { return Err(bad("invalid_retention", "保留天数需在 0–3650（0=永久）")); }
-    if !(0..=100).contains(&req.referral_reward_pct) { return Err(bad("invalid_referral", "推广奖励比例需在 0–100%")); }
+    if !(0.0..=100.0).contains(&req.referral_reward_pct) || !req.referral_reward_pct.is_finite() { return Err(bad("invalid_referral", "推广奖励比例需在 0–100%")); }
+    if let Some(f) = req.marketplace_fee_pct { if !(0..=100).contains(&f) { return Err(bad("invalid_market_fee", "玩家市场加价比例需在 0–100%")); } }
     if !(1..=10_000).contains(&req.ledger_limit) { return Err(bad("invalid_ledger_limit", "流水显示上限需在 1–10000")); }
     if !(0..=3650).contains(&req.ledger_retention_days) { return Err(bad("invalid_ledger_retention", "流水保存天数需在 0–3650（0=沿用账单保留天数）")); }
     db(&state, move |c| {
@@ -4043,7 +4058,8 @@ async fn admin_ops_save(State(state): State<AppState>, h: HeaderMap, Json(req): 
         meta_set(c, "default_ip_rpm", req.default_ip_rpm).map_err(|_| internal("meta"))?;
         meta_set(c, "market_budget_cap", req.market_budget_cap).map_err(|_| internal("meta"))?;
         meta_set(c, "retention_days", req.retention_days).map_err(|_| internal("meta"))?;
-        meta_set(c, "referral_reward_pct", req.referral_reward_pct).map_err(|_| internal("meta"))?;
+        meta_set(c, "referral_reward_bp", (req.referral_reward_pct * 100.0).round() as i64).map_err(|_| internal("meta"))?;
+        if let Some(f) = req.marketplace_fee_pct { meta_set(c, "marketplace_fee_pct", f).map_err(|_| internal("meta"))?; }
         meta_set(c, "ledger_limit", req.ledger_limit).map_err(|_| internal("meta"))?;
         meta_set(c, "ledger_retention_days", req.ledger_retention_days).map_err(|_| internal("meta"))?;
         set_setting(c, "player_market_enabled", if req.player_market_enabled { "1" } else { "0" }).map_err(|_| internal("settings"))?;
@@ -4434,7 +4450,7 @@ async fn admin_export_config(State(state): State<AppState>, h: HeaderMap) -> R<J
         let mut settings = serde_json::Map::new();
         if let Ok(mut st) = c.prepare("SELECT key,value FROM settings") { if let Ok(rows) = st.query_map([], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?))) { for (k, val) in rows.flatten() { if k == "server_key_enc" || k == "peer_name" || k.starts_with("allow_") || k.starts_with("master_") || k == "server_role" { continue; } settings.insert(k, serde_json::json!(val)); } } }
         let mut meta = serde_json::Map::new();
-        for k in ["default_markup_pct","spend_guard_pct","failure_fee_pct","log_limit","retention_days","ledger_limit","ledger_retention_days","default_key_concurrency","default_key_rpm","default_ip_rpm","market_budget_cap","platform_points","referral_reward_pct"] {
+        for k in ["default_markup_pct","spend_guard_pct","failure_fee_pct","log_limit","retention_days","ledger_limit","ledger_retention_days","default_key_concurrency","default_key_rpm","default_ip_rpm","market_budget_cap","platform_points","referral_reward_bp","marketplace_fee_pct"] {
             if let Ok(val) = c.query_row("SELECT value FROM meta WHERE key=?1", params![k], |r| r.get::<_,String>(0)) { meta.insert(k.to_string(), serde_json::json!(val)); }
         }
         let groups: Vec<serde_json::Value> = c.prepare("SELECT name,ratio,description,enabled FROM groups ORDER BY name").map_err(|_| internal("q"))?.query_map([], |r| Ok(serde_json::json!({"name":r.get::<_,String>(0)?,"ratio":r.get::<_,f64>(1)?,"description":r.get::<_,String>(2)?,"enabled":r.get::<_,i64>(3)?==1}))).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
@@ -4561,7 +4577,7 @@ async fn admin_import_config(State(state): State<AppState>, h: HeaderMap, Json(b
         if logo_imported { let _ = set_setting(&tx, "logo_updated", &now().to_string()); }
         // numeric operational meta
         if let Some(obj) = body.get("meta").and_then(|x| x.as_object()) {
-            for k in ["default_markup_pct","spend_guard_pct","failure_fee_pct","log_limit","retention_days","ledger_limit","ledger_retention_days","default_key_concurrency","default_key_rpm","default_ip_rpm","market_budget_cap","platform_points","register_bonus","referral_reward_pct"] {
+            for k in ["default_markup_pct","spend_guard_pct","failure_fee_pct","log_limit","retention_days","ledger_limit","ledger_retention_days","default_key_concurrency","default_key_rpm","default_ip_rpm","market_budget_cap","platform_points","register_bonus","referral_reward_bp","marketplace_fee_pct"] {
                 let val = obj.get(k).and_then(|v| v.as_str().and_then(|s| s.parse::<i64>().ok()).or_else(|| v.as_i64()));
                 if let Some(x) = val {
                     // 显式 0 才是“不限”；导入里的负数/越界值不能变成 fail-open。
@@ -4801,7 +4817,7 @@ async fn admin_platform(State(state): State<AppState>, h: HeaderMap) -> R<Json<s
         let listings: i64 = c.query_row("SELECT COUNT(*) FROM listings WHERE status='active'", [], |r| r.get(0)).unwrap_or(0);
         let purchases: i64 = c.query_row("SELECT COUNT(*) FROM purchases", [], |r| r.get(0)).unwrap_or(0);
         let total_points: i64 = c.query_row("SELECT COALESCE(SUM(points),0) FROM users", [], |r| r.get(0)).unwrap_or(0);
-        Ok(Json(serde_json::json!({"platform_points":meta_get(c,"platform_points"),"users":users,"active_listings":listings,"purchases":purchases,"total_user_points":total_points,"fee_percent":FEE_PERCENT})))
+        Ok(Json(serde_json::json!({"platform_points":meta_get(c,"platform_points"),"users":users,"active_listings":listings,"purchases":purchases,"total_user_points":total_points,"fee_percent":marketplace_fee_pct(c)})))
     }).await
 }
 async fn admin_all_listings(State(state): State<AppState>, h: HeaderMap, Query(q): Query<ListQuery>) -> R<Json<serde_json::Value>> {
@@ -5452,18 +5468,19 @@ mod tests {
         assert!(discount_ok(0) && discount_ok(20) && discount_ok(100));
         assert!(!discount_ok(-1) && !discount_ok(101));
     }
-    #[test] fn referral_pct_default() {
+    #[test] fn referral_bp_default_is_1_5_percent() {
         let c = Connection::open_in_memory().unwrap();
         c.execute_batch("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);").unwrap();
-        assert_eq!(referral_pct(&c), 5);
-        c.execute("INSERT INTO meta(key,value) VALUES('referral_reward_pct','0')", []).unwrap();
-        assert_eq!(referral_pct(&c), 0);
-        c.execute("UPDATE meta SET value='150' WHERE key='referral_reward_pct'", []).unwrap();
-        assert_eq!(referral_pct(&c), 100);
+        assert_eq!(referral_bp(&c), 150);
+        assert_eq!(referral_bp(&c) as f64 / 100.0, 1.5);
+        c.execute("INSERT INTO meta(key,value) VALUES('referral_reward_bp','0')", []).unwrap();
+        assert_eq!(referral_bp(&c), 0);
+        c.execute("UPDATE meta SET value='15000' WHERE key='referral_reward_bp'", []).unwrap();
+        assert_eq!(referral_bp(&c), 10_000);
     }
     #[test] fn password_rules() { assert!(password_ok("Abc12345", "bob").is_ok()); assert!(password_ok("short", "bob").is_err()); assert!(password_ok("admin", "bob").is_err()); assert!(password_ok("abcdefghij", "bob").is_err()); assert!(password_ok("abcdefghijkl", "bob").is_ok()); }
     #[test] fn encrypt_roundtrip() { let k = [7u8; 32]; let e = encrypt(&k, "sk-secret"); assert_eq!(decrypt(&k, &e).unwrap(), "sk-secret"); }
-    #[test] fn fee_math() { let price = 100i64; let fee = price * FEE_PERCENT / 100; assert_eq!(fee, 10); assert_eq!(price - fee, 90); }
+    #[test] fn fee_math() { let price = 100i64; let fee = price * FEE_PERCENT / 100; assert_eq!(fee, 15); assert_eq!(price - fee, 85); }
     #[test] fn captcha_shape() { let (a, svg) = gen_captcha(); assert_eq!(a.len(), 5); assert!(svg.contains("<svg")); }
     #[test] fn hex_roundtrip() { assert_eq!(hex_decode(&hex_lower(&[0, 15, 255])).unwrap(), vec![0, 15, 255]); }
     #[test] fn token_status_cases() {
@@ -5614,7 +5631,7 @@ mod tests {
         let base = 100i64;
         let charge = base * (100 + FEE_PERCENT) / 100;
         let seller = charge * 100 / (100 + FEE_PERCENT);
-        assert_eq!(charge, 110);
+        assert_eq!(charge, 115);
         assert_eq!(seller, 100);
         assert_eq!(FREE_LISTING_DAYS, 30);
         assert_eq!(FREE_LISTING_CAP, 10_000);
@@ -5630,18 +5647,23 @@ mod tests {
         set_setting(&c, "player_market_enabled", "1").unwrap();
         assert!(player_market_open(&c));
     }
-    #[test] fn checkin_config_defaults_and_vip_fallback() {
+    #[test] fn checkin_config_defaults_off_and_flat_bonus() {
         let c = Connection::open_in_memory().unwrap();
         init_db(&c).unwrap();
-        let (enabled, levels) = checkin_config(&c);
+        let (enabled, bonus) = checkin_config(&c);
         assert!(!enabled);
-        assert_eq!(levels.len(), 4);
-        assert_eq!(checkin_range(&levels, 2).unwrap(), (100000, 200000, "VIP 2".to_string()));
-        assert_eq!(checkin_range(&levels, 99).unwrap().0, 10000);
-        set_setting(&c, "checkin_config", r#"{"enabled":true,"levels":[{"level":0,"name":"base","min":1,"max":2}]}"#).unwrap();
-        let (enabled, levels) = checkin_config(&c);
+        assert_eq!(bonus, 0);
+        set_setting(&c, "checkin_config", r#"{"enabled":true,"bonus":50000}"#).unwrap();
+        let (enabled, bonus) = checkin_config(&c);
         assert!(enabled);
-        assert_eq!(checkin_range(&levels, 5).unwrap(), (1, 2, "base".to_string()));
+        assert_eq!(bonus, 50000);
+        // 签到赠送只叠加到免费额度窗口，不改动余额（admin 已占 id=1，这里用 id=777）
+        c.execute("INSERT INTO users(id,username,password_hash,role,points,active,created_at,last_active) VALUES(777,'u','x',0,0,1,1,1)", []).unwrap();
+        let ws = free_window_start(free_plan_window_hours(&c), now());
+        c.execute("INSERT INTO free_bonus(user_id,window_start,amount) VALUES(777,?1,50000)", params![ws]).unwrap();
+        assert_eq!(free_bonus_of(&c, 777, ws), 50000);
+        assert_eq!(free_quota_effective(&c, 777, ws), 50000);
+        assert_eq!(c.query_row("SELECT points FROM users WHERE id=777", [], |r| r.get::<_,i64>(0)).unwrap(), 0);
     }
     #[test] fn player_bundles_rank_and_featured_fallback() {
         let c = Connection::open_in_memory().unwrap();
