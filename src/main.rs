@@ -1857,7 +1857,7 @@ impl Drop for StreamGuard {
         tokio::spawn(async move { settle_usage(st, uid, key_id, model, listing, u, "estimated".into(), hid, hd, false, ttfb, dur).await; });
     }
 }
-async fn proxy_forward(state: AppState, url: String, up_key: String, payload: String, stream: bool, model: String, listing: Option<(i64, i64)>, relay_lid: i64, channel_id: i64, uid: i64, key_id: i64, prompt_est: u64, hold_id: String, hold: i64, inflight: Option<Arc<InflightGuard>>, allow_failover: bool) -> R<Response> {
+async fn proxy_forward(state: AppState, url: String, up_key: String, payload: String, stream: bool, model: String, listing: Option<(i64, i64)>, relay_lid: i64, channel_id: i64, uid: i64, key_id: i64, prompt_est: u64, hold_id: String, hold: i64, inflight: Option<Arc<InflightGuard>>, allow_failover: bool, alias: Option<String>) -> R<Response> {
     let t_start = Instant::now();
     let resp = match state.http.post(&url).bearer_auth(&up_key).header("Content-Type", "application/json").body(payload).timeout(Duration::from_secs(300)).send().await {
         Ok(r) => r,
@@ -1902,6 +1902,8 @@ async fn proxy_forward(state: AppState, url: String, up_key: String, payload: St
         record_relay(state.clone(), relay_lid, channel_id, model.clone(), 1, ttfb_ms, dur, u.completion as i64);
         let st2 = state.clone(); let m2 = model.clone(); let l2 = listing;
         tokio::spawn(async move { settle_usage(st2, uid, key_id, m2, l2, u, "ok".into(), hold_id, hold, false, ttfb_ms, dur).await; });
+        let mut v = v;
+        if let Some(a) = &alias { if v.get("model").is_some() { v["model"] = serde_json::Value::String(a.clone()); } }
         return Ok(Json(v).into_response());
     }
     let usage = Arc::new(Mutex::new(None::<Usage>));
@@ -1910,9 +1912,14 @@ async fn proxy_forward(state: AppState, url: String, up_key: String, payload: St
     let guard = StreamGuard { state: state.clone(), uid, key_id, model: model.clone(), listing, channel_id, t_start, ttfb_ms, usage: usage.clone(), resp_len: resp_len.clone(), prompt_est, done: done.clone(), hold_id: hold_id.clone(), hold, _inflight: inflight };
     let st = state.clone(); let srec = state.clone(); let m = model.clone(); let mrec = model.clone(); let l = listing;
     let inner = resp.bytes_stream().map(move |chunk| {
+        let mut out: Option<axum::body::Bytes> = None;
         if let Ok(b) = &chunk {
             resp_len.fetch_add(b.len() as u64, Ordering::Relaxed);
             let text = String::from_utf8_lossy(b);
+            if let Some(a) = &alias {
+                let masked = mask_model_fields(&text, a);
+                if masked != text { out = Some(axum::body::Bytes::from(masked)); }
+            }
             for line in text.lines() {
                 if let Some(data) = line.strip_prefix("data:") {
                     let data = data.trim();
@@ -1932,7 +1939,7 @@ async fn proxy_forward(state: AppState, url: String, up_key: String, payload: St
                 }
             }
         }
-        chunk
+        match out { Some(b) => Ok(b), None => chunk }
     });
     let out = async_stream::stream! {
         let mut pin = std::pin::pin!(inner);
@@ -2211,11 +2218,13 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
     let mut req: serde_json::Value = serde_json::from_slice(&body).map_err(|_| bad("bad_json", "请求体非 JSON"))?;
     let mut model = req.get("model").and_then(|m| m.as_str()).unwrap_or("").to_string();
     if model.is_empty() { return Err(bad("missing_model", "缺少 model 字段")); }
-    // 匿名模型：请求里用别名，内部解析回真实模型
+    // 匿名模型：请求里用别名，内部解析回真实模型；响应里再改回别名
+    let mut alias: Option<String> = None;
     {
         let mq = model.clone();
         if let Some(real) = rdb(&state, move |c| Ok(resolve_free_alias(c, &mq))).await? {
             if real != model {
+                alias = Some(model.clone());
                 if let Some(obj) = req.as_object_mut() { obj.insert("model".into(), serde_json::json!(real.clone())); }
                 model = real;
             }
@@ -2263,7 +2272,7 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
         let (hold_id, hold) = take_hold(&state, uid, hold_amt).await?;
         let mut req2 = req.clone();
         if stream { if let Some(obj) = req2.as_object_mut() { let so = obj.entry("stream_options").or_insert_with(|| serde_json::json!({})); if let Some(o) = so.as_object_mut() { o.insert("include_usage".into(), serde_json::json!(true)); } } }
-        return proxy_forward(state, url, up_key, req2.to_string(), stream, model, Some((lid, seller)), lid, 0, uid, key_id, prompt_est, hold_id, hold, inflight.map(Arc::new), false).await;
+        return proxy_forward(state, url, up_key, req2.to_string(), stream, model, Some((lid, seller)), lid, 0, uid, key_id, prompt_est, hold_id, hold, inflight.map(Arc::new), false, alias).await;
     }
     if klisting > 0 {
         let lq = klisting;
@@ -2279,7 +2288,7 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
         let (hold_id, hold) = take_hold(&state, uid, hold_amt).await?;
         let mut req2 = req.clone();
         if stream { if let Some(obj) = req2.as_object_mut() { let so = obj.entry("stream_options").or_insert_with(|| serde_json::json!({})); if let Some(o) = so.as_object_mut() { o.insert("include_usage".into(), serde_json::json!(true)); } } }
-        return proxy_forward(state, url, up_key, req2.to_string(), stream, model, Some((lid, seller)), lid, 0, uid, key_id, prompt_est, hold_id, hold, inflight.map(Arc::new), false).await;
+        return proxy_forward(state, url, up_key, req2.to_string(), stream, model, Some((lid, seller)), lid, 0, uid, key_id, prompt_est, hold_id, hold, inflight.map(Arc::new), false, alias).await;
     }
     let inflight = inflight.map(Arc::new);
     let targets = route_model(&state, &model, 0, 0, &kgroup).await?;
@@ -2301,7 +2310,7 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
         let payload = if tgt.upstream_model == model { payload_base.clone() } else { rewrite_json_model(&payload_base, &tgt.upstream_model) };
         let url = format!("{}/chat/completions", tgt.base_url.trim_end_matches('/'));
         let has_more = idx + 1 < targets.len();
-        match proxy_forward(state.clone(), url, up_key, payload, stream, model.clone(), tgt.listing, tgt.listing.map(|l| l.0).unwrap_or(0), tgt.channel_id, uid, key_id, prompt_est, hold_id.clone(), hold, inflight.clone(), has_more).await {
+        match proxy_forward(state.clone(), url, up_key, payload, stream, model.clone(), tgt.listing, tgt.listing.map(|l| l.0).unwrap_or(0), tgt.channel_id, uid, key_id, prompt_est, hold_id.clone(), hold, inflight.clone(), has_more, alias.clone()).await {
             Ok(r) => return Ok(r),
             Err(e) => {
                 let retryable = e.code == "upstream_unreachable" || e.code == "upstream_error";
@@ -2325,6 +2334,29 @@ fn api_key_from_request(h: &HeaderMap, uri: &axum::http::Uri) -> Option<String> 
         }
     }
     None
+}
+// 把 JSON 文本里所有 "model":"..." / "modelVersion":"..." 的字符串值替换成别名（流式分片用）
+fn mask_model_fields(text: &str, alias: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    loop {
+        let mut found: Option<(usize, &'static str)> = None;
+        for key in ["\"model\":\"", "\"modelVersion\":\""] {
+            if let Some(i) = rest.find(key) {
+                if found.map(|(j, _)| i < j).unwrap_or(true) { found = Some((i, key)); }
+            }
+        }
+        let (i, key) = match found { Some(x) => x, None => break };
+        let after = &rest[i + key.len()..];
+        let j = match after.find('"') { Some(j) => j, None => break };
+        out.push_str(&rest[..i]);
+        out.push_str(key);
+        out.push_str(alias);
+        out.push('"');
+        rest = &after[j + 1..];
+    }
+    out.push_str(rest);
+    out
 }
 fn rewrite_json_model(payload: &str, upstream_model: &str) -> String {
     match serde_json::from_str::<serde_json::Value>(payload) {
@@ -2472,10 +2504,12 @@ async fn proxy_generic(State(state): State<AppState>, req: axum::extract::Reques
     // 匿名模型：路径或请求体里的别名解析回真实模型
     let mut path = path;
     let mut body = body;
+    let mut alias: Option<String> = None;
     {
         let mq = model.clone();
         if let Some(real) = rdb(&state, move |c| Ok(resolve_free_alias(c, &mq))).await? {
             if real != model {
+                alias = Some(model.clone());
                 if path.starts_with("/v1beta/models/") {
                     let rest = path.trim_start_matches("/v1beta/models/");
                     let suffix = rest.find(':').map(|i| rest[i..].to_string()).unwrap_or_default();
@@ -2582,6 +2616,15 @@ async fn proxy_generic(State(state): State<AppState>, req: axum::extract::Reques
         let dur = (t_start.elapsed().as_millis() as i64).max(1);
         record_relay(state.clone(), relay_lid, channel_id, model.clone(), 1, ttfb_ms, dur, u.completion as i64);
         settle_usage(state.clone(), uid, key_id, model.clone(), listing, u, "ok".into(), hold_id.clone(), hold, false, ttfb_ms, dur).await;
+        let mut bytes = bytes;
+        if let Some(a) = &alias {
+            if let Ok(mut v) = serde_json::from_slice::<serde_json::Value>(&bytes) {
+                let mut changed = false;
+                if v.get("model").is_some() { v["model"] = serde_json::Value::String(a.clone()); changed = true; }
+                if v.get("modelVersion").is_some() { v["modelVersion"] = serde_json::Value::String(a.clone()); changed = true; }
+                if changed { if let Ok(nb) = serde_json::to_vec(&v) { bytes = axum::body::Bytes::from(nb); } }
+            }
+        }
         return Ok(Response::builder().status(200).header("content-type", out_ct).body(axum::body::Body::from(bytes)).unwrap());
     }
     let usage = Arc::new(Mutex::new(None::<Usage>));
@@ -2589,10 +2632,16 @@ async fn proxy_generic(State(state): State<AppState>, req: axum::extract::Reques
     let done = Arc::new(AtomicBool::new(false));
     let guard = StreamGuard { state: state.clone(), uid, key_id, model: model.clone(), listing, channel_id, t_start, ttfb_ms, usage: usage.clone(), resp_len: resp_len.clone(), prompt_est, done: done.clone(), hold_id: hold_id.clone(), hold, _inflight: inflight.map(Arc::new) };
     let st = state.clone(); let srec = state.clone(); let m = model.clone(); let mrec = model.clone(); let l = listing;
+    let alias_disp = alias.clone();
     let inner = resp.bytes_stream().map(move |chunk| {
+        let mut out: Option<axum::body::Bytes> = None;
         if let Ok(b) = &chunk {
             resp_len.fetch_add(b.len() as u64, Ordering::Relaxed);
             let text = String::from_utf8_lossy(b);
+            if let Some(a) = &alias_disp {
+                let t2 = mask_model_fields(&text, a);
+                if t2 != text { out = Some(axum::body::Bytes::from(t2)); }
+            }
             for line in text.lines() {
                 if let Some(data) = line.strip_prefix("data:") {
                     let data = data.trim();
@@ -2629,7 +2678,7 @@ async fn proxy_generic(State(state): State<AppState>, req: axum::extract::Reques
                 }
             }
         }
-        chunk
+        match out { Some(b) => Ok(b), None => chunk }
     });
     let out = async_stream::stream! {
         let mut pin = std::pin::pin!(inner);
