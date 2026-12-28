@@ -18,7 +18,7 @@ const ROLE_USER: i64 = 0;
 const ROLE_ADMIN: i64 = 1;
 const SESSION_TTL: Duration = Duration::from_secs(7 * 24 * 3600);
 const CAPTCHA_TTL: Duration = Duration::from_secs(300);
-const FEE_PERCENT: i64 = 20;
+const FEE_PERCENT: i64 = 10; // 平台加价百分比（活动 10%）：用户侧加价，商家按标价全额结算
 const FREE_LISTING_DAYS: i64 = 30;
 const FREE_LISTING_CAP: i64 = 10_000;
 const FREE_SELLER_CAP: i64 = 1000;
@@ -214,27 +214,40 @@ fn gen_captcha() -> (String, String) {
     const ALPHA: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     let chars: Vec<char> = (0..5).map(|_| { let r = rand_bytes(1)[0] as usize; ALPHA[r % ALPHA.len()] as char }).collect();
     let answer: String = chars.iter().collect();
-    let mut svg = String::from(r##"<svg xmlns="http://www.w3.org/2000/svg" width="140" height="46" viewBox="0 0 140 46"><rect width="140" height="46" fill="#f4f6fa"/>"##);
-    // curved noise strokes
-    for _ in 0..3 {
-        let r = rand_bytes(8);
-        svg.push_str(&format!(r##"<path d="M{} {} Q{} {} {} {} T{} {}" fill="none" stroke="rgba(90,110,145,0.35)" stroke-width="1.4"/>"##, r[0]%140, r[1]%46, r[2]%140, r[3]%46, r[4]%140, r[5]%46, r[6]%140, r[7]%46));
-    }
+    let mut svg = String::from(r##"<svg xmlns="http://www.w3.org/2000/svg" width="160" height="52" viewBox="0 0 160 52"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eef2fb"/><stop offset="1" stop-color="#e2e8f6"/></linearGradient></defs><rect width="160" height="52" fill="url(#bg)"/>"##);
+    // background grille + blotches
+    for _ in 0..6 { let r = rand_bytes(1); let x = (r[0] as i32*7) % 150; let y = (r[0] as i32*11) % 44; svg.push_str(&format!(r##"<ellipse cx="{x}" cy="{y}" rx="{}" ry="{}" fill="rgba(120,140,180,0.10)"/>"##, 7 + r[0] % 9, 5 + r[0] % 6)); }
+    for _ in 0..5 { let r = rand_bytes(4); svg.push_str(&format!(r##"<rect x="{}" y="{}" width="{}" height="1.4" fill="rgba(90,110,145,0.25)" transform="rotate({} {} {})"/>"##, r[0]%150, r[1]%50, 20 + r[2]%30, (r[3] as i32 % 50) - 25, r[0]%150, r[1]%50)); }
+    // heavy curved interference (before text)
     for _ in 0..4 {
-        let r = rand_bytes(6);
-        svg.push_str(&format!(r##"<line x1="{}" y1="{}" x2="{}" y2="{}" stroke="rgba(110,130,165,0.45)" stroke-width="1"/>"##, r[0] % 140, r[1] % 46, r[2] % 140, r[3] % 46));
+        let r = rand_bytes(8);
+        svg.push_str(&format!(r##"<path d="M{} {} C{} {} {} {} {} {}" fill="none" stroke="rgba(70,95,140,0.42)" stroke-width="{}"/>"##, r[0]%160, r[1]%52, r[2]%160, r[3]%52, r[4]%160, r[5]%52, r[6]%160, r[7]%52, 1.2 + (r[4]%3) as f64/2.0));
     }
+    for _ in 0..6 {
+        let r = rand_bytes(6);
+        svg.push_str(&format!(r##"<line x1="{}" y1="{}" x2="{}" y2="{}" stroke="rgba(95,115,150,0.50)" stroke-width="1.1"/>"##, r[0] % 160, r[1] % 52, r[2] % 160, r[3] % 52));
+    }
+    // glyphs: jittered, rotated, skewed, random weight + color + size
     for (i, c) in chars.iter().enumerate() {
-        let r = rand_bytes(6);
-        let x = 10 + (i as i32) * 26 + (r[0] % 5) as i32 - 2;
-        let y = 31 + (r[1] % 11) as i32 - 5;
-        let rot = (r[2] % 56) as i32 - 28;
-        let hue = (r[3] as u16 * 7) % 360;
-        let fs = 23 + (r[4] % 9) as i32;
-        let skew = (r[5] % 9) as i32 - 4;
-        svg.push_str(&format!(r##"<text x="{x}" y="{y}" font-family="monospace" font-size="{fs}" font-weight="bold" fill="hsl({hue},58%,36%)" transform="rotate({rot} {x} {y}) skewX({skew})">{c}</text>"##));
+        let r = rand_bytes(7);
+        let x = 9 + (i as i32) * 29 + (r[0] % 9) as i32 - 4;
+        let y = 35 + (r[1] % 13) as i32 - 6;
+        let rot = (r[2] % 74) as i32 - 37;
+        let hue = (r[3] as u16 * 13 + 190) % 360;
+        let fs = 24 + (r[4] % 12) as i32;
+        let skew = (r[5] % 17) as i32 - 8;
+        let w = if r[6] % 2 == 0 { "bold" } else { "900" };
+        svg.push_str(&format!(r##"<text x="{x}" y="{y}" font-family="monospace" font-size="{fs}" font-weight="{w}" fill="hsl({hue},64%,28%)" transform="rotate({rot} {x} {y}) skewX({skew})">{c}</text>"##));
+        // ghost duplicate slightly offset to thicken strokes
+        let gx = x + (r[5] % 3) as i32 - 1; let gy = y + (r[6] % 3) as i32 - 1;
+        svg.push_str(&format!(r##"<text x="{gx}" y="{gy}" font-family="monospace" font-size="{fs}" font-weight="{w}" fill="hsl({hue},45%,46%)" opacity="0.55" transform="rotate({rot} {gx} {gy}) skewX({skew})">{c}</text>"##));
     }
-    for _ in 0..38 { let r = rand_bytes(4); svg.push_str(&format!(r##"<circle cx="{}" cy="{}" r="{}" fill="rgba(95,115,150,0.45)"/>"##, r[0] % 140, r[1] % 46, 1 + r[2] % 2)); }
+    // strikethrough strokes AFTER text (cover parts of glyphs)
+    for _ in 0..3 {
+        let r = rand_bytes(6);
+        svg.push_str(&format!(r##"<path d="M{} {} Q{} {} {} {}" fill="none" stroke="rgba(60,85,130,0.70)" stroke-width="{}"/>"##, r[0]%160, r[1]%52, r[2]%160, r[3]%52, r[4]%160, r[5]%52, 1.6 + (r[0]%2) as f64*0.7));
+    }
+    for _ in 0..70 { let r = rand_bytes(4); svg.push_str(&format!(r##"<circle cx="{}" cy="{}" r="{}" fill="rgba(80,100,140,0.55)"/>"##, r[0] % 160, r[1] % 52, 0.7 + (r[2] % 3) as f64 * 0.5)); }
     svg.push_str("</svg>");
     (answer, svg)
 }
@@ -258,6 +271,7 @@ fn init_db(conn: &Connection) -> rusqlite::Result<()> {
         CREATE TABLE IF NOT EXISTS price_sync_plans(id INTEGER PRIMARY KEY, channel_id INTEGER NOT NULL, model TEXT DEFAULT '', ratio REAL DEFAULT 1, interval_minutes INTEGER DEFAULT 60, enabled INTEGER DEFAULT 1, last_run_at INTEGER DEFAULT 0, last_status TEXT DEFAULT '', created_at INTEGER);
         CREATE TABLE IF NOT EXISTS channels(id INTEGER PRIMARY KEY, name TEXT, provider TEXT, base_url TEXT, enc_key TEXT, models TEXT DEFAULT '[]', enabled INTEGER DEFAULT 1, created_at INTEGER, priority INTEGER DEFAULT 0, weight INTEGER DEFAULT 1, tag TEXT DEFAULT '');
         CREATE TABLE IF NOT EXISTS models(id TEXT PRIMARY KEY, name TEXT, description TEXT DEFAULT '', provider TEXT DEFAULT '', input_price INTEGER DEFAULT 0, output_price INTEGER DEFAULT 0, currency TEXT DEFAULT 'USD', minor_digits INTEGER DEFAULT 0, enabled INTEGER DEFAULT 1, cache_read_price INTEGER DEFAULT 0, cache_write_price INTEGER DEFAULT 0, offpeak_input_price INTEGER DEFAULT 0, offpeak_output_price INTEGER DEFAULT 0, offpeak_start INTEGER DEFAULT 0, offpeak_end INTEGER DEFAULT 0, cache_write_12h_price INTEGER DEFAULT 0, enable_groups TEXT DEFAULT '[]', tiers TEXT DEFAULT '[]', billing_mode TEXT DEFAULT 'token', per_call_price INTEGER DEFAULT 0, category TEXT DEFAULT '通用');
+        CREATE TABLE IF NOT EXISTS free_usage(user_id INTEGER NOT NULL, window_start INTEGER NOT NULL, used INTEGER DEFAULT 0, PRIMARY KEY(user_id, window_start));
         CREATE TABLE IF NOT EXISTS model_bindings(id INTEGER PRIMARY KEY, model_id TEXT NOT NULL, channel_id INTEGER NOT NULL, upstream_model TEXT NOT NULL, enabled INTEGER DEFAULT 1, priority INTEGER DEFAULT 0, missing_since INTEGER DEFAULT 0, created_at INTEGER DEFAULT 0, UNIQUE(model_id, channel_id));
         CREATE INDEX IF NOT EXISTS idx_bindings_model ON model_bindings(model_id);
         CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY, user_id INTEGER, delta INTEGER, balance_after INTEGER, kind TEXT, note TEXT DEFAULT '', ref INTEGER DEFAULT 0, created_at INTEGER);
@@ -515,6 +529,11 @@ fn set_setting(conn: &Connection, key: &str, value: &str) -> rusqlite::Result<()
     conn.execute("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2", params![key, value])?;
     Ok(())
 }
+fn free_plan_enabled(c: &Connection) -> bool { get_setting(c, "free_plan_enabled", "0") == "1" }
+fn free_plan_window_hours(c: &Connection) -> i64 { get_setting(c, "free_plan_window_hours", "5").parse().unwrap_or(5).clamp(1, 720) }
+fn free_plan_quota(c: &Connection) -> i64 { get_setting(c, "free_plan_quota", "0").parse().unwrap_or(0).max(0) }
+fn free_plan_models(c: &Connection) -> Vec<String> { serde_json::from_str::<Vec<String>>(&get_setting(c, "free_plan_models", "[]")).unwrap_or_default() }
+fn free_window_start(hours: i64, t: i64) -> i64 { let w = hours.max(1) * 3600; t - t.rem_euclid(w) }
 fn mask_name(s: &str) -> String {
     let chars: Vec<char> = s.chars().collect();
     match chars.len() {
@@ -739,6 +758,7 @@ async fn register(State(state): State<AppState>, h: HeaderMap, Json(req): Json<R
     let username = req.username.trim().to_string();
     let uname = username.clone();
     let email = req.email.trim().to_string();
+    let reg_ip = client_ip(&h);
     let (uid, bonus) = db(&state, move |c| {
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
         if invite_id > 0 {
@@ -751,7 +771,7 @@ async fn register(State(state): State<AppState>, h: HeaderMap, Json(req): Json<R
         let exists: i64 = tx.query_row("SELECT COUNT(*) FROM users WHERE username=?1 COLLATE NOCASE", params![uname], |r| r.get(0)).unwrap_or(0);
         if exists > 0 { return Err(err(StatusCode::CONFLICT, "user_exists", "用户名已被占用，请更换")); }
         let t = now();
-        tx.execute("INSERT INTO users(username,email,password_hash,role,points,must_change,active,created_at,last_active,referred_by) VALUES(?1,?2,?3,0,0,0,1,?4,?4,?5)", params![uname, email, hash_password(&req.password), t, invite_id]).map_err(|e| {
+        tx.execute("INSERT INTO users(username,email,password_hash,role,points,must_change,active,created_at,last_active,last_ip,referred_by) VALUES(?1,?2,?3,0,0,0,1,?4,?4,?5,?6)", params![uname, email, hash_password(&req.password), t, reg_ip, invite_id]).map_err(|e| {
             if e.to_string().contains("UNIQUE") { err(StatusCode::CONFLICT, "user_exists", "用户名已被占用，请更换") } else { internal("create user") }
         })?;
         let uid = tx.last_insert_rowid();
@@ -1685,6 +1705,18 @@ fn select_tier(tiers: &[ModelTier], prompt: u64) -> Option<ModelTier> {
     let p = prompt as i64;
     ts.iter().find(|t| t.max_context.map_or(true, |m| p <= m)).cloned().or_else(|| ts.last().cloned())
 }
+async fn free_plan_covers(state: &AppState, uid: i64, model: &str) -> bool {
+    if uid <= 0 { return false; }
+    let mq = model.to_string();
+    rdb(state, move |c| {
+        if !free_plan_enabled(c) { return Ok(false); }
+        if free_plan_quota(c) <= 0 { return Ok(false); }
+        if !free_plan_models(c).iter().any(|m| m == &mq) { return Ok(false); }
+        let ws = free_window_start(free_plan_window_hours(c), now());
+        let used: i64 = c.query_row("SELECT COALESCE(used,0) FROM free_usage WHERE user_id=?1 AND window_start=?2", params![uid, ws], |r| r.get(0)).unwrap_or(0);
+        Ok(used < free_plan_quota(c))
+    }).await.unwrap_or(false)
+}
 async fn estimate_hold(state: &AppState, model: &str, listing: Option<(i64, i64)>, prompt: u64, max_tokens: u64) -> i64 {
     let mq = model.to_string();
     let lq = listing.map(|l| l.0);
@@ -1714,10 +1746,11 @@ async fn estimate_hold(state: &AppState, model: &str, listing: Option<(i64, i64)
         Ok((per_call, ip, op, cpr, cpw, cp12, off_in, off_out, off_start, off_end, discount))
     }).await.unwrap_or((0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100));
     let (per_call, ip, op, cpr, cpw, cp12, off_in, off_out, _os, _oe, discount) = vals;
-    if per_call > 0 { return apply_discount(per_call, discount).max(1); }
+    let upl = |v: i64| if lq.is_some() { v.saturating_mul(100 + FEE_PERCENT) / 100 } else { v };
+    if per_call > 0 { return upl(apply_discount(per_call, discount).max(1)); }
     let ps = PriceSet { input: ip, output: op, cache_read: cpr, cache_write: cpw, cache_write_12h: cp12, off_in, off_out, off_start: 0, off_end: 0 };
     let u = Usage { prompt, completion: max_tokens, cached: 0, cache_write: 0, cache_write_12h: 0 };
-    apply_discount(compute_cost_micro(&ps, 0, &u), discount).max(1)
+    upl(apply_discount(compute_cost_micro(&ps, 0, &u), discount).max(1))
 }
 async fn take_hold(state: &AppState, uid: i64, hold: i64) -> R<(String, i64)> {
     if hold <= 0 { return Ok((String::new(), 0)); }
@@ -1777,9 +1810,21 @@ async fn settle_usage(state: AppState, uid: i64, key_id: i64, model: String, lis
             cost = apply_discount(cost, discount);
         }
         let bal: i64 = c.query_row("SELECT points FROM users WHERE id=?1", params![uid], |r| r.get(0)).unwrap_or(0);
+        // 免费额度计划：命中列表且窗口内仍有余量时，本次不扣余额，只累计免费额度用量。
+        let mut free_charged = false;
+        if listing.is_none() && uid > 0 && free_plan_enabled(c) && free_plan_quota(c) > 0 && free_plan_models(c).iter().any(|m| m == &model) {
+            let ws = free_window_start(free_plan_window_hours(c), now());
+            let used: i64 = c.query_row("SELECT COALESCE(used,0) FROM free_usage WHERE user_id=?1 AND window_start=?2", params![uid, ws], |r| r.get(0)).unwrap_or(0);
+            if used < free_plan_quota(c) {
+                free_charged = true;
+                let _ = c.execute("INSERT INTO free_usage(user_id,window_start,used) VALUES(?1,?2,?3) ON CONFLICT(user_id,window_start) DO UPDATE SET used=used+?3", params![uid, ws, cost.max(0)]);
+            }
+        }
+        // 玩家市场：用户侧按 (100 + FEE_PERCENT)% 结算，商家按标价全额到手；官方模型不加价。
+        let marked = if listing.is_some() { cost.saturating_mul(100 + FEE_PERCENT) / 100 } else { cost };
         // The hold is only a reservation, never a cap on the real cost: release it and charge
         // the actual metered amount, bounded by the balance the user will have after release.
-        let charge = cost.min(bal.saturating_add(hold).max(0));
+        let charge = if free_charged { 0 } else { marked.min(bal.saturating_add(hold).max(0)) };
         let tx = c.unchecked_transaction().map_err(|_| internal("tx"))?;
         if !hold_id.is_empty() {
             tx.execute("UPDATE users SET points=points+?1 WHERE id=?2", params![hold, uid]).map_err(|_| internal("release hold"))?;
@@ -1789,7 +1834,7 @@ async fn settle_usage(state: AppState, uid: i64, key_id: i64, model: String, lis
         tx.execute("UPDATE api_keys SET quota_used=quota_used+?1, last_used_at=?2 WHERE id=?3", params![charge, now(), key_id]).map_err(|_| internal("key usage"))?;
         if let Some((lid, seller)) = listing {
             let seller_alive: i64 = if seller > 0 { c.query_row("SELECT COUNT(*) FROM users WHERE id=?1", params![seller], |r| r.get(0)).unwrap_or(0) } else { 0 };
-            let seller_gets = if seller_alive > 0 { charge * (100 - FEE_PERCENT) / 100 } else { 0 };
+            let seller_gets = if seller_alive > 0 { charge * 100 / (100 + FEE_PERCENT) } else { 0 };
             if seller_gets > 0 { add_ledger(&tx, seller, seller_gets, "sale", &format!("中转售出 {}", model), lid)?; }
             let plat = meta_get(&tx, "platform_points") + (charge - seller_gets);
             meta_set(&tx, "platform_points", plat).map_err(|_| internal("meta"))?;
@@ -2235,7 +2280,7 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
     let targets = route_model(&state, &model, 0, 0, &kgroup).await?;
     let max_tokens = req.get("max_tokens").or_else(|| req.get("max_completion_tokens")).and_then(|x| x.as_u64()).unwrap_or(1024).clamp(1, 8192);
     let first_listing = targets.first().and_then(|t| t.listing);
-    let hold_amt = estimate_hold(&state, &model, first_listing, prompt_est, max_tokens).await;
+    let hold_amt = if free_plan_covers(&state, uid, &model).await { 0 } else { estimate_hold(&state, &model, first_listing, prompt_est, max_tokens).await };
     let (hold_id, hold) = take_hold(&state, uid, hold_amt).await?;
     let mut req2 = req.clone();
     if stream {
@@ -2359,7 +2404,9 @@ async fn proxy_generic(State(state): State<AppState>, req: axum::extract::Reques
     let h = parts.headers;
     let method = parts.method;
     let uri = parts.uri;
-    let path = uri.path().to_string();
+    let raw_path = uri.path().to_string();
+    // 根路径别名（/messages、/responses、/images/generations、/models）统一归一到 /v1 前缀再转发
+    let path = if raw_path.starts_with("/v1/") || raw_path.starts_with("/v1beta/") || raw_path == "/v1" || raw_path == "/v1beta" { raw_path.clone() } else if raw_path.starts_with("/messages") || raw_path.starts_with("/responses") || raw_path.starts_with("/images/") || raw_path.starts_with("/models") { format!("/v1{}", raw_path) } else { raw_path.clone() };
     let query = uri.query().unwrap_or("").to_string();
     if method == axum::http::Method::GET && path == "/v1beta/models" {
         let data = rdb(&state, |c| {
@@ -2421,7 +2468,7 @@ async fn proxy_generic(State(state): State<AppState>, req: axum::extract::Reques
     let targets = route_model(&state, &model, klisting, kseller, &kgroup).await?;
     let prompt_est = (body.len() / 4) as u64;
     let first_listing = targets.first().and_then(|t| t.listing);
-    let hold_amt = estimate_hold(&state, &model, first_listing, prompt_est, 1024).await;
+    let hold_amt = if free_plan_covers(&state, uid, &model).await { 0 } else { estimate_hold(&state, &model, first_listing, prompt_est, 1024).await };
     let (hold_id, hold) = take_hold(&state, uid, hold_amt).await?;
     let mut winner: Option<(RouteTarget, reqwest::Response, Instant, i64)> = None;
     let mut last_err: Option<AppError> = None;
@@ -2676,6 +2723,43 @@ fn player_bundles_json(c: &Connection, limit: i64, q: &str, sort: &str) -> rusql
         }))
     })?;
     Ok(rows.filter_map(|x| x.ok()).collect())
+}
+async fn free_plan_public(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    let uid = session_user(&state, &h).await.map(|(u, _)| u).unwrap_or(0);
+    rdb(&state, move |c| {
+        let enabled = free_plan_enabled(c);
+        let hours = free_plan_window_hours(c);
+        let quota = free_plan_quota(c);
+        let ids = free_plan_models(c);
+        let mut models = Vec::new();
+        for id in &ids {
+            if let Ok((name, desc, input, output, cache, pc, bm)) = c.query_row("SELECT name,COALESCE(description,''),input_price,output_price,cache_read_price,per_call_price,COALESCE(billing_mode,'token') FROM models WHERE id=?1 AND enabled=1", params![id], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,String>(6)?))) {
+                models.push(serde_json::json!({"id":id,"name":name,"description":desc,"input_price":input,"output_price":output,"cache_read_price":cache,"per_call_price":pc,"billing_mode":bm}));
+            }
+        }
+        let ws = free_window_start(hours, now());
+        let used: i64 = if uid > 0 { c.query_row("SELECT COALESCE(used,0) FROM free_usage WHERE user_id=?1 AND window_start=?2", params![uid, ws], |r| r.get(0)).unwrap_or(0) } else { 0 };
+        Ok(Json(serde_json::json!({"enabled":enabled,"window_hours":hours,"quota":quota,"used":used,"remaining":(quota-used).max(0),"reset_at":ws+hours*3600,"models":models})))
+    }).await
+}
+#[derive(Deserialize)] struct FreePlanReq { #[serde(default)] enabled: bool, #[serde(default)] window_hours: i64, #[serde(default)] quota: i64, #[serde(default)] models: Vec<String> }
+async fn admin_free_plan_get(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::Value>> {
+    require_admin(&state, &h).await?;
+    rdb(&state, |c| Ok(Json(serde_json::json!({"enabled":free_plan_enabled(c),"window_hours":free_plan_window_hours(c),"quota":free_plan_quota(c),"models":free_plan_models(c)})))).await
+}
+async fn admin_free_plan_save(State(state): State<AppState>, h: HeaderMap, Json(req): Json<FreePlanReq>) -> R<Json<Msg>> {
+    require_admin(&state, &h).await?;
+    if !(1..=720).contains(&req.window_hours) { return Err(bad("invalid_window", "窗口小时需在 1–720 之间")); }
+    if !(0..=1_000_000_000_000).contains(&req.quota) { return Err(bad("invalid_quota", "额度无效")); }
+    let models = serde_json::to_string(&req.models).unwrap_or_else(|_| "[]".into());
+    db(&state, move |c| {
+        set_setting(c, "free_plan_enabled", if req.enabled { "1" } else { "0" }).map_err(|_| internal("set"))?;
+        set_setting(c, "free_plan_window_hours", &req.window_hours.to_string()).map_err(|_| internal("set"))?;
+        set_setting(c, "free_plan_quota", &req.quota.to_string()).map_err(|_| internal("set"))?;
+        set_setting(c, "free_plan_models", &models).map_err(|_| internal("set"))?;
+        Ok(())
+    }).await?;
+    Ok(ok_msg("免费额度已保存"))
 }
 async fn public_plaza(State(state): State<AppState>) -> R<Json<serde_json::Value>> {
     let cutoff = now() - 30 * 86400;
@@ -5211,6 +5295,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/api/market/my-listings", get(market_my_listings))
         .route("/v1/models", get(public_models))
         .route("/api/plaza", get(public_plaza))
+        .route("/api/free-plan", get(free_plan_public))
+        .route("/admin/free-plan", get(admin_free_plan_get).post(admin_free_plan_save))
         .route("/admin/models", get(admin_models).put(admin_replace_catalog))
         .route("/admin/models/batch", post(admin_models_batch))
         .route("/admin/models/save", post(admin_save_model))
@@ -5269,6 +5355,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/v1/chat/completions", post(proxy_chat))
         .route("/v1/{*path}", any(proxy_generic))
         .route("/v1beta/{*path}", any(proxy_generic))
+        // 站点根路径别名：客户端 Base URL 不带 /v1 也能直接按协议调用
+        .route("/chat/completions", post(proxy_chat))
+        .route("/responses", any(proxy_generic))
+        .route("/messages", any(proxy_generic))
+        .route("/models", get(public_models))
+        .route("/images/generations", any(proxy_generic))
         .route("/mj/{*path}", any(proxy_generic));
     let mw_state = state.clone();
     let app = api.merge(proxy)
@@ -5371,7 +5463,7 @@ mod tests {
     }
     #[test] fn password_rules() { assert!(password_ok("Abc12345", "bob").is_ok()); assert!(password_ok("short", "bob").is_err()); assert!(password_ok("admin", "bob").is_err()); assert!(password_ok("abcdefghij", "bob").is_err()); assert!(password_ok("abcdefghijkl", "bob").is_ok()); }
     #[test] fn encrypt_roundtrip() { let k = [7u8; 32]; let e = encrypt(&k, "sk-secret"); assert_eq!(decrypt(&k, &e).unwrap(), "sk-secret"); }
-    #[test] fn fee_math() { let price = 100i64; let fee = price * FEE_PERCENT / 100; assert_eq!(fee, 20); assert_eq!(price - fee, 80); }
+    #[test] fn fee_math() { let price = 100i64; let fee = price * FEE_PERCENT / 100; assert_eq!(fee, 10); assert_eq!(price - fee, 90); }
     #[test] fn captcha_shape() { let (a, svg) = gen_captcha(); assert_eq!(a.len(), 5); assert!(svg.contains("<svg")); }
     #[test] fn hex_roundtrip() { assert_eq!(hex_decode(&hex_lower(&[0, 15, 255])).unwrap(), vec![0, 15, 255]); }
     #[test] fn token_status_cases() {
@@ -5519,10 +5611,11 @@ mod tests {
         assert_eq!(c2, 1);
     }
     #[test] fn free_market_split_and_ttl() {
-        let charge = 100i64;
-        let seller = charge * (100 - FEE_PERCENT) / 100;
-        assert_eq!(seller, 80);
-        assert_eq!(charge - seller, 20);
+        let base = 100i64;
+        let charge = base * (100 + FEE_PERCENT) / 100;
+        let seller = charge * 100 / (100 + FEE_PERCENT);
+        assert_eq!(charge, 110);
+        assert_eq!(seller, 100);
         assert_eq!(FREE_LISTING_DAYS, 30);
         assert_eq!(FREE_LISTING_CAP, 10_000);
         assert_eq!(FREE_SELLER_CAP, 1000);
