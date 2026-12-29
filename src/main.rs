@@ -905,6 +905,80 @@ async fn user_reveal_key(State(state): State<AppState>, h: HeaderMap, Path(id): 
     let secret = decrypt(&cipher, &enc)?;
     Ok(Json(serde_json::json!({"id":id,"secret":secret})))
 }
+fn url_encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() * 3);
+    for b in s.as_bytes() {
+        match *b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(*b as char),
+            _ => out.push_str(&format!("%{:02X}", b)),
+        }
+    }
+    out
+}
+#[derive(Deserialize)] struct CcSwitchReq { #[serde(default)] app: String, #[serde(default)] model: String }
+async fn user_ccswitch_link(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>, Json(req): Json<CcSwitchReq>) -> R<Json<serde_json::Value>> {
+    let uid = require_user(&state, &h).await?;
+    let cipher = state.cipher.clone();
+    let (enc, key_name) = db(&state, move |c| c.query_row("SELECT enc_key,name FROM api_keys WHERE id=?1 AND user_id=?2", params![id, uid], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?))).map_err(|_| notfound("令牌不存在"))).await?;
+    let secret = decrypt(&cipher, &enc)?;
+    let app = req.app.trim().to_ascii_lowercase();
+    if !["claude", "codex", "gemini"].contains(&app.as_str()) { return Err(bad("invalid_app", "不支持的应用类型")); }
+    let (site_name, base_url, enabled_models) = rdb(&state, |c| {
+        let urls = parse_api_urls(&get_setting(c, "api_base_urls", ""));
+        let mut st = c.prepare("SELECT id FROM models WHERE enabled=1 AND (input_price>0 OR output_price>0 OR per_call_price>0)").map_err(|_| internal("q"))?;
+        let ids: Vec<String> = st.query_map([], |r| r.get::<_,String>(0)).map_err(|_| internal("q"))?.filter_map(|x| x.ok()).collect();
+        Ok((get_setting(c, "site_name", "Rust Gateway"), urls.into_iter().next().unwrap_or_default(), ids))
+    }).await?;
+    let root = if !base_url.is_empty() {
+        base_url.trim_end_matches('/').trim_end_matches("/v1").trim_end_matches('/').to_string()
+    } else {
+        let proto = h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).filter(|v| *v == "https" || *v == "http").unwrap_or("https");
+        let host = h.get("x-forwarded-host").or_else(|| h.get("host")).and_then(|v| v.to_str().ok()).unwrap_or("api.g8.work");
+        format!("{}://{}", proto, host)
+    };
+    let pick = |prefs: &[&str], fallback: &str| -> Option<String> {
+        for p in prefs { if enabled_models.iter().any(|m| m == p) { return Some((*p).to_string()); } }
+        if enabled_models.iter().any(|m| m == fallback) { return Some(fallback.to_string()); }
+        enabled_models.iter().find(|m| !m.starts_with("gpt-image-") && !m.starts_with("gemini-nano-banana")).cloned()
+    };
+    let mut params: Vec<(&str, String)> = vec![
+        ("resource", "provider".to_string()),
+        ("app", app.clone()),
+        ("name", format!("{} · {}", if site_name.is_empty() { "Rust Gateway" } else { &site_name }, key_name)),
+        ("apiKey", secret),
+        ("homepage", root.clone()),
+    ];
+    let (endpoint, api_format, default_model) = match app.as_str() {
+        "claude" => {
+            let haiku = pick(&["claude-haiku-5.5"], "");
+            let sonnet = pick(&["claude-sonnet-5.5"], "");
+            let opus = pick(&["claude-opus-5.5"], "");
+            let fable = pick(&["claude-fable-5.2"], "");
+            if let Some(m) = &haiku { params.push(("haikuModel", m.clone())); }
+            if let Some(m) = &sonnet { params.push(("sonnetModel", m.clone())); }
+            if let Some(m) = &opus { params.push(("opusModel", m.clone())); }
+            if let Some(m) = &fable { params.push(("fableModel", m.clone())); }
+            if let Some(m) = req.model.trim().is_empty().then(|| sonnet.clone()).flatten() { params.push(("model", m)); }
+            (root.clone(), "anthropic", None)
+        }
+        "codex" => {
+            let m = if !req.model.trim().is_empty() { Some(req.model.trim().to_string()) } else { pick(&["gpt-6.1-sol", "gpt-6.2-sol", "deepseek-v4.1-flash"], "gpt-6.1-sol") };
+            if let Some(m) = &m { params.push(("model", m.clone())); }
+            (format!("{}/v1", root), "openai_responses", m)
+        }
+        _ => {
+            let m = if !req.model.trim().is_empty() { Some(req.model.trim().to_string()) } else { pick(&["gemini-4-neon", "gemini-4-hydrogen", "gemini-4-helium", "gemini-4-argon", "gemini-4-carbon"], "gemini-4-neon") };
+            if let Some(m) = &m { params.push(("model", m.clone())); }
+            (root.clone(), "gemini_native", m)
+        }
+    };
+    let _ = default_model;
+    params.push(("endpoint", endpoint));
+    params.push(("apiFormat", api_format.to_string()));
+    let query: Vec<String> = params.iter().map(|(k, v)| format!("{}={}", url_encode(k), url_encode(v))).collect();
+    let link = format!("ccswitch://v1/import?{}", query.join("&"));
+    Ok(Json(serde_json::json!({"link": link, "app": app})))
+}
 async fn user_edit_key(State(state): State<AppState>, h: HeaderMap, Path(id): Path<i64>, Json(req): Json<KeyEditReq>) -> R<Json<Msg>> {
     let uid = require_user(&state, &h).await?;
     if req.name.trim().is_empty() || req.name.len() > 120 { return Err(bad("invalid_key", "令牌名称无效")); }
@@ -5417,6 +5491,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/api/rankings", get(rankings))
         .route("/api/user/keys", get(user_keys).post(user_create_key))
         .route("/api/user/keys/{id}/reveal", post(user_reveal_key))
+        .route("/api/user/keys/{id}/ccswitch-link", post(user_ccswitch_link))
         .route("/api/user/keys/{id}", put(user_edit_key).delete(user_delete_key))
         .route("/api/user/keys/{id}/status", post(user_key_status))
         .route("/api/user/points", get(user_points))
