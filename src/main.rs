@@ -543,9 +543,12 @@ fn free_plan_models(c: &Connection) -> Vec<String> { serde_json::from_str::<Vec<
 fn free_plan_aliases(c: &Connection) -> std::collections::HashMap<String, String> {
     serde_json::from_str::<std::collections::HashMap<String, String>>(&get_setting(c, "free_plan_aliases", "{}")).unwrap_or_default()
 }
-// 匿名模型别名：对外 id/name 用别名，调用时再由别名解析回真实模型
+// 匿名模型别名：对外 id/name 用别名，调用时再由别名解析回真实模型；免费额度关闭时别名不生效
+fn active_free_aliases(c: &Connection) -> std::collections::HashMap<String, String> {
+    if free_plan_enabled(c) { free_plan_aliases(c) } else { std::collections::HashMap::new() }
+}
 fn resolve_free_alias(c: &Connection, name: &str) -> Option<String> {
-    free_plan_aliases(c).into_iter().find(|(_, a)| a == name).map(|(real, _)| real)
+    active_free_aliases(c).into_iter().find(|(_, a)| a == name).map(|(real, _)| real)
 }
 fn free_window_start(hours: i64, t: i64) -> i64 { let w = hours.max(1) * 3600; t - t.rem_euclid(w) }
 fn mask_name(s: &str) -> String {
@@ -801,7 +804,7 @@ async fn me(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_json::V
         let (username, email, role, points, must, gname, vip, last_ip): (String, String, i64, i64, i64, String, i64, String) = c.query_row("SELECT username,email,role,points,must_change,COALESCE(group_name,'default'),COALESCE(vip_level,0),COALESCE(last_ip,'') FROM users WHERE id=?1", params![uid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?))).map_err(|_| notfound("用户不存在"))?;
         let gratio: f64 = c.query_row("SELECT ratio FROM groups WHERE name=?1", params![gname], |r| r.get(0)).unwrap_or(1.0);
         let frozen = held_amount(c, uid);
-        Ok(Json(serde_json::json!({"id":uid,"username":username,"email":email,"role":role,"points":points,"frozen":frozen,"total":points+frozen,"must_change":must==1,"group_name":gname,"group_ratio":gratio,"vip_level":vip,"last_ip":last_ip,"current_ip":client_ip(&h)})))
+        Ok(Json(serde_json::json!({"id":uid,"username":username,"email":email,"role":role,"points":points,"frozen":frozen,"total":points+frozen,"must_change":must==1,"group_name":gname,"group_ratio":gratio,"vip_level":vip,"checkin_enabled":checkin_config(c).0,"last_ip":last_ip,"current_ip":client_ip(&h)})))
     }).await
 }
 async fn change_password(State(state): State<AppState>, h: HeaderMap, Json(req): Json<ChangePwReq>) -> R<Json<Msg>> {
@@ -1704,7 +1707,6 @@ async fn free_plan_covers(state: &AppState, uid: i64, model: &str) -> bool {
     let mq = model.to_string();
     rdb(state, move |c| {
         if !free_plan_enabled(c) { return Ok(false); }
-        if free_plan_quota(c) <= 0 { return Ok(false); }
         if !free_plan_models(c).iter().any(|m| m == &mq) { return Ok(false); }
         let ws = free_window_start(free_plan_window_hours(c), now());
         let used: i64 = c.query_row("SELECT COALESCE(used,0) FROM free_usage WHERE user_id=?1 AND window_start=?2", params![uid, ws], |r| r.get(0)).unwrap_or(0);
@@ -2218,6 +2220,7 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
     let mut req: serde_json::Value = serde_json::from_slice(&body).map_err(|_| bad("bad_json", "请求体非 JSON"))?;
     let mut model = req.get("model").and_then(|m| m.as_str()).unwrap_or("").to_string();
     if model.is_empty() { return Err(bad("missing_model", "缺少 model 字段")); }
+    let req_model = model.clone();
     // 匿名模型：请求里用别名，内部解析回真实模型；响应里再改回别名
     let mut alias: Option<String> = None;
     {
@@ -2232,7 +2235,7 @@ async fn proxy_chat(State(state): State<AppState>, h: HeaderMap, body: axum::bod
     }
     if !model_limits.is_empty() {
         let allowed: Vec<&str> = model_limits.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
-        if !allowed.iter().any(|m| *m == model) { return Err(err(StatusCode::FORBIDDEN, "model_not_allowed", "该令牌不允许调用此模型")); }
+        if !allowed.iter().any(|m| *m == model || *m == req_model) { return Err(err(StatusCode::FORBIDDEN, "model_not_allowed", "该令牌不允许调用此模型")); }
     }
     let (menabled, eg_json) = if kseller > 0 {
         // A player-bundle key is scoped by the seller's listings, not the official catalog.
@@ -2447,7 +2450,7 @@ async fn proxy_generic(State(state): State<AppState>, req: axum::extract::Reques
     let query = uri.query().unwrap_or("").to_string();
     if method == axum::http::Method::GET && path == "/v1beta/models" {
         let data = rdb(&state, |c| {
-            let aliases = free_plan_aliases(c);
+            let aliases = active_free_aliases(c);
             let mut st = c.prepare("SELECT id,name FROM models WHERE enabled=1 ORDER BY id").map_err(|_| internal("q"))?;
             let rows = st.query_map([], |r| {
                 let id: String = r.get(0)?;
@@ -2501,6 +2504,7 @@ async fn proxy_generic(State(state): State<AppState>, req: axum::extract::Reques
     }
     if query.split('&').any(|kv| kv == "stream=true" || kv == "stream=1") { stream = true; }
     if model.is_empty() { return Err(bad("missing_model", "缺少 model 字段或模型路径")); }
+    let req_model = model.clone();
     // 匿名模型：路径或请求体里的别名解析回真实模型
     let mut path = path;
     let mut body = body;
@@ -2529,7 +2533,7 @@ async fn proxy_generic(State(state): State<AppState>, req: axum::extract::Reques
     }
     if !model_limits.is_empty() {
         let allowed: Vec<&str> = model_limits.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
-        if !allowed.iter().any(|m| *m == model) { return Err(err(StatusCode::FORBIDDEN, "model_not_allowed", "该令牌不允许调用此模型")); }
+        if !allowed.iter().any(|m| *m == model || *m == req_model) { return Err(err(StatusCode::FORBIDDEN, "model_not_allowed", "该令牌不允许调用此模型")); }
     }
     let cipher = state.cipher.clone();
     let ip = client_ip(&h);
@@ -2714,7 +2718,7 @@ fn official_models_json(c: &rusqlite::Connection, cutoff: i64) -> rusqlite::Resu
         let tiers: Vec<ModelTier> = serde_json::from_str::<Vec<ModelTier>>(&tj).unwrap_or_default().into_iter().map(|mut t| { t.input_price=apply_discount(t.input_price,disc); t.output_price=apply_discount(t.output_price,disc); t.cache_read_price=apply_discount(t.cache_read_price,disc); t.cache_write_price=apply_discount(t.cache_write_price,disc); t.cache_write_12h_price=apply_discount(t.cache_write_12h_price,disc); t }).collect();
         let (ut, ur) = umap.get(&id).copied().unwrap_or((0, 0));
         let channels = chmap.get(&id).cloned().unwrap_or_default();
-        let alias = free_plan_aliases(c).get(&id).cloned();
+        let alias = active_free_aliases(c).get(&id).cloned();
         let (id, name, provider, desc, channels): (String, String, String, String, Vec<String>) = match alias {
             Some(a) => (a.clone(), a, "匿名".to_string(), String::new(), Vec::new()),
             None => (id, r.get::<_,String>(1)?, r.get::<_,String>(3)?, r.get::<_,String>(2)?, channels),
@@ -2823,7 +2827,7 @@ async fn free_plan_public(State(state): State<AppState>, h: HeaderMap) -> R<Json
         let hours = free_plan_window_hours(c);
         let quota = free_plan_quota(c);
         let ids = free_plan_models(c);
-        let aliases = free_plan_aliases(c);
+        let aliases = active_free_aliases(c);
         let mut models = Vec::new();
         for id in &ids {
             if let Ok((name, desc, input, output, cache, pc, bm)) = c.query_row("SELECT name,COALESCE(description,''),input_price,output_price,cache_read_price,per_call_price,COALESCE(billing_mode,'token') FROM models WHERE id=?1 AND enabled=1", params![id], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?, r.get::<_,i64>(2)?, r.get::<_,i64>(3)?, r.get::<_,i64>(4)?, r.get::<_,i64>(5)?, r.get::<_,String>(6)?))) {
@@ -3564,6 +3568,21 @@ async fn admin_rename_model(State(state): State<AppState>, h: HeaderMap, Path(id
         tx.execute("DELETE FROM model_bindings WHERE model_id=?1", params![new_id]).map_err(|_| internal("rename bindings"))?;
         tx.execute("UPDATE model_bindings SET model_id=?1 WHERE model_id=?2", params![new_id, old_id]).map_err(|_| internal("rename bindings"))?;
         tx.execute("DELETE FROM models WHERE id=?1", params![old_id]).map_err(|_| internal("rename drop"))?;
+        // 同步免费额度模型列表与匿名别名里的旧模型 ID，避免改名后免费额度失效
+        if let Ok(raw) = tx.query_row("SELECT value FROM settings WHERE key='free_plan_models'", [], |r| r.get::<_, String>(0)) {
+            if let Ok(mut list) = serde_json::from_str::<Vec<String>>(&raw) {
+                if list.iter().any(|m| m == &old_id) {
+                    for m in list.iter_mut() { if m == &old_id { *m = new_id.clone(); } }
+                    if let Ok(js) = serde_json::to_string(&list) { let _ = tx.execute("INSERT INTO settings(key,value) VALUES('free_plan_models',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![js]); }
+                }
+            }
+        }
+        if let Ok(raw) = tx.query_row("SELECT value FROM settings WHERE key='free_plan_aliases'", [], |r| r.get::<_, String>(0)) {
+            if let Ok(mut map) = serde_json::from_str::<std::collections::HashMap<String, String>>(&raw) {
+                if let Some(a) = map.remove(&old_id) { map.insert(new_id.clone(), a); }
+                if let Ok(js) = serde_json::to_string(&map) { let _ = tx.execute("INSERT INTO settings(key,value) VALUES('free_plan_aliases',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![js]); }
+            }
+        }
         tx.commit().map_err(|_| internal("commit"))?;
         Ok(())
     }).await?;
@@ -3808,9 +3827,12 @@ async fn admin_models_batch(State(state): State<AppState>, h: HeaderMap, Json(re
                 "markup" => {
                     let r = batch_ratio.unwrap_or(1.0);
                     let scale = |v: i64| -> i64 { if v > 0 { ((v as f64) * r).round().max(1.0) as i64 } else { 0 } };
-                    let row: (i64, i64, i64, i64, i64, i64, i64, i64) = tx.query_row("SELECT input_price,output_price,cache_read_price,cache_write_price,cache_write_12h_price,offpeak_input_price,offpeak_output_price,per_call_price FROM models WHERE id=?1", params![id], |x| Ok((x.get(0)?, x.get(1)?, x.get(2)?, x.get(3)?, x.get(4)?, x.get(5)?, x.get(6)?, x.get(7)?))).unwrap_or((0, 0, 0, 0, 0, 0, 0, 0));
+                    let row: (i64, i64, i64, i64, i64, i64, i64, i64, String) = tx.query_row("SELECT input_price,output_price,cache_read_price,cache_write_price,cache_write_12h_price,offpeak_input_price,offpeak_output_price,per_call_price,COALESCE(tiers,'[]') FROM models WHERE id=?1", params![id], |x| Ok((x.get(0)?, x.get(1)?, x.get(2)?, x.get(3)?, x.get(4)?, x.get(5)?, x.get(6)?, x.get(7)?, x.get(8)?))).unwrap_or((0, 0, 0, 0, 0, 0, 0, 0, "[]".into()));
                     let (ip, op, cr, cw, cw12, oi, oo, pc) = (scale(row.0), scale(row.1), scale(row.2), scale(row.3), scale(row.4), scale(row.5), scale(row.6), scale(row.7));
-                    tx.execute("UPDATE models SET input_price=?1,output_price=?2,cache_read_price=?3,cache_write_price=?4,cache_write_12h_price=?5,offpeak_input_price=?6,offpeak_output_price=?7,per_call_price=?8 WHERE id=?9", params![ip, op, cr, cw, cw12, oi, oo, pc, id]).map_err(|_| internal("batch markup"))?; done += 1;
+                    let mut tiers: Vec<ModelTier> = serde_json::from_str(&row.8).unwrap_or_default();
+                    for t in tiers.iter_mut() { t.input_price = scale(t.input_price); t.output_price = scale(t.output_price); t.cache_read_price = scale(t.cache_read_price); t.cache_write_price = scale(t.cache_write_price); t.cache_write_12h_price = scale(t.cache_write_12h_price); }
+                    let tiers_json = serde_json::to_string(&tiers).unwrap_or_else(|_| "[]".into());
+                    tx.execute("UPDATE models SET input_price=?1,output_price=?2,cache_read_price=?3,cache_write_price=?4,cache_write_12h_price=?5,offpeak_input_price=?6,offpeak_output_price=?7,per_call_price=?8,tiers=?9 WHERE id=?10", params![ip, op, cr, cw, cw12, oi, oo, pc, tiers_json, id]).map_err(|_| internal("batch markup"))?; done += 1;
                 }
                 "description" => {
                     tx.execute("UPDATE models SET description=?1 WHERE id=?2", params![batch_desc.clone().unwrap_or_default(), id]).map_err(|_| internal("batch description"))?; done += 1;
@@ -4164,7 +4186,7 @@ async fn admin_ops(State(state): State<AppState>, h: HeaderMap) -> R<Json<serde_
     }).await
 }
 fn dflt_ledger_limit() -> i64 { 100 }
-#[derive(Deserialize)] struct OpsReq { #[serde(default)] spend_guard_pct: i64, #[serde(default)] failure_fee_pct: i64, #[serde(default)] default_markup_pct: i64, #[serde(default)] log_limit: i64, #[serde(default)] default_key_concurrency: i64, #[serde(default)] default_key_rpm: i64, #[serde(default)] default_ip_rpm: i64, #[serde(default = "dflt_market_budget_cap")] market_budget_cap: i64, #[serde(default)] retention_days: i64, #[serde(default)] referral_reward_pct: f64, #[serde(default = "dflt_ledger_limit")] ledger_limit: i64, #[serde(default)] ledger_retention_days: i64, #[serde(default = "dflt_true")] player_market_enabled: bool, #[serde(default)] marketplace_fee_pct: Option<i64> }
+#[derive(Deserialize)] struct OpsReq { #[serde(default)] spend_guard_pct: i64, #[serde(default)] failure_fee_pct: i64, #[serde(default)] default_markup_pct: i64, #[serde(default)] log_limit: i64, #[serde(default)] default_key_concurrency: i64, #[serde(default)] default_key_rpm: i64, #[serde(default)] default_ip_rpm: i64, #[serde(default = "dflt_market_budget_cap")] market_budget_cap: i64, #[serde(default)] retention_days: i64, #[serde(default)] referral_reward_pct: Option<f64>, #[serde(default = "dflt_ledger_limit")] ledger_limit: i64, #[serde(default)] ledger_retention_days: i64, #[serde(default = "dflt_true")] player_market_enabled: bool, #[serde(default)] marketplace_fee_pct: Option<i64> }
 fn dflt_fee_pct() -> i64 { FEE_PERCENT }
 async fn admin_ops_save(State(state): State<AppState>, h: HeaderMap, Json(req): Json<OpsReq>) -> R<Json<Msg>> {
     require_admin(&state, &h).await?;
@@ -4177,7 +4199,7 @@ async fn admin_ops_save(State(state): State<AppState>, h: HeaderMap, Json(req): 
     if !(0..=1_000_000).contains(&req.default_ip_rpm) { return Err(bad("invalid_ip_rpm", "IP RPM 需在 0–1,000,000（0=不限）")); }
     if !(0..=100_000_000).contains(&req.market_budget_cap) { return Err(bad("invalid_budget_cap", "玩家市场预算上限需在 0–100 美元（0=不限）")); }
     if !(0..=3650).contains(&req.retention_days) { return Err(bad("invalid_retention", "保留天数需在 0–3650（0=永久）")); }
-    if !(0.0..=100.0).contains(&req.referral_reward_pct) || !req.referral_reward_pct.is_finite() { return Err(bad("invalid_referral", "推广奖励比例需在 0–100%")); }
+    if let Some(p) = req.referral_reward_pct { if !(0.0..=100.0).contains(&p) || !p.is_finite() { return Err(bad("invalid_referral", "推广奖励比例需在 0–100%")); } }
     if let Some(f) = req.marketplace_fee_pct { if !(0..=100).contains(&f) { return Err(bad("invalid_market_fee", "玩家市场加价比例需在 0–100%")); } }
     if !(1..=10_000).contains(&req.ledger_limit) { return Err(bad("invalid_ledger_limit", "流水显示上限需在 1–10000")); }
     if !(0..=3650).contains(&req.ledger_retention_days) { return Err(bad("invalid_ledger_retention", "流水保存天数需在 0–3650（0=沿用账单保留天数）")); }
@@ -4191,7 +4213,7 @@ async fn admin_ops_save(State(state): State<AppState>, h: HeaderMap, Json(req): 
         meta_set(c, "default_ip_rpm", req.default_ip_rpm).map_err(|_| internal("meta"))?;
         meta_set(c, "market_budget_cap", req.market_budget_cap).map_err(|_| internal("meta"))?;
         meta_set(c, "retention_days", req.retention_days).map_err(|_| internal("meta"))?;
-        meta_set(c, "referral_reward_bp", (req.referral_reward_pct * 100.0).round() as i64).map_err(|_| internal("meta"))?;
+        if let Some(p) = req.referral_reward_pct { meta_set(c, "referral_reward_bp", (p * 100.0).round() as i64).map_err(|_| internal("meta"))?; }
         if let Some(f) = req.marketplace_fee_pct { meta_set(c, "marketplace_fee_pct", f).map_err(|_| internal("meta"))?; }
         meta_set(c, "ledger_limit", req.ledger_limit).map_err(|_| internal("meta"))?;
         meta_set(c, "ledger_retention_days", req.ledger_retention_days).map_err(|_| internal("meta"))?;
